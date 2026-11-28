@@ -14,5 +14,5 @@
    - Test hot-swap rejection (swap USB drive after scan without re-scanning → confirm Layer 10 identity lock blocks wipe/flash).
    - Test Modes 1–4 (`Windows`, `Linux + Persistence`, `Multi-Boot`, `Raw DD`) and record results using `templates/DEVICE_TEST_RECORD_TEMPLATE.md`.
 5. **Supply-Chain & Release Hardening (Follow-up):**
-   - Verify SHA-256 checksums for all downloaded CI source tarballs (`uefi-ntfs.img`, `7zzs`, `ntfs-3g`, `ms-sys`, `exfatprogs`, `dosfstools`, `wimlib`, `libxml2`, `chntpw`, `zstd`, pinned Ventoy `v1.1.18`) and pin GitHub Actions to commit SHAs.
+   - Verify upstream SHA-256 checksums for downloaded CI source tarballs (`uefi-ntfs.img`, `7zzs`, `ntfs-3g`, `ms-sys`, `exfatprogs`, `dosfstools`, `wimlib`, `libxml2`, `chntpw`, `zstd`, pinned Ventoy `v1.1.18`) against official upstream release checksums and add `app/src/androidTest` UI instrumentation tests when an emulator runner is added.
    - Configure release signing and `assembleRelease` CI verification when publishing signed GitHub Releases.

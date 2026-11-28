@@ -802,7 +802,10 @@ fun RootFileBrowserSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Rename File", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (isMounted) {
                         Text("Unmount this drive before renaming it.", style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
                     }
@@ -1016,7 +1019,7 @@ fun RootFolderPickerSheet(
         AlertDialog(
             onDismissRequest = { showNewFolderDialog = false }, containerColor = PocketColors.surfaceCard,
             title = { Text("Create New Folder", color = PocketColors.textPrimary) },
-            text = { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it.replace("/", "").replace("\\", "") }, label = { Text("Folder name") }, placeholder = { Text("e.g., Drivers") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            text = { Column(modifier = Modifier.verticalScroll(rememberScrollState())) { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it.replace("/", "").replace("\\", "") }, label = { Text("Folder name") }, placeholder = { Text("e.g., Drivers") }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { Button(onClick = { if (safeFolderPreview.isNotEmpty()) { val t = "${currentDir.trimEnd('/')}/$safeFolderPreview"; showNewFolderDialog = false; newFolderName = ""; scope.launch { UsbGadgetEngine.ensureDirectoryExists(t, context); currentDir = t; reloadNonce++ } } }, enabled = safeFolderPreview.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) { Text("Create", fontWeight = FontWeight.SemiBold) } },
             dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) } }
         )

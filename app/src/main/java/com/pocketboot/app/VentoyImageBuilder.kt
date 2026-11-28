@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
@@ -74,6 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.sp
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CancellationException
@@ -97,6 +101,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 enum class VentoyFilesystem(val label: String, val subtitle: String, val badge: String? = null) {
     AUTO("Auto", "Fast exFAT when supported, else universal NTFS", "Recommended"),
@@ -3148,6 +3153,7 @@ fun VentoyManagerSheet(
     var opProgress by remember { mutableStateOf(WindowsBuildProgress()) }
     var showAddIsoPicker by remember { mutableStateOf(false) }
     var showResizeDialog by remember { mutableStateOf(false) }
+    var pendingRemoveIso by remember { mutableStateOf<VentoyIsoEntry?>(null) }
     var moveOnAdd by remember { mutableStateOf(false) }
     var assetInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
     var showMenuAppearancePanel by remember { mutableStateOf(false) }
@@ -3191,43 +3197,63 @@ fun VentoyManagerSheet(
         reloadContents()
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = { if (!opBusy) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = PocketColors.bgCanvas
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PocketColors.accentBg),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    color = PocketColors.surfaceCard,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
                 ) {
-                    Icon(Icons.Rounded.Layers, null, tint = PocketColors.accentSoft, modifier = Modifier.size(22.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Multi-Boot Manager", style = MaterialTheme.typography.titleLarge, color = PocketColors.textPrimary)
-                    Text(ventoyFile.name, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (!isMountedToPc && !opBusy) {
-                    IconButton(onClick = { reloadContents() }) {
-                        Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IconButton(onClick = { if (!opBusy) onDismiss() }, enabled = !opBusy) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (opBusy) PocketColors.textMuted else PocketColors.textPrimary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(PocketColors.accentBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Layers, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Multi-Boot Manager", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ventoyFile.name, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (!isMountedToPc && !opBusy) {
+                            IconButton(onClick = { reloadContents() }) {
+                                Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary)
+                            }
+                        }
                     }
                 }
-            }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
             if (isMountedToPc) {
                 Surface(
@@ -3546,16 +3572,7 @@ fun VentoyManagerSheet(
                                         Icon(Icons.Rounded.Edit, "Boot menu alias", tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
                                     }
                                     IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                opBusy = true
-                                                opProgress = WindowsBuildProgress("Removing ISO...", item.name, 0.5f, true)
-                                                val res = VentoyImageBuilder.removeIsoFromVentoy(context, ventoyFile.path, item.relativePath)
-                                                opBusy = false
-                                                onMessage(res.userMessage, !res.success)
-                                                reloadContents()
-                                            }
-                                        },
+                                        onClick = { pendingRemoveIso = item },
                                         modifier = Modifier.size(44.dp)
                                     ) {
                                         Icon(Icons.Rounded.DeleteOutline, "Remove", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
@@ -3801,7 +3818,47 @@ fun VentoyManagerSheet(
             }
 
             Spacer(modifier = Modifier.height(22.dp))
+                }
+            }
         }
+    }
+
+    pendingRemoveIso?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoveIso = null },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Remove ISO from Multi-Boot?", color = PocketColors.danger) },
+            text = {
+                Text(
+                    "Remove ${target.name} (${UsbGadgetEngine.formatBytes(target.sizeBytes)}) from ${ventoyFile.name}? Any associated boot-menu profile or persistence mapping for this ISO will also be cleaned up.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingRemoveIso = null
+                        scope.launch {
+                            opBusy = true
+                            opProgress = WindowsBuildProgress("Removing ISO...", target.name, 0.5f, true)
+                            val res = VentoyImageBuilder.removeIsoFromVentoy(context, ventoyFile.path, target.relativePath)
+                            opBusy = false
+                            onMessage(res.userMessage, !res.success)
+                            reloadContents()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                ) {
+                    Text("Remove ISO", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoveIso = null }) {
+                    Text("Cancel", color = PocketColors.textSecondary)
+                }
+            }
+        )
     }
 
     // Pick ISO from PocketBoot Library to Copy or Move into Ventoy
@@ -3941,7 +3998,10 @@ fun VentoyManagerSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Resize Multi-Boot Drive", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         text = "Non-destructively expand ${ventoyFile.name} (currently ~${currentGb} GB) while keeping all stored ISOs intact.",
                         style = MaterialTheme.typography.bodySmall,
@@ -4016,7 +4076,10 @@ fun VentoyManagerSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Boot Menu Display Name", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         "Set a friendly name shown on your PC's Multi-Boot menu for ${item.name} (leave blank to use filename).",
                         style = MaterialTheme.typography.bodySmall,
@@ -4195,7 +4258,10 @@ fun VentoyManagerSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Linux Live Persistence", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Text(
                         "Attach an ext4 persistence .dat volume inside Multi-Boot for ${item.name} so installed packages and files survive reboots.",
                         style = MaterialTheme.typography.bodySmall,

@@ -1152,14 +1152,16 @@ fun SystemTweaksScreen(
                                                 color = PocketColors.textPrimary,
                                                 modifier = Modifier.clickable { searchQuery = term }
                                             )
-                                            Icon(
-                                                Icons.Rounded.Close,
-                                                "Remove",
-                                                tint = PocketColors.textMuted,
-                                                modifier = Modifier.size(13.dp).clickable {
-                                                    onUpdateSearchHistory(searchHistory.filterNot { it.equals(term, ignoreCase = true) })
-                                                }
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clickable {
+                                                        onUpdateSearchHistory(searchHistory.filterNot { it.equals(term, ignoreCase = true) })
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.Close, "Remove", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp))
+                                            }
                                         }
                                     }
                                 }
@@ -1257,12 +1259,9 @@ fun SystemTweaksScreen(
                                     fontWeight = if (draft.addUndoScript) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (draft.addUndoScript) PocketColors.success else PocketColors.textPrimary
                                 )
-                                Icon(
-                                    Icons.Rounded.Info,
-                                    "About Add Undo Script",
-                                    tint = if (draft.addUndoScript) PocketColors.success else PocketColors.textMuted,
+                                Box(
                                     modifier = Modifier
-                                        .size(15.dp)
+                                        .size(32.dp)
                                         .clickable {
                                             infoDialog = TweakInfoDetail(
                                                 title = "Add Undo Script",
@@ -1271,8 +1270,16 @@ fun SystemTweaksScreen(
                                                 technicalDetails = "When checked (and at least 1 tweak is active), PocketBoot copies C:\\Users\\Public\\Desktop\\Undo_PocketBoot_Tweaks.cmd with exact revert commands for every registry, service, Windows Update, Defender, MPO, and power tweak selected. When unchecked (default), nothing is placed on the Desktop.",
                                                 sideEffects = "Excluded from tweak count and preset-modified status; never injects scripts on a pure stock ISO."
                                             )
-                                        }
-                                )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Info,
+                                        "About Add Undo Script",
+                                        tint = if (draft.addUndoScript) PocketColors.success else PocketColors.textMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1362,17 +1369,19 @@ fun SystemTweaksScreen(
                                                 lastSelectedPreset = cp.name
                                             }
                                         )
-                                        Icon(
-                                            Icons.Rounded.Close,
-                                            "Delete preset",
-                                            tint = PocketColors.textMuted,
-                                            modifier = Modifier.size(14.dp).clickable {
-                                                if (lastSelectedPreset.equals(cp.name, ignoreCase = true)) {
-                                                    lastSelectedPreset = null
-                                                }
-                                                onDeleteCustomPreset(cp.name)
-                                            }
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clickable {
+                                                    if (lastSelectedPreset.equals(cp.name, ignoreCase = true)) {
+                                                        lastSelectedPreset = null
+                                                    }
+                                                    onDeleteCustomPreset(cp.name)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Close, "Delete preset", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp))
+                                        }
                                     }
                                 }
                             }
@@ -1814,7 +1823,10 @@ fun SystemTweaksScreen(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Save System Tweaks Preset", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = if (totalActive > 0) "Saves your current System Tweaks selection ($totalActive active) for quick reuse across Windows & Multi-Boot builds."
                         else "Select at least 1 tweak before saving a custom preset.",

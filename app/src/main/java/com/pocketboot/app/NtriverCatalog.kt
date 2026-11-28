@@ -321,6 +321,79 @@ object NtriverCatalog {
     // ZERO-BACKTRACKING LINEAR HTML SCANNER (O(N), constant stack depth on 2+ MB pages!)
     // ═══════════════════════════════════════════════════════════════════════════
 
+    private val BUILD_NUM_RE = Regex(
+        """(?<![A-Za-z0-9])((?:7601|9600|10240|10586|14393|15063|16299|17134|17763|18362|18363|1904[1-5]|20348|22000|22621|22631|25398|26[0-9]{3})(?:\.\d+)?)(?![A-Za-z0-9])"""
+    )
+    private val MONTH_YEAR_RE = Regex(
+        """(?<![A-Za-z0-9])(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[._\-\s]+(20\d{2})(?![A-Za-z0-9])""",
+        RegexOption.IGNORE_CASE
+    )
+    private val TRAILING_DATE_PAREN_RE = Regex(
+        """\s*\(\s*(?:Updated\s+)?(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[.\s]+20\d{2}\s*\)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun abbreviateMonth(rawMonth: String): String = when (rawMonth.lowercase(Locale.US).take(3)) {
+        "jan" -> "Jan"
+        "feb" -> "Feb"
+        "mar" -> "Mar"
+        "apr" -> "Apr"
+        "may" -> "May"
+        "jun" -> "Jun"
+        "jul" -> "Jul"
+        "aug" -> "Aug"
+        "sep" -> "Sep"
+        "oct" -> "Oct"
+        "nov" -> "Nov"
+        "dec" -> "Dec"
+        else -> rawMonth.replaceFirstChar { it.uppercase(Locale.US) }
+    }
+
+    /**
+     * Formats build metadata and release date cleanly (e.g., `26300.9974 · Nov 2026`)
+     * by combining intro `Build:` text, section title dates, and ISO filename hints.
+     */
+    fun formatBuildWithDate(
+        buildBadge: String,
+        sectionTitle: String = "",
+        fileName: String = ""
+    ): String {
+        val sources = listOf(buildBadge, sectionTitle, fileName)
+        val buildNum = sources.firstNotNullOfOrNull { s -> BUILD_NUM_RE.find(s)?.groupValues?.getOrNull(1) }
+        val dateMatch = sources.firstNotNullOfOrNull { s -> MONTH_YEAR_RE.find(s) }
+        val formattedDate = dateMatch?.let {
+            "${abbreviateMonth(it.groupValues[1])} ${it.groupValues[2]}"
+        }
+
+        if (buildNum != null && formattedDate != null) return "$buildNum · $formattedDate"
+        if (buildNum != null) return "Build $buildNum"
+
+        val cleanedBadge = buildBadge
+            .replace(Regex("""^Build\s*[:\-–—]\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\bUpdated\s+""", RegexOption.IGNORE_CASE), "")
+            .replace("[", "")
+            .replace("]", "")
+            .replace(MULTISPACE_RE, " ")
+            .trim()
+        if (cleanedBadge.isNotBlank()) {
+            return if (formattedDate != null && !cleanedBadge.contains(dateMatch.groupValues[2])) {
+                "$cleanedBadge · $formattedDate"
+            } else {
+                cleanedBadge
+            }
+        }
+        if (formattedDate != null) return formattedDate
+        val cleanTitle = cleanSectionTitle(sectionTitle)
+        return cleanTitle.ifBlank { "Official RTM" }
+    }
+
+    /**
+     * Strips trailing `(November 2026)` style date parentheses from edition chips
+     * when the release date is already displayed in the `BUILD & DATE` card.
+     */
+    internal fun stripTrailingDateParen(label: String): String =
+        TRAILING_DATE_PAREN_RE.replace(label.trim(), "").trim().ifBlank { label.trim() }
+
     private fun isTagBoundary(html: String, pos: Int): Boolean {
         if (pos >= html.length) return true
         val c = html[pos]
@@ -396,7 +469,7 @@ object NtriverCatalog {
             if (idx < 0 || idx + 3 >= html.length) break
             val c1 = html[idx + 1]
             val c2 = html[idx + 2]
-            if ((c1 == 'h' || c1 == 'H') && (c2 == '2' || c2 == '3' || c2 == '4') && isTagBoundary(html, idx + 3)) {
+            if ((c1 == 'h' || c1 == 'H') && (c2 in '1'..'5') && isTagBoundary(html, idx + 3)) {
                 val gt = html.indexOf('>', idx + 3)
                 if (gt > idx) {
                     val closeNeedle = "</h$c2>"
@@ -816,14 +889,20 @@ object NtriverCatalog {
             }
         }
         if (entries.isEmpty()) return emptyList()
-        val label = pagePrefix.ifBlank { "Available ISOs" }
+        val plainPreview = stripHtml(cleanedHtml.take(24_000))
+        val (metaBuild, metaNote) = extractMetaFromIntro(plainPreview)
+        val firstFile = entries.firstOrNull()?.fileName.orEmpty()
+        val formattedBuild = formatBuildWithDate(metaBuild, plainPreview.take(400), firstFile)
+        val label = pagePrefix.ifBlank { formattedBuild.ifBlank { "Windows RTM" } }
         return listOf(
             NtriverReleaseSection(
                 id = "${pagePrefix}_fallback_0",
                 title = label,
-                shortChipLabel = label,
+                shortChipLabel = formattedBuild.ifBlank { label },
                 majorVersion = label,
                 editionLabel = "All Editions",
+                buildBadge = formattedBuild,
+                note = metaNote,
                 isRecommended = true,
                 entries = disambiguateEntries(entries)
             )
@@ -975,7 +1054,7 @@ object NtriverCatalog {
             curEntries.clear()
         }
 
-        val headingLineRe = Regex("""^(#{2,4})\s+(.+)$""")
+        val headingLineRe = Regex("""^(#{1,5})\s+(.+)$""")
         val sepRe = Regex("""^:?-{3,}:?$""")
         val splitPipeRe = Regex("""(?<!\\)\|""")
 
@@ -1109,14 +1188,19 @@ object NtriverCatalog {
             )
         }
         if (looseEntries.isEmpty()) return emptyList()
-        val label = pagePrefix.ifBlank { "Available ISOs" }
+        val (metaBuild, metaNote) = extractMetaFromIntro(markdown.take(12_000))
+        val firstFile = looseEntries.firstOrNull()?.fileName.orEmpty()
+        val formattedBuild = formatBuildWithDate(metaBuild, markdown.take(400), firstFile)
+        val label = pagePrefix.ifBlank { formattedBuild.ifBlank { "Windows RTM" } }
         return listOf(
             NtriverReleaseSection(
                 id = "${pagePrefix}_md_fallback_0",
                 title = label,
-                shortChipLabel = label,
+                shortChipLabel = formattedBuild.ifBlank { label },
                 majorVersion = label,
                 editionLabel = "All Editions",
+                buildBadge = formattedBuild,
+                note = metaNote,
                 isRecommended = true,
                 entries = disambiguateEntries(looseEntries)
             )

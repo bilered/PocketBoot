@@ -1,6 +1,17 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.11.0 (r2) — Wave 7 Complete (Security, USB Safety, UI/UX WCAG AA, Performance & CI Hardening)
+## Current Milestone: v4.11.0 (r9) — Wave 7 Final Polish (Accessible Switch, Reduced Motion, Home LazyColumn, All Scrollable Dialogs & Pinned CI Actions)
+- **Wave 7 r8–r9 Implemented (`v4.11.0`, `versionCode = 42`):**
+  - Fixed `NtriverCatalog` build/date regex word-boundary extraction on underscore filenames, layered shared `SnackbarHost` over `DownloadsScreen` with active-download clobber guard and `Dispatchers.IO` offloading.
+  - Upgraded `PocketSwitch` (`48.dp` + `Role.Switch`), added `LocalReducedMotion`, migrated `HomeScreen` to keyed `LazyColumn` with empty-state CTAs, made all `13` remaining `AlertDialog`s scrollable, unified `36.dp` builder top bars, removed unused `@OptIn` annotations, added `Clear Activity Log` confirmation & busy-dismiss guards, and pinned all 4 GitHub Actions to verified commit SHAs.
+
+## Previous Milestone: v4.11.0 (r7) — Wave 7 Complete (Dedicated Downloads Screen, Non-Sliding Pickers/Builders, Build+Date & Full WCAG AA)
+- **Wave 7 r7 Implemented (`v4.11.0`, `versionCode = 42`):**
+  - Added dedicated full-screen `DownloadsScreen.kt` with adaptive TopAppBar Active Downloads pill (all 3 tabs when active/resumable/done; Catalog icon when idle), decluttered `DownloadScreen.kt` Catalog, and added Snackbar `View` action.
+  - Promoted `WindowsDownloadSheet`, `OtgFlasherSheet`, `WindowsBuilderSheet`, `LinuxBuilderSheet`, and `VentoyManagerSheet` to full-screen non-sliding screens with sticky bottom bar / searchable language picker on `WindowsDownloadSheet`.
+  - Replaced `"Available ISOs"` with `NtriverCatalog.formatBuildWithDate()` (`26300.9974 · Nov 2026`) and `BUILD & DATE` 2-line display, added WCAG 2.1 AA accent solver across all 6 swatches × 3 modes, scrollable `Confirm Destructive Flash` dialog, and confirmations for **Reset Normal USB** and **Multi-Boot ISO Remove**.
+
+## Previous Milestone: v4.11.0 (r2) — Wave 7 Complete (Security, USB Safety, UI/UX WCAG AA, Performance & CI Hardening)
 - **Wave 7 r2 Audit Remediation Implemented (CI & Hardware Verification Pending) (`v4.11.0`, `versionCode = 42`):**
   - Fixed P0 `UsbBuildService.onTimeout()` symbol (`cancelActiveBuild(this)`), sequenced native cancel before job cancel, fixed `UsbKeepAliveService` `START_STICKY` null-intent recovery, upgraded `FastIsoDownloader` to `AtomicLongArray` + atomic `.pbmeta` writes, checked OTG flush exit codes, and added `major:minor` + `512 B` details to `FLASH` confirmation.
   - Recalibrated Light/Dark/AMOLED palettes to pass **WCAG 2.1 AA (`>= 4.5:1`)** across all semantic pairs, upgraded `bounceClick` (`LocalIndication` + `Role.Button`), removed all 9 gradients & 2 raw emojis, lifted all `IconButton`s to `44.dp` and micro-labels to `>= 11.sp`, migrated `DownloadScreen` & `SystemTweaksScreen` to keyed `LazyColumn`s, added `rememberSaveable` + `BackHandler`, pinned Ventoy `v1.1.18` in CI, and added WCAG contrast + atomic sidecar JVM unit tests.

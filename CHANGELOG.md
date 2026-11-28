@@ -1,3 +1,28 @@
+## v4.11.0 (2026-11-29) — Wave 7 (r9): Full Non-Blocking Polish, Accessible Switch, Reduced Motion, Home LazyColumn, All Scrollable Dialogs & Pinned Actions
+- **Accessibility & Reduced-Motion (`Theme.kt`, `MainActivity.kt`, `SystemTweaksScreen.kt`, `WindowsCustomization.kt`):**
+  - Upgraded `PocketSwitch` to a `48.dp` touch target with `Modifier.toggleable(role = Role.Switch)` semantics while preserving its compact `44×24dp` visual track.
+  - Added `LocalReducedMotion` reading `Settings.Global.ANIMATOR_DURATION_SCALE == 0f` to pause `PulsingStatusDot` and flatten `Modifier.bounceClick` when Android "Remove animations" is enabled.
+  - Upgraded the `16.dp` watchdog banner close icon to a `44.dp` `IconButton` and enlarged tiny `13–15dp` chip action icons in `SystemTweaksScreen` and `WindowsCustomization`.
+- **Scrollable Dialogs, `HomeScreen` `LazyColumn` & Consistent Headers (`MainActivity.kt`, `BrowseAndBrowserSheets.kt`, `DriverPackManager.kt`, `ImageLoopExplorer.kt`, `SettingsScreen.kt`, `SystemTweaksScreen.kt`, `VentoyImageBuilder.kt`, `WindowsCustomization.kt`, `WindowsImageBuilder.kt`, `LinuxImageBuilder.kt`, `OtgUsbFlasher.kt`):**
+  - Made all `13` remaining multi-line / text-input `AlertDialog`s scrollable (`verticalScroll(rememberScrollState())`).
+  - Migrated `HomeScreen` to a keyed `LazyColumn` with 1-tap **Open Catalog** / **Import File** / **Clear Filters** empty-state CTAs.
+  - Added busy-dismiss guards to `FileInfoBottomSheet` (`!hashing`) and `ImageLoopExplorer` (`!opBusy`), renamed `"Remove"` to `"Hide"` in `FileInfoBottomSheet` with adaptive `heightIn(min = 44.dp)` buttons, added a confirmation dialog before **Clear Activity Log**, removed unused `@OptIn(ExperimentalMaterial3Api::class)` annotations, and unified `36.dp` full-screen top bars across `WindowsImageBuilder` and `LinuxImageBuilder`.
+- **CI Supply-Chain Hardening (`.github/workflows/build-apk.yml`):**
+  - Pinned all 4 GitHub Actions (`checkout`, `setup-java`, `setup-gradle`, `upload-artifact`) to their verified commit SHAs.
+
+## v4.11.0 (2026-11-29) — Wave 7 (r7–r8): Dedicated Downloads Screen, Non-Sliding Pickers/Builders, Build+Date Formatting & Full Accent WCAG AA
+- **Dedicated Full-Screen Downloads Manager & Adaptive 3-Tab TopAppBar (`DownloadsScreen.kt`, `MainActivity.kt`, `DownloadScreen.kt`):**
+  - Preserved the 3-tab bottom bar (`Drives`, `Catalog`, `Settings`) while adding a persistent live **Active Downloads** progress/status pill in the `TopAppBar` across all 3 tabs whenever a download is active, verifying, resumable, or recently completed—and a clean Downloads icon in the `Catalog` tab when idle.
+  - Moved Direct URL downloading, destination/Multi-Boot target selection, Turbo speed settings, Android 13+ notification permission hint, active transfer telemetry, resumable `.part` downloads, and completed SHA-256 actions into dedicated full-screen `DownloadsScreen.kt`, decluttering `Catalog` to focus on OS discovery with a 1-tap Snackbar **View** shortcut.
+- **Zero Accidental Scroll-to-Close on Heavy Workflows (`WindowsDownloadSheet.kt`, `OtgUsbFlasher.kt`, `WindowsImageBuilder.kt`, `LinuxImageBuilder.kt`, `VentoyImageBuilder.kt`):**
+  - Promoted the Windows Version Picker, USB-C OTG Pen Drive Flasher, Windows USB Builder, Linux USB Builder, and Multi-Boot Manager from swipe-dismissable `ModalBottomSheet`s to full-screen non-sliding `Dialog` screens with fixed top bars and Back arrows.
+  - Added a sticky bottom action bar with live **Phone free space** readout and a **Searchable Language Picker Dialog** (pinning English options at the top) to `WindowsDownloadSheet`.
+- **Build Number + Date Formatting Instead of `"Available ISOs"` (`NtriverCatalog.kt`, `WindowsDownloadSheet.kt`, `Wave6NtriverTest.kt`):**
+  - Removed hardcoded `"Available ISOs"` fallback labels, expanded heading parsing to `h1`–`h5`, added `NtriverCatalog.formatBuildWithDate()` (e.g., `26300.9974 · Nov 2026`) and `stripTrailingDateParen()` for cleaner Edition chips, and updated the Windows picker `BUILD & DATE` card to 2 lines.
+- **P1 Accessibility & Safety Polish (`Theme.kt`, `OtgUsbFlasher.kt`, `SettingsScreen.kt`, `VentoyImageBuilder.kt`, `Wave7ProductionReadinessTest.kt`):**
+  - Upgraded `buildPocketPalette()` with a real WCAG 2.1 contrast-ratio solver guaranteeing `>= 4.5:1` across all 6 built-in accent swatches, custom accents, and Monet palettes across Light/Dark/AMOLED (verified by 18-combination JUnit test).
+  - Made `Confirm Destructive Flash` dialog scrollable for large font scales/IME and added confirmation dialogs before **Reset Normal USB** and **Remove ISO from Multi-Boot**.
+
 ## v4.11.0 (2026-11-28) — Wave 7: Production-Readiness Security, USB Safety, UI/UX Accessibility, Lifecycle & CI Hardening
 - **Critical Build, Concurrency & Runtime Fixes (`UsbBuildService.kt`, `UsbKeepAliveService.kt`, `FastIsoDownloader.kt`, `OtgUsbFlasher.kt`):**
   - Fixed `UsbBuildService.onTimeout()` to call `UsbBuildManager.cancelActiveBuild(this)` and sequenced child-process termination ahead of coroutine job cancellation.

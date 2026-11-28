@@ -49,8 +49,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -216,7 +218,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     var activeTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
-    BackHandler(enabled = activeTab != NavTab.HOME) { activeTab = NavTab.HOME }
+    var showDownloadsScreen by rememberSaveable { mutableStateOf(false) }
+    var autoMountDownload by rememberSaveable { mutableStateOf(true) }
+    var pendingResumablesCount by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = activeTab != NavTab.HOME && !showDownloadsScreen) { activeTab = NavTab.HOME }
     var settings by remember { mutableStateOf(prefs.load()) }
     var status by remember { mutableStateOf(GadgetStatus()) }
     var images by remember { mutableStateOf<List<ImageFile>>(emptyList()) }
@@ -254,7 +259,9 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
 
     val isLightSurface = settings.surfaceMode == SurfaceMode.LIGHT
     val activeTurboDl by FastIsoDownloader.state.collectAsState()
+    val lastDownloadCompletion by FastIsoDownloader.lastCompletion.collectAsState()
     val activeUsbBuild by UsbBuildManager.state.collectAsState()
+    val hasTransferActivity = activeTurboDl != null || pendingResumablesCount > 0 || lastDownloadCompletion != null
     val usbBuildCompletion by UsbBuildManager.completion.collectAsState()
     val anyBuildActive = activeUsbBuild != null || ventoyManagerBusy || imageExplorerBusy
     val anyBuildOrDlActive = anyBuildActive || (activeTurboDl != null && activeTurboDl?.isPaused != true)
@@ -280,6 +287,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         withContext(Dispatchers.IO) {
             drivesFreeBytes = UsbGadgetEngine.getFreeSpaceBytes(settings.defaultDir)
             tempCacheBytes = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir).totalBytes
+        }
+    }
+
+    LaunchedEffect(activeTurboDl != null, settings.defaultDir, showDownloadsScreen) {
+        pendingResumablesCount = withContext(Dispatchers.IO) {
+            FastIsoDownloader.scanPendingResumableDownloads(context).size
         }
     }
 
@@ -361,18 +374,121 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
 
     LaunchedEffect(Unit) { refreshAll() }
 
-    fun showFeedback(message: String, isError: Boolean = false) {
+    fun showFeedback(
+        message: String,
+        isError: Boolean = false,
+        actionLabel: String? = if (isError) "View Log" else null,
+        onAction: (() -> Unit)? = null
+    ) {
         statusBannerError = if (isError) message else null
         scope.launch {
             val res = snackbarHostState.showSnackbar(
                 message = message,
-                actionLabel = if (isError) "View Log" else null,
-                duration = if (isError) SnackbarDuration.Long else SnackbarDuration.Short
+                actionLabel = actionLabel,
+                duration = if (isError || actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (res == SnackbarResult.ActionPerformed) {
-                forceExpandSettingsLog = true
-                activeTab = NavTab.SETTINGS
+                if (onAction != null) {
+                    onAction()
+                } else {
+                    forceExpandSettingsLog = true
+                    activeTab = NavTab.SETTINGS
+                }
             }
+        }
+    }
+
+    val multiBootDrives = remember(images, isoTypes.toMap()) {
+        images.filter {
+            (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.VENTOY_IMAGE
+        }
+    }
+
+    fun handleDownloadCompleted(evt: DownloadCompletionEvent) {
+        val targetPath = evt.injectedMultiBootPath ?: evt.savedPath
+        val newVerified = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH && evt.injectedMultiBootPath == null) {
+            (settings.verifiedIsoPaths + evt.savedPath).distinct()
+        } else {
+            settings.verifiedIsoPaths
+        }
+        val updated = settings.copy(
+            pinnedFiles = (settings.pinnedFiles + targetPath).distinct(),
+            hiddenFiles = settings.hiddenFiles - targetPath,
+            verifiedIsoPaths = newVerified
+        )
+        updateSettings(updated, rescan = true)
+
+        if (evt.checksumStatus == ChecksumVerifyStatus.MISMATCH) {
+            showFeedback("Warning: SHA-256 mismatch on ${evt.fileName}!", true)
+        } else if (evt.autoMount && status.hasRoot) {
+            showDownloadsScreen = false
+            activeTab = NavTab.HOME
+            val mode = if (evt.injectedMultiBootPath != null) MountMode.USB_RW else MountMode.AUTO
+            mountPath(targetPath, mode, lunIndex = 0)
+        } else if (evt.injectedMultiBootPath != null) {
+            showFeedback("Added ${evt.fileName} directly into ${evt.injectedMultiBootPath.substringAfterLast('/')}.")
+        } else {
+            val vTag = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH) " (Verified SHA-256)" else ""
+            showFeedback("Downloaded ${evt.fileName}$vTag.", actionLabel = "View") { showDownloadsScreen = true }
+        }
+    }
+
+    fun startManagedTurboDownload(
+        title: String,
+        url: String,
+        fileName: String,
+        approxBytes: Long = 0L,
+        expectedSha256: String = "",
+        refreshSourceKey: String = ""
+    ) {
+        val existingDl = FastIsoDownloader.state.value
+        if (existingDl != null && !existingDl.isPaused) {
+            showDownloadsScreen = true
+            showFeedback("A download is already in progress (${existingDl.fileName}). Pause or cancel it first.", true)
+            return
+        }
+        val cleanUrl = url.trim()
+        if (!ShellSafety.isValidHttpUrl(cleanUrl)) {
+            showFeedback("Please enter a valid http:// or https:// download link.", true)
+            return
+        }
+        val cleanName = fileName.trim().ifBlank { "downloaded-image.iso" }
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val activeMb = settings.downloadTargetMultiBootPath.takeIf { it.isNotBlank() }?.let { t ->
+            multiBootDrives.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(t) }
+        }
+        FastIsoDownloader.start(
+            context = context,
+            title = title,
+            url = cleanUrl,
+            fileName = cleanName,
+            targetDir = settings.defaultDir,
+            targetMultiBootPath = activeMb?.path.orEmpty(),
+            approxBytes = approxBytes,
+            expectedSha256 = expectedSha256,
+            refreshSourceKey = refreshSourceKey,
+            connections = settings.downloadConnections,
+            autoMount = autoMountDownload,
+            autoVerifySha256 = settings.autoVerifySha256,
+            onComplete = { evt -> scope.launch { handleDownloadCompleted(evt) } },
+            onError = { err ->
+                scope.launch {
+                    pendingResumablesCount = withContext(Dispatchers.IO) {
+                        FastIsoDownloader.scanPendingResumableDownloads(context).size
+                    }
+                    showFeedback(err, true)
+                }
+            },
+            onLog = { entry -> scope.launch { logs.add(entry) } }
+        )
+        val destLabel = if (activeMb != null) " → ${activeMb.name}" else ""
+        if (showDownloadsScreen) {
+            showFeedback("Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel")
+        } else {
+            showFeedback(
+                "Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel",
+                actionLabel = "View"
+            ) { showDownloadsScreen = true }
         }
     }
 
@@ -597,9 +713,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         useMonet = settings.useMonet,
         accentHex = settings.accentHex
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        if (!showDownloadsScreen) {
         Scaffold(
             containerColor = PocketColors.bgCanvas,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -637,7 +754,9 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                                     text = activeTab.title,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontSize = 18.sp,
-                                    color = PocketColors.textPrimary
+                                    color = PocketColors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -670,6 +789,83 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                         }
                     },
                     actions = {
+                        if (hasTransferActivity) {
+                            val dl = activeTurboDl
+                            Surface(
+                                modifier = Modifier
+                                    .padding(end = 4.dp)
+                                    .bounceClick { showDownloadsScreen = true },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (dl != null) PocketColors.accentBg else PocketColors.surfaceCard,
+                                border = BorderStroke(
+                                    1.dp,
+                                    when {
+                                        dl != null -> PocketColors.accent
+                                        pendingResumablesCount > 0 -> PocketColors.warning
+                                        else -> PocketColors.success
+                                    }
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (dl != null) {
+                                        if (dl.isVerifying || dl.isInjectingMultiBoot || dl.totalBytes <= 0L) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = if (dl.isVerifying) PocketColors.success else PocketColors.accent
+                                            )
+                                        } else {
+                                            CircularProgressIndicator(
+                                                progress = { dl.progress.coerceIn(0f, 1f) },
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = if (dl.isPaused) PocketColors.warning else PocketColors.accent,
+                                                trackColor = PocketColors.surfaceSubtle
+                                            )
+                                        }
+                                        val pillText = when {
+                                            dl.isVerifying -> "SHA"
+                                            dl.isInjectingMultiBoot -> "Move"
+                                            dl.isPaused -> "Paused"
+                                            dl.totalBytes > 0L -> "${(dl.progress * 100).toInt()}%"
+                                            else -> "DL"
+                                        }
+                                        Text(
+                                            text = pillText,
+                                            style = PocketColors.monoStyle,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (dl.isPaused) PocketColors.warning else PocketColors.accentSoft
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = "Open Downloads",
+                                            tint = if (pendingResumablesCount > 0) PocketColors.warning else PocketColors.success,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = if (pendingResumablesCount > 0) "$pendingResumablesCount" else "Done",
+                                            style = PocketColors.monoStyle,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (pendingResumablesCount > 0) PocketColors.warning else PocketColors.success
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (activeTab == NavTab.DOWNLOAD) {
+                            IconButton(onClick = { showDownloadsScreen = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = "Downloads",
+                                    tint = PocketColors.accentSoft,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                         if (activeTab == NavTab.HOME) {
                             IconButton(onClick = { showQuickDiagnostics = true }) {
                                 Icon(
@@ -812,92 +1008,21 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             onMountDualLunCombo = { combo -> mountCombo(combo) },
                             onOpenDualLunCombos = { showDualLunCombosSheet = true },
                             onTapFileCard = { img -> selectedInfoFile = img },
+                            onOpenCatalog = { activeTab = NavTab.DOWNLOAD },
                             freeSpaceBytes = drivesFreeBytes
                         )
                     }
 
                     NavTab.DOWNLOAD -> {
-                        val multiBootDrives = remember(images, isoTypes.toMap()) {
-                            images.filter {
-                                (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.VENTOY_IMAGE
-                            }
-                        }
                         DownloadScreen(
                             settings = settings,
                             existingFileNames = images.map { it.name.lowercase() }.toSet(),
                             multiBootDrives = multiBootDrives,
                             onUpdateSettings = { updated -> updateSettings(updated, rescan = false) },
-                            onDownloadCompleted = { evt ->
-                                val targetPath = evt.injectedMultiBootPath ?: evt.savedPath
-                                val newVerified = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH && evt.injectedMultiBootPath == null) {
-                                    (settings.verifiedIsoPaths + evt.savedPath).distinct()
-                                } else {
-                                    settings.verifiedIsoPaths
-                                }
-                                val updated = settings.copy(
-                                    pinnedFiles = (settings.pinnedFiles + targetPath).distinct(),
-                                    hiddenFiles = settings.hiddenFiles - targetPath,
-                                    verifiedIsoPaths = newVerified
-                                )
-                                updateSettings(updated, rescan = true)
-
-                                if (evt.checksumStatus == ChecksumVerifyStatus.MISMATCH) {
-                                    showFeedback("Warning: SHA-256 mismatch on ${evt.fileName}!", true)
-                                } else if (evt.autoMount && status.hasRoot) {
-                                    activeTab = NavTab.HOME
-                                    val mode = if (evt.injectedMultiBootPath != null) MountMode.USB_RW else MountMode.AUTO
-                                    mountPath(targetPath, mode, lunIndex = 0)
-                                } else if (evt.injectedMultiBootPath != null) {
-                                    showFeedback("Added ${evt.fileName} directly into ${evt.injectedMultiBootPath.substringAfterLast('/')}.")
-                                } else {
-                                    val vTag = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH) " (Verified SHA-256)" else ""
-                                    showFeedback("Downloaded ${evt.fileName}$vTag.")
-                                }
+                            onStartTurboDownload = { title, url, fileName, approxBytes, sha, refreshKey ->
+                                startManagedTurboDownload(title, url, fileName, approxBytes, sha, refreshKey)
                             },
-                            onQuickMountCompleted = { path ->
-                                val resolved = UsbGadgetEngine.resolveDirectPath(path)
-                                val found = images.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == resolved }
-                                if (found != null) {
-                                    pendingMountFile = found
-                                } else {
-                                    mountPath(resolved, MountMode.AUTO, lunIndex = 0, rememberMode = false)
-                                }
-                            },
-                            onOpenWindowsBuilderForPath = { path ->
-                                val resolved = UsbGadgetEngine.resolveDirectPath(path)
-                                val cached = images.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == resolved }
-                                if (cached != null && cached.sizeBytes > 0L) {
-                                    windowsBuilderTarget = cached
-                                } else {
-                                    scope.launch {
-                                        val resolvedImg = withContext(Dispatchers.IO) {
-                                            val publicF = java.io.File(resolved.replaceFirst("/data/media/0", "/storage/emulated/0"))
-                                            val sz = if (publicF.exists() && publicF.length() > 0L) {
-                                                publicF.length()
-                                            } else {
-                                                val q = "'${resolved.replace("'", "'\\''")}'"
-                                                com.topjohnwu.superuser.Shell.cmd("stat -c '%s' $q 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
-                                            }
-                                            val parent = resolved.substringBeforeLast('/', "")
-                                            ImageFile(
-                                                path = resolved,
-                                                name = resolved.substringAfterLast('/'),
-                                                sizeBytes = sz,
-                                                folderLabel = UsbGadgetEngine.friendlyFolderName(parent)
-                                            )
-                                        }
-                                        windowsBuilderTarget = resolvedImg
-                                    }
-                                }
-                            },
-                            onAddCompletedToMultiBoot = { path ->
-                                val resolved = UsbGadgetEngine.resolveDirectPath(path)
-                                val targetMb = multiBootDrives.firstOrNull()
-                                if (targetMb != null) {
-                                    ventoyManagerTarget = targetMb
-                                    showFeedback("Select ${resolved.substringAfterLast('/')} inside Multi-Boot Manager to add.")
-                                }
-                            },
+                            onOpenDownloadsScreen = { showDownloadsScreen = true },
                             onAppendLog = { entry -> logs.add(entry) },
                             onMessage = { msg, isErr -> showFeedback(msg, isErr) }
                         )
@@ -917,6 +1042,83 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     }
                 }
             }
+        }
+
+        } else {
+            // Dedicated Full-Screen Downloads / Transfer Manager (replaces Scaffold so no TalkBack bleed-through!)
+            DownloadsScreen(
+                settings = settings,
+                multiBootDrives = multiBootDrives,
+                autoMountAfterDownload = autoMountDownload,
+                onAutoMountChanged = { autoMountDownload = it },
+                onUpdateSettings = { updated -> updateSettings(updated, rescan = false) },
+                onStartTurboDownload = { title, url, fileName, approxBytes, sha, refreshKey ->
+                    startManagedTurboDownload(title, url, fileName, approxBytes, sha, refreshKey)
+                },
+                onDownloadCompleted = { evt -> handleDownloadCompleted(evt) },
+                onQuickMountCompleted = { path ->
+                    val resolved = UsbGadgetEngine.resolveDirectPath(path)
+                    val found = images.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == resolved }
+                    if (found != null) {
+                        pendingMountFile = found
+                    } else {
+                        mountPath(resolved, MountMode.AUTO, lunIndex = 0, rememberMode = false)
+                    }
+                },
+                onOpenWindowsBuilderForPath = { path ->
+                    val resolved = UsbGadgetEngine.resolveDirectPath(path)
+                    val cached = images.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == resolved }
+                    if (cached != null && cached.sizeBytes > 0L) {
+                        windowsBuilderTarget = cached
+                    } else {
+                        scope.launch {
+                            val resolvedImg = withContext(Dispatchers.IO) {
+                                val publicF = java.io.File(resolved.replaceFirst("/data/media/0", "/storage/emulated/0"))
+                                val sz = if (publicF.exists() && publicF.length() > 0L) {
+                                    publicF.length()
+                                } else {
+                                    val q = ShellSafety.shellQuote(resolved)
+                                    com.topjohnwu.superuser.Shell.cmd("stat -c '%s' $q 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+                                }
+                                val parent = resolved.substringBeforeLast('/', "")
+                                ImageFile(
+                                    path = resolved,
+                                    name = resolved.substringAfterLast('/'),
+                                    sizeBytes = sz,
+                                    folderLabel = UsbGadgetEngine.friendlyFolderName(parent)
+                                )
+                            }
+                            windowsBuilderTarget = resolvedImg
+                        }
+                    }
+                },
+                onAddCompletedToMultiBoot = { path ->
+                    val resolved = UsbGadgetEngine.resolveDirectPath(path)
+                    val targetMb = multiBootDrives.firstOrNull()
+                    if (targetMb != null) {
+                        ventoyManagerTarget = targetMb
+                        showFeedback("Select ${resolved.substringAfterLast('/')} inside Multi-Boot Manager to add.")
+                    }
+                },
+                onBrowseCatalog = {
+                    showDownloadsScreen = false
+                    activeTab = NavTab.DOWNLOAD
+                },
+                onResumablesCountChanged = { count -> pendingResumablesCount = count },
+                onAppendLog = { entry -> logs.add(entry) },
+                onMessage = { msg, isErr -> showFeedback(msg, isErr) },
+                onClose = { showDownloadsScreen = false }
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(bottom = if (showDownloadsScreen) 8.dp else 74.dp)
+        )
         }
 
         // First-Launch Default Folder Setup Dialog
@@ -1443,7 +1645,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                 containerColor = PocketColors.surfaceCard,
                 title = { Text("Rename File", color = PocketColors.textPrimary) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         if (isMounted) {
                             Text("Unmount this drive before renaming it.", style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
                         }
@@ -2012,7 +2217,10 @@ private fun FirstLaunchFolderDialog(
         containerColor = PocketColors.surfaceCard,
         title = { Text("Choose Default Folder", color = PocketColors.textPrimary) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "Where should PocketBoot save downloaded ISOs and blank drives? You can change this anytime in Settings.",
                     style = MaterialTheme.typography.bodySmall,
@@ -2098,7 +2306,7 @@ private fun FileInfoBottomSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!hashing) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
     ) {
@@ -2396,38 +2604,38 @@ private fun FileInfoBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onRequestRename,
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                     border = BorderStroke(0.5.dp, PocketColors.border)
                 ) {
                     Icon(Icons.Rounded.DriveFileRenameOutline, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rename", color = PocketColors.textPrimary, fontSize = 12.sp)
+                    Text("Rename", color = PocketColors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
                     onClick = onRemoveFromList,
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                     border = BorderStroke(0.5.dp, PocketColors.border)
                 ) {
                     Icon(Icons.Rounded.VisibilityOff, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Remove", color = PocketColors.textPrimary, fontSize = 12.sp)
+                    Text("Hide", color = PocketColors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Button(
                     onClick = onRequestDelete,
-                    modifier = Modifier.weight(1f).height(42.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.dangerBg, contentColor = PocketColors.danger)
                 ) {
                     Icon(Icons.Rounded.DeleteForever, null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Delete", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("Delete", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -2473,6 +2681,7 @@ private fun HomeScreen(
     onMountDualLunCombo: (DualLunCombo) -> Unit = {},
     onOpenDualLunCombos: () -> Unit = {},
     onTapFileCard: (ImageFile) -> Unit,
+    onOpenCatalog: () -> Unit = {},
     freeSpaceBytes: Long = 0L
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -2498,13 +2707,13 @@ private fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .verticalScroll(rememberScrollState()),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item(key = "home_top_section") {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Animated Error Banner
         AnimatedVisibility(
             visible = !errorBanner.isNullOrBlank(),
@@ -2634,12 +2843,17 @@ private fun HomeScreen(
                         modifier = Modifier.size(17.dp)
                     )
                     Text(alertText.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Dismiss",
-                        tint = PocketColors.textSecondary,
-                        modifier = Modifier.size(16.dp).clickable { onDismissWatchdogBanner() }
-                    )
+                    IconButton(
+                        onClick = onDismissWatchdogBanner,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Dismiss",
+                            tint = PocketColors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2900,7 +3114,12 @@ private fun HomeScreen(
                 }
             }
 
-            if (filteredImages.isEmpty()) {
+        }
+        }
+        }
+
+        if (filteredImages.isEmpty()) {
+            item(key = "home_empty_drives") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -2910,7 +3129,7 @@ private fun HomeScreen(
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier.size(52.dp).clip(CircleShape).background(PocketColors.accentBg),
@@ -2932,12 +3151,45 @@ private fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = PocketColors.textSecondary
                         )
+                        if (images.isEmpty()) {
+                            Row(
+                                modifier = Modifier.padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = onOpenCatalog,
+                                    shape = RoundedCornerShape(11.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                                ) {
+                                    Text("Open Catalog", fontWeight = FontWeight.SemiBold)
+                                }
+                                if (status.hasRoot) {
+                                    OutlinedButton(
+                                        onClick = onOpenBrowse,
+                                        shape = RoundedCornerShape(11.dp),
+                                        border = BorderStroke(0.75.dp, PocketColors.border)
+                                    ) {
+                                        Text("Import File", color = PocketColors.textPrimary)
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    activeFilter = DriveFilter.ALL
+                                },
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(0.75.dp, PocketColors.border)
+                            ) {
+                                Text("Clear Filters", color = PocketColors.textPrimary)
+                            }
+                        }
                     }
                 }
-            } else {
-                // Distinct Elevated Drive Cards (v3.6.3 richness + OS color coding + smooth animations)
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    filteredImages.forEach { img ->
+            }
+        } else {
+            itemsIndexed(filteredImages, key = { idx, img -> "drive_${idx}_${img.path}" }) { _, img ->
                         val mountedLun = status.mountedLunFor(img.path)
                         val isActive = mountedLun != null
                         val isIso = img.name.endsWith(".iso", ignoreCase = true)
@@ -3120,37 +3372,39 @@ private fun HomeScreen(
                                 }
                             }
                         }
+            }
+        }
+
+        if (status.hasRoot && freeSpaceBytes > 0L) {
+            item(key = "home_storage_footer") {
+                val drivesUsedBytes = remember(images) { images.sumOf { it.actualDiskBytes } }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PocketColors.surfaceCard,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Storage, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free · ${UsbGadgetEngine.formatBytes(drivesUsedBytes)} in ${images.size} drive(s)",
+                            style = PocketColors.monoStyle,
+                            color = PocketColors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
         }
 
-        if (status.hasRoot && freeSpaceBytes > 0L) {
-            val drivesUsedBytes = remember(images) { images.sumOf { it.actualDiskBytes } }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = PocketColors.surfaceCard,
-                border = BorderStroke(0.5.dp, PocketColors.border)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Storage, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
-                    Text(
-                        text = "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free · ${UsbGadgetEngine.formatBytes(drivesUsedBytes)} in ${images.size} drive(s)",
-                        style = PocketColors.monoStyle,
-                        color = PocketColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+        item(key = "home_bottom_spacer") {
+            Spacer(modifier = Modifier.height(16.dp))
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 

@@ -440,5 +440,33 @@ class Wave6NtriverTest {
         assertTrue(NtriverCatalog.isDirectMicrosoftIsoUrl("https://dl.delivery.mp.microsoft.com/filestreamingservice/files/win11.iso"))
         assertTrue(NtriverCatalog.isDirectMicrosoftIsoUrl("https://download.windowsupdate.com/d/msdownload/win10.iso"))
         assertFalse(NtriverCatalog.isDirectMicrosoftIsoUrl("https://evilwindowsupdate.com/win10.iso"))
+
+        // 13) R7 Build number + Date formatting & zero "Available ISOs" fallback label
+        assertEquals(
+            "26300.9974 · Nov 2026",
+            NtriverCatalog.formatBuildWithDate("Build: [26300.9974] (Updated November 2026)")
+        )
+        assertEquals(
+            "26100.1742 · Oct 2026",
+            NtriverCatalog.formatBuildWithDate("", "Windows 11 24H2 Consumer (October 2026)", "en-us_windows_11_26100.1742_x64.iso")
+        )
+        assertEquals(
+            "Nov 2026",
+            NtriverCatalog.formatBuildWithDate("", "Windows 11", "en-us_windows_11_consumer_updated_nov_2026_x64.iso")
+        )
+        assertEquals(
+            "Windows 11",
+            NtriverCatalog.formatBuildWithDate("", "Windows 11", "en-us_windows_11_x64_dvd_19045a1b.iso")
+        )
+        assertEquals("Consumer", NtriverCatalog.stripTrailingDateParen("Consumer (November 2026)"))
+        assertEquals("Enterprise LTSC 2024", NtriverCatalog.stripTrailingDateParen("Enterprise LTSC 2024"))
+
+        val looseNoPrefix = NtriverCatalog.parseHtmlCatalogPage(
+            """<p>Build: 26300.9974 (November 2026)</p><a href="https://ntriver.org/drive?en-us_win11_26300.9974_x64.iso">Download</a>"""
+        )
+        assertEquals(1, looseNoPrefix.size)
+        assertFalse(looseNoPrefix[0].title.equals("Available ISOs", ignoreCase = true))
+        assertTrue(looseNoPrefix[0].buildBadge.contains("26300.9974"))
+        assertTrue(looseNoPrefix[0].buildBadge.contains("Nov 2026"))
     }
 }

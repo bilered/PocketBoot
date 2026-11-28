@@ -576,7 +576,10 @@ fun DriverPackManagerSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Name Driver Pack", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         "PocketBoot will validate .inf files and store this pack inside PocketBoot_Drivers/$safeName.",
                         style = MaterialTheme.typography.bodySmall,

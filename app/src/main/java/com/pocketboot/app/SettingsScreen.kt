@@ -139,6 +139,8 @@ fun SettingsScreen(
     var showAddDirDialog by remember { mutableStateOf(false) }
     var showColorPickerDialog by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showConfirmResetUsb by remember { mutableStateOf(false) }
+    var showConfirmClearLogs by remember { mutableStateOf(false) }
     var showActivityLogSheet by remember(forceExpandLogs) { mutableStateOf(forceExpandLogs) }
     var showCreditsDialog by remember { mutableStateOf(false) }
     var showDlSpeedDialog by remember { mutableStateOf(false) }
@@ -451,7 +453,7 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .bounceClick { onResetNormalUsb() }
+                            .bounceClick { showConfirmResetUsb = true }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1128,7 +1130,7 @@ fun SettingsScreen(
                             Text("Copy", fontSize = 12.sp, color = PocketColors.textPrimary)
                         }
                         OutlinedButton(
-                            onClick = onClearLogs,
+                            onClick = { showConfirmClearLogs = true },
                             enabled = logs.isNotEmpty(),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -1190,7 +1192,10 @@ fun SettingsScreen(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Add Folder", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = newPath,
                         onValueChange = { newPath = it },
@@ -1259,7 +1264,10 @@ fun SettingsScreen(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Custom Accent", color = PocketColors.textPrimary) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -1311,6 +1319,72 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showColorPickerDialog = false }) {
+                    Text("Cancel", color = PocketColors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showConfirmResetUsb) {
+        AlertDialog(
+            onDismissRequest = { showConfirmResetUsb = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Reset Normal USB?", color = PocketColors.danger) },
+            text = {
+                Text(
+                    text = if (status.isAnyMounted) {
+                        "A virtual drive is currently mounted to your PC. Resetting USB will immediately eject it and restore normal MTP & charging. Make sure no OS installation is still reading from it."
+                    } else {
+                        "Restore standard Android MTP file transfer and charging mode on this USB-C port."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmResetUsb = false
+                        onResetNormalUsb()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                ) {
+                    Text(if (status.isAnyMounted) "Eject & Reset" else "Reset USB", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmResetUsb = false }) {
+                    Text("Cancel", color = PocketColors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showConfirmClearLogs) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearLogs = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Clear Activity Log?", color = PocketColors.textPrimary) },
+            text = {
+                Text(
+                    "Remove all ${logs.size} diagnostic and operational log entries from this session?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showConfirmClearLogs = false
+                        onClearLogs()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                ) {
+                    Text("Clear Log", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearLogs = false }) {
                     Text("Cancel", color = PocketColors.textSecondary)
                 }
             }

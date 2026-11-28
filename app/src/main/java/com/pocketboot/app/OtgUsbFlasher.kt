@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Eject
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -34,18 +37,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.sp
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
@@ -888,7 +890,6 @@ object OtgUsbFlasher {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OtgFlasherSheet(
     initialSource: ImageFile?,
@@ -1129,37 +1130,60 @@ fun OtgFlasherSheet(
         OtgFlashMode.RAW_DD -> "Raw / Stream DD · ${activeSource?.name ?: ""}"
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = { if (!flashing) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = PocketColors.bgCanvas
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(PocketColors.warningBg),
-                    contentAlignment = Alignment.Center
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                Surface(
+                    color = PocketColors.surfaceCard,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
                 ) {
-                    Icon(Icons.Rounded.Usb, null, tint = PocketColors.warning, modifier = Modifier.size(21.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("USB-C OTG Pen Drive Flasher", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                    Text("Direct Windows, Linux Persistence, Multi-Boot & Raw DD", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                }
-                if (!flashing && !isAnyVirtualDriveMounted) {
-                    IconButton(onClick = { scanNonce++ }) {
-                        Icon(Icons.Rounded.Refresh, "Rescan USB-C OTG", tint = PocketColors.textSecondary, modifier = Modifier.size(19.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IconButton(onClick = { if (!flashing) onDismiss() }, enabled = !flashing) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (flashing) PocketColors.textMuted else PocketColors.textPrimary)
+                        }
+                        Box(
+                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(PocketColors.warningBg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Usb, null, tint = PocketColors.warning, modifier = Modifier.size(19.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("USB-C OTG Pen Drive Flasher", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Direct Windows, Linux, Multi-Boot & Raw DD", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (!flashing && !isAnyVirtualDriveMounted) {
+                            IconButton(onClick = { scanNonce++ }) {
+                                Icon(Icons.Rounded.Refresh, "Rescan USB-C OTG", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                        }
                     }
                 }
-            }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
 
             if (flashing) {
                 Surface(shape = RoundedCornerShape(14.dp), color = PocketColors.surfaceInput, border = BorderStroke(1.dp, PocketColors.accent)) {
@@ -1779,6 +1803,8 @@ fun OtgFlasherSheet(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
         }
     }
 
@@ -1810,7 +1836,10 @@ fun OtgFlasherSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Confirm Destructive Flash", color = PocketColors.danger) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     Text(
                         "ALL DATA on this external USB drive will be permanently erased:",
                         style = MaterialTheme.typography.bodySmall,

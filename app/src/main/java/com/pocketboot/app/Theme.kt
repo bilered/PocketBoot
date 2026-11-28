@@ -1,6 +1,7 @@
 package com.pocketboot.app
 
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +18,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -103,6 +105,8 @@ val LocalPocketPalette = staticCompositionLocalOf {
     buildPocketPalette(SurfaceMode.DARK, useMonet = false, customAccent = Color(0xFF6366F1), monetAccent = null)
 }
 
+val LocalReducedMotion = staticCompositionLocalOf { false }
+
 object PocketColors {
     val bgCanvas: Color @Composable get() = LocalPocketPalette.current.bgCanvas
     val surfaceCard: Color @Composable get() = LocalPocketPalette.current.surfaceCard
@@ -146,6 +150,32 @@ private fun blend(c1: Color, c2: Color, ratio: Float): Color {
     )
 }
 
+private fun wcagContrastRatio(c1: Color, c2: Color): Float {
+    val l1 = c1.luminance()
+    val l2 = c2.luminance()
+    val hi = maxOf(l1, l2)
+    val lo = minOf(l1, l2)
+    return (hi + 0.05f) / (lo + 0.05f)
+}
+
+private fun ensureWcagContrast(fg: Color, bg: Color, towards: Color, minRatio: Float = 4.6f): Color {
+    if (wcagContrastRatio(fg, bg) >= minRatio) return fg
+    var lo = 0f
+    var hi = 1f
+    var best = towards
+    repeat(14) {
+        val mid = (lo + hi) * 0.5f
+        val cand = blend(fg, towards, mid)
+        if (wcagContrastRatio(cand, bg) >= minRatio) {
+            best = cand
+            hi = mid
+        } else {
+            lo = mid
+        }
+    }
+    return best
+}
+
 fun buildPocketPalette(
     surfaceMode: SurfaceMode,
     useMonet: Boolean,
@@ -155,26 +185,61 @@ fun buildPocketPalette(
     val baseAccent = if (useMonet && monetAccent != null) monetAccent else customAccent
     val isDark = surfaceMode != SurfaceMode.LIGHT
 
-    val accent = if (isDark) {
+    val rawAccent = if (isDark) {
         if (baseAccent.luminance() < 0.22f) blend(baseAccent, Color.White, 0.28f) else baseAccent
     } else {
         if (baseAccent.luminance() > 0.56f) blend(baseAccent, Color.Black, 0.46f) else baseAccent
     }
 
-    val onAccent = if (accent.luminance() > 0.45f) Color(0xFF09090B) else Color.White
-    val darkAccentSoft = if (accent.luminance() > 0.55f) blend(accent, Color.White, 0.14f) else blend(accent, Color.White, 0.34f)
+    val darkInk = Color(0xFF09090B)
+    val contrastWithDark = wcagContrastRatio(darkInk, rawAccent)
+    val contrastWithWhite = wcagContrastRatio(Color.White, rawAccent)
+    val onAccent = if (contrastWithDark >= contrastWithWhite) darkInk else Color.White
+    val accent = if (maxOf(contrastWithDark, contrastWithWhite) >= 4.6f) {
+        rawAccent
+    } else {
+        ensureWcagContrast(rawAccent, onAccent, if (onAccent == darkInk) Color.White else Color.Black, 4.6f)
+    }
+
+    val lightCard = Color(0xFFFFFFFF)
+    val lightAccentBg = blend(accent, Color.White, 0.87f)
+    val lightAccentSoft = ensureWcagContrast(
+        ensureWcagContrast(blend(accent, Color.Black, 0.14f), lightCard, Color.Black, 4.6f),
+        lightAccentBg,
+        Color.Black,
+        4.6f
+    )
+
+    val darkCard = Color(0xFF131823)
+    val darkAccentBg = blend(accent, Color(0xFF0A0D13), 0.84f)
+    val baseDarkSoft = if (accent.luminance() > 0.55f) blend(accent, Color.White, 0.14f) else blend(accent, Color.White, 0.34f)
+    val darkAccentSoft = ensureWcagContrast(
+        ensureWcagContrast(baseDarkSoft, darkCard, Color.White, 4.6f),
+        darkAccentBg,
+        Color.White,
+        4.6f
+    )
+
+    val amoledCard = Color(0xFF0B0E14)
+    val amoledAccentBg = blend(accent, Color(0xFF000000), 0.85f)
+    val amoledAccentSoft = ensureWcagContrast(
+        ensureWcagContrast(baseDarkSoft, amoledCard, Color.White, 4.6f),
+        amoledAccentBg,
+        Color.White,
+        4.6f
+    )
 
     return when (surfaceMode) {
         SurfaceMode.LIGHT -> PocketPalette(
             isDark = false,
             bgCanvas = Color(0xFFF3F5FA),
-            surfaceCard = Color(0xFFFFFFFF),
+            surfaceCard = lightCard,
             surfaceSubtle = Color(0xFFECEFF6),
             surfaceInput = Color(0xFFF7F8FC),
             border = Color(0xFFDDE2EE),
             accent = accent,
-            accentSoft = blend(accent, Color.Black, 0.14f),
-            accentBg = blend(accent, Color.White, 0.87f),
+            accentSoft = lightAccentSoft,
+            accentBg = lightAccentBg,
             onAccent = onAccent,
             success = Color(0xFF047857),
             successBg = Color(0xFFE6FAF2),
@@ -203,7 +268,7 @@ fun buildPocketPalette(
             border = Color(0xFF263044),
             accent = accent,
             accentSoft = darkAccentSoft,
-            accentBg = blend(accent, Color(0xFF0A0D13), 0.84f),
+            accentBg = darkAccentBg,
             onAccent = onAccent,
             success = Color(0xFF10B981),
             successBg = Color(0xFF0B2B22),
@@ -231,8 +296,8 @@ fun buildPocketPalette(
             surfaceInput = Color(0xFF06080C),
             border = Color(0xFF202838),
             accent = accent,
-            accentSoft = darkAccentSoft,
-            accentBg = blend(accent, Color(0xFF000000), 0.85f),
+            accentSoft = amoledAccentSoft,
+            accentBg = amoledAccentBg,
             onAccent = onAccent,
             success = Color(0xFF10B981),
             successBg = Color(0xFF062119),
@@ -387,7 +452,16 @@ fun PocketBootTheme(
         )
     }
 
-    CompositionLocalProvider(LocalPocketPalette provides palette) {
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+
+    CompositionLocalProvider(
+        LocalPocketPalette provides palette,
+        LocalReducedMotion provides reducedMotion
+    ) {
         MaterialTheme(
             colorScheme = m3Scheme,
             typography = PocketTypography,
@@ -404,10 +478,11 @@ fun Modifier.bounceClick(
     pressedScale: Float = 0.965f,
     onClick: () -> Unit
 ): Modifier = composed {
+    val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) pressedScale else 1f,
+        targetValue = if (pressed && enabled && !reducedMotion) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -434,7 +509,7 @@ fun PulsingStatusDot(
     pulsing: Boolean,
     dotSize: Dp = 8.dp
 ) {
-    if (!pulsing) {
+    if (!pulsing || LocalReducedMotion.current) {
         Box(
             modifier = Modifier
                 .size(dotSize)
@@ -558,22 +633,33 @@ fun PocketSwitch(
 
     Box(
         modifier = Modifier
-            .width(44.dp)
-            .height(24.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(trackColor)
-            .border(BorderStroke(1.dp, borderColor), CircleShape)
-            .clickable { onCheckedChange(!checked) }
-            .padding(3.dp),
-        contentAlignment = Alignment.CenterStart
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            ),
+        contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
-                .size(18.dp)
+                .width(44.dp)
+                .height(24.dp)
                 .clip(CircleShape)
-                .background(thumbColor)
-        )
+                .background(trackColor)
+                .border(BorderStroke(1.dp, borderColor), CircleShape)
+                .padding(3.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor)
+            )
+        }
     }
 }
 

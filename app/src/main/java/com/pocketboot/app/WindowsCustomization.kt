@@ -1523,7 +1523,7 @@ fun WindowsTwoPaneCustomizer(
                 Surface(shape = RoundedCornerShape(9.dp), color = PocketColors.surfaceSubtle, border = BorderStroke(0.75.dp, PocketColors.border)) {
                     Row(modifier = Modifier.padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(preset.name, style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary, modifier = Modifier.clickable { onApplyPreset(preset) })
-                        Icon(Icons.Rounded.Close, "Delete preset", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp).clickable { onDeletePreset(preset.name) })
+                        Box(modifier = Modifier.size(28.dp).clickable { onDeletePreset(preset.name) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, "Delete preset", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp)) }
                     }
                 }
             }
@@ -1641,7 +1641,7 @@ fun WindowsTwoPaneCustomizer(
         AlertDialog(
             onDismissRequest = { showSavePresetDialog = false }, containerColor = PocketColors.surfaceCard,
             title = { Text("Save Unified Preset", color = PocketColors.textPrimary) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("Saves both Windows Experience bypasses and System Tweaks together.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary); OutlinedTextField(value = newPresetName, onValueChange = { newPresetName = it.take(26) }, label = { Text("Preset name") }, placeholder = { Text("e.g., Gaming PC or Clean Laptop") }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
+            text = { Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("Saves both Windows Experience bypasses and System Tweaks together.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary); OutlinedTextField(value = newPresetName, onValueChange = { newPresetName = it.take(26) }, label = { Text("Preset name") }, placeholder = { Text("e.g., Gaming PC or Clean Laptop") }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
             confirmButton = { Button(onClick = { val n = newPresetName.trim(); if (n.isNotEmpty()) { onSavePreset(n); newPresetName = ""; showSavePresetDialog = false } }, enabled = newPresetName.trim().isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) { Text("Save", fontWeight = FontWeight.SemiBold) } },
             dismissButton = { TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) } }
         )

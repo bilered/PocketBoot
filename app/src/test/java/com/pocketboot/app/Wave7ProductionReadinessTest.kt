@@ -170,24 +170,37 @@ class Wave7ProductionReadinessTest {
             return (maxOf(l1, l2) + 0.05) / (minOf(l1, l2) + 0.05)
         }
 
+        val swatches = listOf(
+            0xFF15F5ABL, // Mint Neon (Default)
+            0xFF6366F1L, // Linear Indigo
+            0xFF38BDF8L, // Electric Cyan
+            0xFFF59E0BL, // Amber
+            0xFFF43F5EL, // Rose
+            0xFFE4E4E7L  // Monochrome Zinc
+        )
         for (mode in SurfaceMode.entries) {
-            val p = buildPocketPalette(mode, useMonet = false, customAccent = Color(0xFF6366F1), monetAccent = null)
-            val pairs = listOf(
-                "textPrimary/card" to (p.textPrimary to p.surfaceCard),
-                "textSecondary/card" to (p.textSecondary to p.surfaceCard),
-                "textMuted/card" to (p.textMuted to p.surfaceCard),
-                "textMuted/input" to (p.textMuted to p.surfaceInput),
-                "success/bg" to (p.success to p.successBg),
-                "warning/bg" to (p.warning to p.warningBg),
-                "danger/bg" to (p.danger to p.dangerBg),
-                "infoBlue/bg" to (p.infoBlue to p.infoBlueBg),
-                "violet/bg" to (p.violet to p.violetBg),
-                "warning/card" to (p.warning to p.surfaceCard),
-                "success/card" to (p.success to p.surfaceCard)
-            )
-            for ((label, pair) in pairs) {
-                val ratio = contrast(pair.first, pair.second)
-                assertTrue("${mode.name} $label contrast $ratio < 4.5:1", ratio >= 4.5)
+            for (hex in swatches) {
+                val p = buildPocketPalette(mode, useMonet = false, customAccent = Color(hex), monetAccent = null)
+                val pairs = listOf(
+                    "onAccent/accent" to (p.onAccent to p.accent),
+                    "accentSoft/card" to (p.accentSoft to p.surfaceCard),
+                    "accentSoft/bg" to (p.accentSoft to p.accentBg),
+                    "textPrimary/card" to (p.textPrimary to p.surfaceCard),
+                    "textSecondary/card" to (p.textSecondary to p.surfaceCard),
+                    "textMuted/card" to (p.textMuted to p.surfaceCard),
+                    "textMuted/input" to (p.textMuted to p.surfaceInput),
+                    "success/bg" to (p.success to p.successBg),
+                    "warning/bg" to (p.warning to p.warningBg),
+                    "danger/bg" to (p.danger to p.dangerBg),
+                    "infoBlue/bg" to (p.infoBlue to p.infoBlueBg),
+                    "violet/bg" to (p.violet to p.violetBg),
+                    "warning/card" to (p.warning to p.surfaceCard),
+                    "success/card" to (p.success to p.surfaceCard)
+                )
+                for ((label, pair) in pairs) {
+                    val ratio = contrast(pair.first, pair.second)
+                    assertTrue("${mode.name} #${hex.toString(16)} $label contrast $ratio < 4.5:1", ratio >= 4.5)
+                }
             }
         }
     }

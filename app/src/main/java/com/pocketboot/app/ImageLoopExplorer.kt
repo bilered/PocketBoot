@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
@@ -515,7 +517,7 @@ fun ImageExplorerSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { closeCleanly() },
+        onDismissRequest = { if (!opBusy) closeCleanly() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
     ) {
@@ -769,14 +771,16 @@ fun ImageExplorerSheet(
             containerColor = PocketColors.surfaceCard,
             title = { Text("Create Folder Inside .img", color = PocketColors.textPrimary) },
             text = {
-                OutlinedTextField(
-                    value = newFolderName,
-                    onValueChange = { newFolderName = it.replace("/", "").replace("\\", "") },
-                    label = { Text("Folder name") },
-                    placeholder = { Text("e.g., Drivers") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it.replace("/", "").replace("\\", "") },
+                        label = { Text("Folder name") },
+                        placeholder = { Text("e.g., Drivers") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
