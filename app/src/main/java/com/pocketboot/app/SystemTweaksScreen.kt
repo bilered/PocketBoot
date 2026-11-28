@@ -8,6 +8,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1995,7 +1997,7 @@ private fun TweakSwitchRowWithInfo(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onChange(!checked) }
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
                 .padding(start = 11.dp, end = 9.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2010,7 +2012,8 @@ private fun TweakSwitchRowWithInfo(
             PocketSwitch(
                 checked = checked,
                 onCheckedChange = onChange,
-                activeColor = if (warningAccent) PocketColors.warning else PocketColors.accent
+                activeColor = if (warningAccent) PocketColors.warning else PocketColors.accent,
+                interactive = false
             )
         }
     }

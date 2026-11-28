@@ -12,8 +12,8 @@ android {
         applicationId = "com.pocketboot.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 42
-        versionName = "4.11.0"
+        versionCode = 43
+        versionName = "4.12.0"
     }
 
     buildTypes {

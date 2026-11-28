@@ -2,10 +2,7 @@ package com.pocketboot.app
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -490,24 +485,14 @@ fun CompressedImageSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(PocketColors.infoBlueBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.infoBlue, modifier = Modifier.size(21.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Decompress Image", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                    Text(
-                        "${sourceFile.name} (${UsbGadgetEngine.formatBytes(sourceFile.sizeBytes)})",
-                        style = PocketColors.monoStyle,
-                        color = PocketColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            PocketSheetHeader(
+                icon = Icons.Rounded.FolderOpen,
+                tint = PocketColors.accentSoft,
+                iconBg = PocketColors.surfaceSubtle,
+                title = "Decompress Image",
+                subtitle = "${sourceFile.name} (${UsbGadgetEngine.formatBytes(sourceFile.sizeBytes)})",
+                subtitleMono = true
+            )
 
             if (building) {
                 Surface(shape = RoundedCornerShape(14.dp), color = PocketColors.surfaceInput, border = BorderStroke(1.dp, PocketColors.accent)) {
@@ -586,32 +571,20 @@ fun CompressedImageSheet(
                     )
                 )
 
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { deleteSourceAfter = !deleteSourceAfter }.padding(horizontal = 13.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Delete compressed archive after success", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Frees ${UsbGadgetEngine.formatBytes(sourceFile.sizeBytes)} once extraction is verified", fontSize = 11.sp, color = PocketColors.textSecondary)
-                            }
-                            PocketSwitch(checked = deleteSourceAfter, onCheckedChange = { deleteSourceAfter = it }, activeColor = PocketColors.accent)
-                        }
-                        PocketHairlineDivider()
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { autoMountAfter = !autoMountAfter }.padding(horizontal = 13.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-mount to PC when finished", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Mounts extracted image on LUN 0 automatically", fontSize = 11.sp, color = PocketColors.textSecondary)
-                            }
-                            PocketSwitch(checked = autoMountAfter, onCheckedChange = { autoMountAfter = it }, activeColor = PocketColors.accent)
-                        }
-                    }
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Delete compressed archive after success",
+                        subtitle = "Frees ${UsbGadgetEngine.formatBytes(sourceFile.sizeBytes)} once verified",
+                        checked = deleteSourceAfter,
+                        onCheckedChange = { deleteSourceAfter = it }
+                    )
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-mount to PC when finished",
+                        subtitle = "Mounts extracted image on LUN 0 automatically",
+                        checked = autoMountAfter,
+                        onCheckedChange = { autoMountAfter = it }
+                    )
                 }
 
                 if (targetExists) {

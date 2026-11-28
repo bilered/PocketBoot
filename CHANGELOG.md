@@ -1,3 +1,18 @@
+## v4.12.0 (2026-11-29) — Unified Anti-Slop UI/UX Overhaul & Critical NTriver/OTG Fixes
+- **Critical Windows Catalog Fix (`NtriverCatalog.kt`, `Wave6NtriverTest.kt`):**
+  - Mapped 40+ Windows MVS locale prefixes (`bg-bg` → Bulgarian, `cs-cz` → Czech, `el-gr` → Greek, etc.) and removed the `else -> "English"` fallback so Bulgarian ISOs are never mislabeled or auto-selected as `"English (Consumer)"`.
+  - Fixed HTML table/heading scanning to inspect all table cells, sweep non-table heading blocks for ISO anchors + nearby SHA-256 hashes, and group loose-fallback entries by `(Version, Edition)` (`26H2 · Consumer`, `25H2 · Business`, etc.) instead of collapsing all releases into `"1 available"`.
+- **Unified Design System Primitives (`Theme.kt`, new `BuilderComponents.kt`):**
+  - Added `PocketScreenTopBar`, `PocketStickyBottomBar`, `PocketSegmentedControl` (equal-height `IntrinsicSize.Min`), `PocketToggleRow` (lifts `Role.Switch` to parent row, eliminating all 18 double-TalkBack focus traps), `PocketGroupedCard`, `PocketSourcePickerRow`, and shared `PartitionSchemeSelector`, `VentoyFilesystemSelector`, `LinuxPersistenceConfigurator`, and `CollapsibleWindowsCustomizationCard`.
+- **Context-Truthful Top Bars & Main 3 Tabs (`MainActivity.kt`, `DownloadScreen.kt`, `DownloadsScreen.kt`, `SettingsScreen.kt`):**
+  - **Drives:** Slim standby connection strip, 1-row 4-icon quick action dock, hidden empty Dual-LUN banner (accessible beside `Sort`), free-space readout in section header, and quiet tonal `Mount` buttons.
+  - **Catalog:** Moved Sync & Repos into the Catalog `TopAppBar`, removed redundant top utility bars, unified Windows & Linux cards to clean trailing chevrons `>`, and toned down Distro version sheet actions.
+  - **Downloads & Settings:** Unified `PocketScreenTopBar`, fixed jagged `Turbo Settings` segmented row, split Settings `USB & Engine` into focused neutral-icon groups (`USB Gadget`, `Builders & Performance`, standalone red `Reset Normal USB`), made About kernel telemetry 2-line non-clipped, and routed all 15 Settings toasts through the shared `SnackbarHost`.
+- **Full-Screen Workflows & Secondary Sheets (`WindowsDownloadSheet.kt`, `OtgUsbFlasher.kt`, `VentoyImageBuilder.kt`, `WindowsImageBuilder.kt`, `LinuxImageBuilder.kt`, `BrowseAndBrowserSheets.kt`, `CreateBlankSheet.kt`, `CompressedImageEngine.kt`, `DiagnosticsSheet.kt`, `ImageLoopExplorer.kt`):**
+  - Promoted `Create Multi-Boot Drive` and `Root File Browser` (with folder-up `BackHandler`) to full-screen non-sliding screens with sticky bottom bars.
+  - Fixed OTG wrong-OS auto-selection when switching modes, added wrong-OS warnings, replaced nested scrolling lists with `PocketSourcePickerRow`, fixed `"Max 16 GB"` when unplugged, and pinned `Erase & Flash` to `PocketStickyBottomBar`.
+  - Added readable default USB image names (`Win11-26H2-USB.img`), edition picker dialogs, live `Est. size · Phone free` sticky footers on Windows/Linux builders, **Paste-to-Compare SHA-256** (`MATCH` / `MISMATCH`) in File Info, live free space in `CreateBlankSheet`, and a 1-tap `Fix` button for Stay Awake in `DiagnosticsSheet`.
+
 ## v4.11.0 (2026-11-29) — Wave 7 (r9): Full Non-Blocking Polish, Accessible Switch, Reduced Motion, Home LazyColumn, All Scrollable Dialogs & Pinned Actions
 - **Accessibility & Reduced-Motion (`Theme.kt`, `MainActivity.kt`, `SystemTweaksScreen.kt`, `WindowsCustomization.kt`):**
   - Upgraded `PocketSwitch` to a `48.dp` touch target with `Modifier.toggleable(role = Role.Switch)` semantics while preserving its compact `44×24dp` visual track.

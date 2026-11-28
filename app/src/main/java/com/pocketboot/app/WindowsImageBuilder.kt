@@ -3,12 +3,8 @@ package com.pocketboot.app
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,13 +17,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -39,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1183,8 +1182,10 @@ fun WindowsBuilderSheet(
     val detectedOs = remember(isoFile.name) { WindowsCustomizationEngine.detectWindowsOsKind(isoFile.name) }
     val detectedArch = remember(isoFile.name) { WindowsCustomizationEngine.detectProcessorArchitecture(isoFile.name) }
     val defaultScheme = remember(detectedOs, detectedArch) { if (detectedOs == WindowsOsKind.WIN7 || detectedArch == "x86") PartitionScheme.MBR else PartitionScheme.GPT }
-    val baseName = remember(isoFile.name) { isoFile.name.substringBeforeLast('.').take(36) + "-USB.img" }
+    val baseName = remember(isoFile.name) { IsoInspector.cleanDefaultUsbImageName(isoFile.name, "USB") }
     var outputName by remember(isoFile.path) { mutableStateOf(baseName) }
+    var customizerExpanded by remember(isoFile.path) { mutableStateOf(false) }
+    var showEditionPickerDialog by remember(isoFile.path) { mutableStateOf(false) }
     var effectiveOs by remember(isoFile.path, detectedOs) { mutableStateOf(detectedOs) }
     val defaultVolLabel = remember(effectiveOs) { IsoInspector.defaultWindowsVolumeLabel(effectiveOs, isFat32 = false) }
     var volumeLabel by remember(isoFile.path) { mutableStateOf(IsoInspector.defaultWindowsVolumeLabel(detectedOs, isFat32 = false)) }
@@ -1256,23 +1257,14 @@ fun WindowsBuilderSheet(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-                Surface(color = PocketColors.surfaceCard, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IconButton(onClick = { if (!building) onDismiss() }, enabled = !building) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (building) PocketColors.textMuted else PocketColors.textPrimary)
-                        }
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(PocketColors.infoBlueBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Window, null, tint = PocketColors.infoBlue, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Windows USB Builder", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${effectiveOs.label} ($detectedArch) · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}", style = PocketColors.monoStyle, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                PocketScreenTopBar(
+                    title = "Windows USB Builder",
+                    subtitle = "${effectiveOs.label} ($detectedArch) · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}",
+                    subtitleMono = true,
+                    icon = Icons.Rounded.Window,
+                    onBack = { if (!building) onDismiss() },
+                    backEnabled = !building
+                )
                 Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             if (building) {
                 Surface(shape = RoundedCornerShape(14.dp), color = PocketColors.surfaceInput, border = BorderStroke(1.dp, PocketColors.accent)) {
@@ -1288,169 +1280,222 @@ fun WindowsBuilderSheet(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Partition Scheme", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PartitionScheme.entries.forEach { s ->
-                            val selected = scheme == s
-                            Surface(modifier = Modifier.weight(1f).bounceClick { scheme = s }, shape = RoundedCornerShape(12.dp), color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(if (selected) 1.5.dp else 0.75.dp, if (selected) PocketColors.accent else PocketColors.border)) {
-                                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(s.label, style = MaterialTheme.typography.labelLarge, color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary)
-                                    Text(s.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
-                                }
-                            }
-                        }
-                    }
+                    PocketSectionHeader("Partition Scheme")
+                    PartitionSchemeSelector(selected = scheme, onSelect = { scheme = it })
                 }
+
                 if (inspectingEditions) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketColors.accent); Text("Inspecting Windows editions...", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketColors.accent)
+                        Text("Inspecting Windows editions...", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                     }
                 } else if (editions.size >= 2) {
+                    val selectedEdLabel = editions.firstOrNull { it.index == selectedEditionIndex }?.name ?: "Ask during Setup"
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Pre-Select Edition (Optional)", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(modifier = Modifier.bounceClick { selectedEditionIndex = null }, shape = RoundedCornerShape(9.dp), color = if (selectedEditionIndex == null) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (selectedEditionIndex == null) PocketColors.accent else PocketColors.border)) {
-                                Text("Ask during Setup", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = if (selectedEditionIndex == null) PocketColors.accentSoft else PocketColors.textSecondary)
+                        PocketSectionHeader("Pre-Select Edition", trailing = "${editions.size} in ISO")
+                        PocketSourcePickerRow(
+                            icon = Icons.Rounded.Window,
+                            title = selectedEdLabel,
+                            subtitle = if (selectedEditionIndex == null) "Keeps official Windows Setup edition screen" else "Unattended WinPE · skips Edition & EULA",
+                            subtitleMono = false,
+                            accentBorder = selectedEditionIndex != null,
+                            onClick = { showEditionPickerDialog = true }
+                        )
+                    }
+                }
+
+                val expCnt = experience.activeCount()
+                val tweakCnt = winUtil.activeCount()
+                val drvCnt = selectedDriverPackDirs.size + if (extraDriversDir.isNotBlank()) 1 else 0
+                val hasCust = expCnt > 0 || tweakCnt > 0 || drvCnt > 0 || eiCfgUnlock
+                val custSummary = buildList {
+                    if (expCnt > 0) add("$expCnt bypass${if (expCnt == 1) "" else "es"}")
+                    if (tweakCnt > 0) add("$tweakCnt tweak${if (tweakCnt == 1) "" else "s"}")
+                    if (drvCnt > 0) add("$drvCnt driver${if (drvCnt == 1) "" else "s"}")
+                    if (eiCfgUnlock) add("ei.cfg")
+                }.joinToString(" · ").ifBlank { "Stock (no tweaks or drivers)" }
+
+                CollapsibleWindowsCustomizationCard(
+                    title = "Windows Customization & Drivers",
+                    summary = custSummary,
+                    hasActiveCustomizations = hasCust,
+                    expanded = customizerExpanded,
+                    onToggleExpanded = { customizerExpanded = !customizerExpanded }
+                ) {
+                    val isPureStock = !experience.hasAnyActive() && !winUtil.hasAnyActive() && selectedEditionIndex == null
+                    val isUnattendedWinPe = selectedEditionIndex != null
+                    val isNativeSkipOobe = selectedEditionIndex == null && experience.skipOobe
+                    val modeCaption = when {
+                        isPureStock -> "Pure Stock ISO · 100% untouched Microsoft Setup & OOBE."
+                        isUnattendedWinPe -> "Unattended WinPE · Autounattend.xml in boot.wim (skips Edition & EULA)."
+                        isNativeSkipOobe -> "Native Setup + Unattended OOBE · Edition kept, OOBE skipped."
+                        else -> "Native Setup Mode · Product Key, Edition & EULA preserved."
+                    }
+                    Text(modeCaption, style = MaterialTheme.typography.bodySmall, color = if (isUnattendedWinPe) PocketColors.warning else PocketColors.textSecondary)
+
+                    WindowsTwoPaneCustomizer(
+                        osKind = effectiveOs, arch = detectedArch, experience = experience, winUtil = winUtil, presets = presets,
+                        systemTweaksPresets = systemTweaksPresets,
+                        systemTweaksSearchHistory = systemTweaksSearchHistory,
+                        showCa2023Option = true, showCustomScriptOption = true, defaultBrowseDir = defaultDir, selectedEditionIndex = selectedEditionIndex,
+                        onExperienceChange = { experience = it }, onWinUtilChange = { winUtil = it },
+                        onApplyPreset = { p ->
+                            scheme = runCatching { PartitionScheme.valueOf(p.schemeName) }.getOrDefault(scheme)
+                            experience = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                            winUtil = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
+                        },
+                        onSavePreset = { n -> onSavePreset(AutounattendPreset(n, scheme.name, experience.bypassRequirements, experience.bypassMicrosoftAccount, experience.disableDataCollection, experience.disableBitLocker, experience.disableSponsoredApps, false, experience.skipWifiSetup, experience.createLocalUser, experience.localUsername, experience.skipOobe, experience.qolImprovements, experience.useCa2023Bootloaders, experience.applySkuSiPolicy, winUtil.toJsonString())) },
+                        onDeletePreset = onDeletePreset,
+                        onSaveSystemTweaksPreset = onSaveSystemTweaksPreset,
+                        onDeleteSystemTweaksPreset = onDeleteSystemTweaksPreset,
+                        onUpdateSearchHistory = onUpdateSearchHistory
+                    )
+                    PocketGroupedCard {
+                        PocketToggleRow(
+                            title = "Unlock All Editions (ei.cfg)",
+                            subtitle = "Choose Pro/Edu even on OEM-keyed laptops",
+                            checked = eiCfgUnlock,
+                            onCheckedChange = { eiCfgUnlock = it }
+                        )
+                    }
+                    DriverPackMultiSelectorSection(
+                        packs = savedDriverPacks,
+                        selectedPackDirs = selectedDriverPackDirs,
+                        onTogglePack = { dir -> selectedDriverPackDirs = if (dir in selectedDriverPackDirs) selectedDriverPackDirs - dir else selectedDriverPackDirs + dir },
+                        onOpenManager = { showDriverPackManager = true }
+                    )
+                    Surface(modifier = Modifier.fillMaxWidth().bounceClick { showDriversFolderPicker = true }, shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (extraDriversDir.isNotBlank()) PocketColors.accent else PocketColors.border)) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Include Driver / Apps Folder (/Drivers)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
+                                Text(if (extraDriversDir.isNotBlank()) extraDriversDir.replace("/data/media/0", "/sdcard") else "Optional — tap to browse folder", fontSize = 11.sp, color = if (extraDriversDir.isNotBlank()) PocketColors.accentSoft else PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            editions.forEach { ed ->
-                                val sel = selectedEditionIndex == ed.index
-                                Surface(modifier = Modifier.bounceClick { selectedEditionIndex = ed.index }, shape = RoundedCornerShape(9.dp), color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (sel) PocketColors.accent else PocketColors.border)) {
-                                    Text(ed.name, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                }
-                            }
-                        }
-                        if (selectedEditionIndex != null) {
-                            Text(
-                                text = "Pre-selecting an edition injects Autounattend.xml into boot.wim and skips Product Key, Edition & EULA prompts. Keep \"Ask during Setup\" for full official Windows Setup UI.",
-                                fontSize = 11.sp,
-                                color = PocketColors.textSecondary
-                            )
+                            if (extraDriversDir.isNotBlank()) { IconButton(onClick = { extraDriversDir = "" }, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Clear folder", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp)) } }
+                            else Text("Browse", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                         }
                     }
                 }
-                val isPureStock = !experience.hasAnyActive() && !winUtil.hasAnyActive() && selectedEditionIndex == null
-                val isUnattendedWinPe = selectedEditionIndex != null
-                val isNativeSkipOobe = selectedEditionIndex == null && experience.skipOobe
-                val modePillBg = when {
-                    isPureStock -> PocketColors.infoBlueBg
-                    isUnattendedWinPe -> PocketColors.warningBg
-                    else -> PocketColors.successBg
-                }
-                val modePillFg = when {
-                    isPureStock -> PocketColors.infoBlue
-                    isUnattendedWinPe -> PocketColors.warning
-                    else -> PocketColors.success
-                }
-                val modePillText = when {
-                    isPureStock -> "Pure Stock ISO · 100% untouched Microsoft Setup & OOBE"
-                    isUnattendedWinPe -> "Unattended WinPE · Autounattend.xml in boot.wim (skips edition & EULA)"
-                    isNativeSkipOobe -> "Native Setup + Unattended OOBE · Previous Setup & Edition kept, OOBE skipped"
-                    else -> "Native Setup Mode · Previous Setup, Product Key & EULA preserved"
-                }
-                Surface(shape = RoundedCornerShape(10.dp), color = modePillBg, border = BorderStroke(0.5.dp, modePillFg.copy(alpha = 0.65f))) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (isUnattendedWinPe) Icons.Rounded.WarningAmber else Icons.Rounded.Build, null, tint = modePillFg, modifier = Modifier.size(15.dp))
-                        Text(modePillText, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = PocketColors.textPrimary)
-                    }
-                }
-                WindowsTwoPaneCustomizer(
-                    osKind = effectiveOs, arch = detectedArch, experience = experience, winUtil = winUtil, presets = presets,
-                    systemTweaksPresets = systemTweaksPresets,
-                    systemTweaksSearchHistory = systemTweaksSearchHistory,
-                    showCa2023Option = true, showCustomScriptOption = true, defaultBrowseDir = defaultDir, selectedEditionIndex = selectedEditionIndex,
-                    onExperienceChange = { experience = it }, onWinUtilChange = { winUtil = it },
-                    onApplyPreset = { p ->
-                        scheme = runCatching { PartitionScheme.valueOf(p.schemeName) }.getOrDefault(scheme)
-                        experience = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
-                        winUtil = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
-                    },
-                    onSavePreset = { n -> onSavePreset(AutounattendPreset(n, scheme.name, experience.bypassRequirements, experience.bypassMicrosoftAccount, experience.disableDataCollection, experience.disableBitLocker, experience.disableSponsoredApps, false, experience.skipWifiSetup, experience.createLocalUser, experience.localUsername, experience.skipOobe, experience.qolImprovements, experience.useCa2023Bootloaders, experience.applySkuSiPolicy, winUtil.toJsonString())) },
-                    onDeletePreset = onDeletePreset,
-                    onSaveSystemTweaksPreset = onSaveSystemTweaksPreset,
-                    onDeleteSystemTweaksPreset = onDeleteSystemTweaksPreset,
-                    onUpdateSearchHistory = onUpdateSearchHistory
-                )
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, if (eiCfgUnlock) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().clickable { eiCfgUnlock = !eiCfgUnlock }.padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Unlock All Editions (ei.cfg)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Text("Lets you choose Pro/Edu even on OEM-keyed laptops", fontSize = 11.sp, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(checked = eiCfgUnlock, onCheckedChange = { eiCfgUnlock = it }, activeColor = PocketColors.accent)
-                    }
-                }
-                DriverPackMultiSelectorSection(
-                    packs = savedDriverPacks,
-                    selectedPackDirs = selectedDriverPackDirs,
-                    onTogglePack = { dir ->
-                        selectedDriverPackDirs = if (dir in selectedDriverPackDirs) selectedDriverPackDirs - dir else selectedDriverPackDirs + dir
-                    },
-                    onOpenManager = { showDriverPackManager = true }
-                )
-                Surface(modifier = Modifier.fillMaxWidth().bounceClick { showDriversFolderPicker = true }, shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (extraDriversDir.isNotBlank()) PocketColors.accent else PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Include Driver / Apps Folder (/Drivers)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Text(if (extraDriversDir.isNotBlank()) extraDriversDir.replace("/data/media/0", "/sdcard") else "Tap to browse and select a folder (Intel RST, Wi-Fi, etc.)", fontSize = 11.sp, color = if (extraDriversDir.isNotBlank()) PocketColors.accentSoft else PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (extraDriversDir.isNotBlank()) { IconButton(onClick = { extraDriversDir = "" }, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Close, "Clear folder", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp)) } }
-                        else Text("Browse", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
-                    }
-                }
-                OutlinedTextField(value = outputName, onValueChange = { outputName = it }, label = { Text("Output Image Filename (.img)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary))
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PocketSectionHeader("Output Image")
+                    OutlinedTextField(
+                        value = outputName.removeSuffix(".img"),
+                        onValueChange = { outputName = it.removeSuffix(".img") },
+                        label = { Text("Image Filename") },
+                        suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
+                    )
                     OutlinedTextField(
                         value = volumeLabel,
                         onValueChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(32) },
-                        label = { Text("USB Volume Label (Explorer Name)") },
+                        label = { Text("USB Volume Label") },
                         placeholder = { Text(defaultVolLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
                     )
                     if (volumeLabel.trim().length > IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX) {
-                        Text(
-                            text = "Over ${IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX} chars may wrap in Windows Explorer Tiles view and hide free/total space.",
-                            fontSize = 11.sp,
-                            color = PocketColors.warning
-                        )
+                        Text("Over ${IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX} chars may wrap in Explorer Tiles view.", fontSize = 11.sp, color = PocketColors.warning)
                     }
                 }
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().clickable { autoMount = !autoMount }.padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-mount when finished", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Text("Mounts immediately as Writable USB (recommended for NTFS)", fontSize = 11.sp, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(checked = autoMount, onCheckedChange = { autoMount = it }, activeColor = PocketColors.accent)
-                    }
+
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Auto-mount when finished",
+                        subtitle = "Mounts immediately as Writable USB (recommended for NTFS)",
+                        checked = autoMount,
+                        onCheckedChange = { autoMount = it }
+                    )
                 }
+
                 if (targetExists) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.warningBg, border = BorderStroke(0.5.dp, PocketColors.warning)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(16.dp))
-                            Text("$resolvedOutName already exists in this folder and will be overwritten.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
-                        }
-                    }
-                }
-                if (lowSpace) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.warningBg, border = BorderStroke(0.5.dp, PocketColors.warning)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(16.dp))
-                            Text("Need ~${UsbGadgetEngine.formatBytes(estNeeded)}, have ${UsbGadgetEngine.formatBytes(freeSpace)} free.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
-                        }
-                    }
-                }
-                Button(onClick = { onStartBuild(WindowsBuildConfig(isoFile, defaultDir, outputName.trim().ifBlank { baseName }, scheme, selectedEditionIndex, editions.firstOrNull { it.index == selectedEditionIndex }?.name, effectiveOs, detectedArch, experience, winUtil, eiCfgUnlock, extraDriversDir = extraDriversDir, extraDriverPackDirs = selectedDriverPackDirs.toList(), autoMountAfterBuild = autoMount, volumeLabel = volumeLabel.trim().ifBlank { defaultVolLabel })) }, enabled = outputName.trim().isNotEmpty() && !lowSpace, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) {
-                    Text("Build Bootable Windows USB (.img)", fontWeight = FontWeight.SemiBold)
+                    Text("$resolvedOutName already exists and will be overwritten.", style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
                 }
             }
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (!building) {
+                    val footerSummary = if (lowSpace) {
+                        "Need ~${UsbGadgetEngine.formatBytes(estNeeded)} · only ${UsbGadgetEngine.formatBytes(freeSpace)} free"
+                    } else if (freeSpace > 0L) {
+                        "Est. ~${UsbGadgetEngine.formatBytes(estNeeded)} · Phone free ${UsbGadgetEngine.formatBytes(freeSpace)}"
+                    } else {
+                        "Est. ~${UsbGadgetEngine.formatBytes(estNeeded)}"
+                    }
+                    PocketStickyBottomBar(
+                        summaryText = footerSummary,
+                        summaryTint = if (lowSpace) PocketColors.danger else PocketColors.textSecondary,
+                        summaryIcon = if (lowSpace) Icons.Rounded.WarningAmber else Icons.Rounded.Storage
+                    ) {
+                        Button(
+                            onClick = {
+                                onStartBuild(
+                                    WindowsBuildConfig(
+                                        isoFile, defaultDir, resolvedOutName, scheme, selectedEditionIndex,
+                                        editions.firstOrNull { it.index == selectedEditionIndex }?.name,
+                                        effectiveOs, detectedArch, experience, winUtil, eiCfgUnlock,
+                                        extraDriversDir = extraDriversDir,
+                                        extraDriverPackDirs = selectedDriverPackDirs.toList(),
+                                        autoMountAfterBuild = autoMount,
+                                        volumeLabel = volumeLabel.trim().ifBlank { defaultVolLabel }
+                                    )
+                                )
+                            },
+                            enabled = outputName.trim().isNotEmpty() && !lowSpace,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                        ) {
+                            Text("Build Bootable Windows USB (.img)", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
+    }
+    if (showEditionPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showEditionPickerDialog = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Pre-Select Edition", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isAsk = selectedEditionIndex == null
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = null; showEditionPickerDialog = false },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isAsk) PocketColors.accentBg else PocketColors.surfaceInput,
+                        border = BorderStroke(if (isAsk) 1.dp else 0.5.dp, if (isAsk) PocketColors.accent else PocketColors.border)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Ask during Setup (Recommended)", style = MaterialTheme.typography.labelLarge, color = if (isAsk) PocketColors.accentSoft else PocketColors.textPrimary)
+                            if (isAsk) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    editions.forEach { ed ->
+                        val isSel = selectedEditionIndex == ed.index
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = ed.index; showEditionPickerDialog = false },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                            border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(ed.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, modifier = Modifier.weight(1f))
+                                if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEditionPickerDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
+        )
     }
     if (showDriversFolderPicker) RootFolderPickerSheet("Select Drivers / Apps Folder", "Files inside will be copied to /Drivers on the Windows USB", extraDriversDir.ifBlank { defaultDir }, { showDriversFolderPicker = false }) { extraDriversDir = it; showDriversFolderPicker = false }
     if (showDriverPackManager) {

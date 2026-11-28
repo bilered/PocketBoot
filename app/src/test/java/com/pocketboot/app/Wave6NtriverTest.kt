@@ -468,5 +468,29 @@ class Wave6NtriverTest {
         assertFalse(looseNoPrefix[0].title.equals("Available ISOs", ignoreCase = true))
         assertTrue(looseNoPrefix[0].buildBadge.contains("26300.9974"))
         assertTrue(looseNoPrefix[0].buildBadge.contains("Nov 2026"))
+
+        // 14) v4.12.0 PB-BUG-U01 Regression: bg-bg never mislabeled as English & loose fallback groups by Version/Edition + SHA-256
+        assertEquals("Bulgarian", NtriverCatalog.guessLanguageFromFileName("bg-bg_windows_11_consumer_editions_version_26h2_updated_nov_2026_x64_dvd_699230be.iso"))
+        assertEquals("English (US)", NtriverCatalog.guessLanguageFromFileName("en-us_windows_11_consumer_editions_version_26h2_updated_nov_2026_x64_dvd_11223344.iso"))
+        assertEquals("Czech", NtriverCatalog.guessLanguageFromFileName("cs-cz_windows_10_consumer_editions_version_22h2_x64.iso"))
+        assertFalse(NtriverCatalog.guessLanguageFromFileName("zz-zz_windows_11_x64.iso").contains("English", ignoreCase = true))
+
+        val shaA = "a".repeat(64)
+        val multiLooseHtml = """
+            <div>
+              <a href="https://ntriver.org/drive?bg-bg_windows_11_consumer_editions_version_26h2_updated_nov_2026_x64.iso">DL</a> <code>$shaA</code>
+              <a href="https://ntriver.org/drive?en-us_windows_11_consumer_editions_version_26h2_updated_nov_2026_x64.iso">DL</a>
+              <a href="https://ntriver.org/drive?en-us_windows_11_business_editions_version_25h2_updated_oct_2026_x64.iso">DL</a>
+            </div>
+        """.trimIndent()
+        val grouped = NtriverCatalog.parseHtmlCatalogPage(multiLooseHtml)
+        assertEquals(2, grouped.size)
+        assertEquals("26H2", grouped[0].majorVersion)
+        assertEquals("Consumer", grouped[0].editionLabel)
+        assertEquals("25H2", grouped[1].majorVersion)
+        assertEquals("Business", grouped[1].editionLabel)
+        val bgEntry = grouped[0].entries.first { it.fileName.startsWith("bg-bg") }
+        assertEquals("Bulgarian", bgEntry.language)
+        assertEquals(shaA, bgEntry.sha256)
     }
 }

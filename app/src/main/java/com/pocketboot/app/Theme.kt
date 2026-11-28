@@ -26,7 +26,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -35,7 +39,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -604,7 +612,8 @@ fun PocketHairlineDivider(modifier: Modifier = Modifier) {
 fun PocketSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    activeColor: Color = PocketColors.accent
+    activeColor: Color = PocketColors.accent,
+    interactive: Boolean = true
 ) {
     val palette = LocalPocketPalette.current
     val trackColor by animateColorAsState(
@@ -631,17 +640,7 @@ fun PocketSwitch(
         label = "switchThumbOffset"
     )
 
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            ),
-        contentAlignment = Alignment.Center
-    ) {
+    val trackBox: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .width(44.dp)
@@ -659,6 +658,336 @@ fun PocketSwitch(
                     .clip(CircleShape)
                     .background(thumbColor)
             )
+        }
+    }
+
+    if (interactive) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            trackBox()
+        }
+    } else {
+        trackBox()
+    }
+}
+
+@Composable
+fun PocketToggleRow(
+    title: String,
+    subtitle: String = "",
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    activeColor: Color = PocketColors.accent,
+    enabled: Boolean = true,
+    padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(padding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (leadingIcon != null) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(PocketColors.surfaceSubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (checked) PocketColors.accentSoft else PocketColors.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) PocketColors.textPrimary else PocketColors.textMuted
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textSecondary
+                )
+            }
+        }
+        PocketSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            activeColor = activeColor,
+            interactive = false
+        )
+    }
+}
+
+@Composable
+fun PocketScreenTopBar(
+    title: String,
+    subtitle: String = "",
+    subtitleMono: Boolean = false,
+    icon: ImageVector? = null,
+    onBack: () -> Unit,
+    backEnabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        color = PocketColors.surfaceCard,
+        border = BorderStroke(0.5.dp, PocketColors.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            IconButton(onClick = { if (backEnabled) onBack() }, enabled = backEnabled) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = if (backEnabled) PocketColors.textPrimary else PocketColors.textMuted
+                )
+            }
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(PocketColors.surfaceSubtle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = PocketColors.accentSoft,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PocketColors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = if (subtitleMono) PocketColors.monoStyle else MaterialTheme.typography.bodySmall,
+                        color = PocketColors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
+@Composable
+fun PocketStickyBottomBar(
+    summaryText: String = "",
+    summaryTint: Color = PocketColors.textSecondary,
+    summaryIcon: ImageVector? = null,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        color = PocketColors.surfaceCard,
+        border = BorderStroke(0.5.dp, PocketColors.border)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (summaryText.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (summaryIcon != null) {
+                        Icon(summaryIcon, contentDescription = null, tint = summaryTint, modifier = Modifier.size(14.dp))
+                    }
+                    Text(
+                        text = summaryText,
+                        style = PocketColors.monoStyle,
+                        color = summaryTint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+fun <T> PocketSegmentedControl(
+    options: List<T>,
+    selected: T,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabledFor: (T) -> Boolean = { true }
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(11.dp),
+        color = PocketColors.surfaceInput,
+        border = BorderStroke(0.75.dp, PocketColors.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            options.forEach { opt ->
+                val isSel = opt == selected
+                val isEnabled = enabledFor(opt)
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .heightIn(min = 38.dp)
+                        .bounceClick(enabled = isEnabled) { onSelect(opt) },
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSel) PocketColors.accentBg else Color.Transparent,
+                    border = if (isSel) BorderStroke(1.dp, PocketColors.accent) else null
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 6.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = labelFor(opt),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                            color = when {
+                                !isEnabled -> PocketColors.textMuted
+                                isSel -> PocketColors.accentSoft
+                                else -> PocketColors.textSecondary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PocketGroupedCard(
+    modifier: Modifier = Modifier,
+    borderColor: Color = PocketColors.border,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(PocketTokens.CardRadius),
+        color = PocketColors.surfaceCard,
+        border = BorderStroke(0.75.dp, borderColor)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun PocketSourcePickerRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    actionLabel: String = "Change",
+    subtitleMono: Boolean = true,
+    accentBorder: Boolean = false,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .bounceClick(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = PocketColors.surfaceCard,
+        border = BorderStroke(0.75.dp, if (accentBorder) PocketColors.accent.copy(alpha = 0.7f) else PocketColors.border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(PocketColors.surfaceSubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = PocketColors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = if (subtitleMono) PocketColors.monoStyle else MaterialTheme.typography.bodySmall,
+                        color = PocketColors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(actionLabel, style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft)
+                Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

@@ -3,17 +3,13 @@ package com.pocketboot.app
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,8 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Eject
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
@@ -33,6 +30,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -916,11 +914,12 @@ fun OtgFlasherSheet(
 ) {
     val context = LocalContext.current
     val isoImages = remember(availableImages) { availableImages.filter { it.name.endsWith(".iso", ignoreCase = true) } }
+    val defaultInitialSource = initialSource ?: availableImages.firstOrNull()
     var selectedMode by remember(initialSource?.path) {
-        mutableStateOf(OtgUsbFlasher.recommendModeForSource(initialSource))
+        mutableStateOf(OtgUsbFlasher.recommendModeForSource(defaultInitialSource))
     }
     var selectedSource by remember(initialSource?.path) {
-        mutableStateOf(initialSource ?: availableImages.firstOrNull())
+        mutableStateOf(defaultInitialSource)
     }
     var otgDevices by remember { mutableStateOf<List<OtgUsbDevice>>(emptyList()) }
     var selectedDevice by remember { mutableStateOf<OtgUsbDevice?>(null) }
@@ -974,6 +973,10 @@ fun OtgFlasherSheet(
     // Confirm Dialog state
     var showConfirmFlashDialog by remember { mutableStateOf(false) }
     var confirmInput by remember { mutableStateOf("") }
+    var showSourcePickerDialog by remember { mutableStateOf(false) }
+    var showWinEdPickerDialog by remember { mutableStateOf(false) }
+    var showMbIsoPickerDialog by remember { mutableStateOf(false) }
+    var winCustExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(scanNonce, isAnyVirtualDriveMounted) {
         if (isAnyVirtualDriveMounted) {
@@ -998,14 +1001,17 @@ fun OtgFlasherSheet(
     }
 
     LaunchedEffect(selectedMode, isoImages) {
-        if (selectedMode == OtgFlashMode.DIRECT_WINDOWS || selectedMode == OtgFlashMode.DIRECT_LINUX) {
+        if (selectedMode == OtgFlashMode.DIRECT_WINDOWS) {
             val cur = selectedSource
-            if (cur == null || !cur.name.endsWith(".iso", ignoreCase = true)) {
-                selectedSource = when (selectedMode) {
-                    OtgFlashMode.DIRECT_WINDOWS -> isoImages.firstOrNull { IsoInspector.quickGuessByName(it.name) == IsoOsType.WINDOWS } ?: isoImages.firstOrNull()
-                    OtgFlashMode.DIRECT_LINUX -> isoImages.firstOrNull { IsoInspector.quickGuessByName(it.name) != IsoOsType.WINDOWS } ?: isoImages.firstOrNull()
-                    else -> cur
-                }
+            val curIsWin = cur != null && cur.name.endsWith(".iso", true) && IsoInspector.quickGuessByName(cur.name) == IsoOsType.WINDOWS
+            if (!curIsWin) {
+                selectedSource = isoImages.firstOrNull { IsoInspector.quickGuessByName(it.name) == IsoOsType.WINDOWS } ?: cur?.takeIf { it.name.endsWith(".iso", true) } ?: isoImages.firstOrNull()
+            }
+        } else if (selectedMode == OtgFlashMode.DIRECT_LINUX) {
+            val cur = selectedSource
+            val curIsNonWinIso = cur != null && cur.name.endsWith(".iso", true) && IsoInspector.quickGuessByName(cur.name) != IsoOsType.WINDOWS
+            if (!curIsNonWinIso) {
+                selectedSource = isoImages.firstOrNull { IsoInspector.quickGuessByName(it.name) != IsoOsType.WINDOWS } ?: cur?.takeIf { it.name.endsWith(".iso", true) } ?: isoImages.firstOrNull()
             }
         }
     }
@@ -1145,37 +1151,20 @@ fun OtgFlasherSheet(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                Surface(
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        IconButton(onClick = { if (!flashing) onDismiss() }, enabled = !flashing) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (flashing) PocketColors.textMuted else PocketColors.textPrimary)
-                        }
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(PocketColors.warningBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Usb, null, tint = PocketColors.warning, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("USB-C OTG Pen Drive Flasher", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Direct Windows, Linux, Multi-Boot & Raw DD", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (!flashing && !isAnyVirtualDriveMounted) {
+                PocketScreenTopBar(
+                    title = "USB-C OTG Flasher",
+                    subtitle = "Direct Windows, Linux, Multi-Boot & Raw DD",
+                    icon = Icons.Rounded.Usb,
+                    onBack = { if (!flashing) onDismiss() },
+                    backEnabled = !flashing,
+                    trailing = if (!flashing && !isAnyVirtualDriveMounted) {
+                        {
                             IconButton(onClick = { scanNonce++ }) {
                                 Icon(Icons.Rounded.Refresh, "Rescan USB-C OTG", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
                             }
                         }
-                    }
-                }
+                    } else null
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -1245,7 +1234,7 @@ fun OtgFlasherSheet(
                 }
             } else {
                 // Step 1: Target Physical USB-C OTG Drive
-                Text("1. Target Physical USB-C Pen Drive", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                PocketSectionHeader("Target USB-C Drive", trailing = if (otgDevices.isEmpty()) "Unplugged" else "${otgDevices.size} found")
                 if (scanning) {
                     Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
                         Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1297,67 +1286,46 @@ fun OtgFlasherSheet(
                     }
                 }
 
-                // Step 2: Flash Mode Selector (4 Modes)
-                Text("2. Flash Mode (0 GB Phone Storage Used)", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OtgFlashMode.entries.forEach { mode ->
-                        val sel = selectedMode == mode
-                        Surface(
-                            modifier = Modifier.weight(1f).bounceClick { selectedMode = mode },
-                            shape = RoundedCornerShape(9.dp),
-                            color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                            border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                        ) {
-                            Box(modifier = Modifier.padding(vertical = 8.dp, horizontal = 3.dp), contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = mode.shortLabel,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("Flash Mode", trailing = "0 GB phone storage")
+                    PocketSegmentedControl(
+                        options = OtgFlashMode.entries.toList(),
+                        selected = selectedMode,
+                        labelFor = { it.shortLabel },
+                        onSelect = { selectedMode = it }
+                    )
+                    Text(selectedMode.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                 }
-                Text(selectedMode.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
 
-                // Step 3: Source Selector (for Windows, Linux, Raw DD; optional for Multi-Boot)
                 if (selectedMode != OtgFlashMode.DIRECT_MULTIBOOT) {
                     val candidates = if (selectedMode == OtgFlashMode.RAW_DD) availableImages else isoImages
-                    Text(
-                        if (selectedMode == OtgFlashMode.RAW_DD) "3. Source Image (${candidates.size} available)" else "3. Source ISO (${candidates.size} .iso files)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = PocketColors.textPrimary
-                    )
-                    if (candidates.isEmpty()) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                            Text("No matching files found in Your Drives.", modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 152.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            candidates.forEach { img ->
-                                val sel = selectedSource?.path == img.path
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().bounceClick { selectedSource = img },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(img.name, modifier = Modifier.weight(1f), fontSize = 12.sp, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(UsbGadgetEngine.formatBytes(img.sizeBytes), style = PocketColors.monoStyle, color = PocketColors.textMuted)
-                                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PocketSectionHeader(
+                            title = if (selectedMode == OtgFlashMode.RAW_DD) "Source Image" else "Source ISO",
+                            trailing = "${candidates.size} available"
+                        )
+                        if (candidates.isEmpty()) {
+                            PocketGroupedCard {
+                                Text("No matching files found in Your Drives.", modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                            }
+                        } else {
+                            PocketSourcePickerRow(
+                                icon = Icons.Rounded.Album,
+                                title = activeSource?.name ?: "Select image...",
+                                subtitle = activeSource?.let { "${UsbGadgetEngine.formatBytes(it.sizeBytes)} · ${IsoInspector.quickGuessByName(it.name).badgeLabel}" } ?: "Tap to choose",
+                                accentBorder = activeSource != null,
+                                onClick = { showSourcePickerDialog = true }
+                            )
+                            val wrongOsWarn = activeSource?.let { src ->
+                                val guess = IsoInspector.quickGuessByName(src.name)
+                                when {
+                                    selectedMode == OtgFlashMode.DIRECT_WINDOWS && guess != IsoOsType.WINDOWS -> "Selected file looks like ${guess.badgeLabel}, not a Windows ISO."
+                                    selectedMode == OtgFlashMode.DIRECT_LINUX && guess == IsoOsType.WINDOWS -> "Selected file looks like a Windows ISO — switch Flash Mode to Windows."
+                                    else -> null
                                 }
+                            }
+                            if (wrongOsWarn != null) {
+                                Text(wrongOsWarn, style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
                             }
                         }
                     }
@@ -1366,124 +1334,100 @@ fun OtgFlasherSheet(
                 // Step 4: Mode-Specific Controls
                 when (selectedMode) {
                     OtgFlashMode.DIRECT_WINDOWS -> {
-                        Text("4. Windows USB Options", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PartitionScheme.entries.forEach { s ->
-                                val disabledMbr = over2TiB && s == PartitionScheme.MBR
-                                val sel = winScheme == s
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick(enabled = !disabledMbr) { winScheme = s },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(s.label, style = MaterialTheme.typography.labelMedium, color = if (sel) PocketColors.accentSoft else if (disabledMbr) PocketColors.textMuted else PocketColors.textPrimary)
-                                        Text(if (disabledMbr) "Locked (>2 TiB)" else s.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
+                        PocketSectionHeader("Partition Scheme")
+                        PartitionSchemeSelector(selected = winScheme, onSelect = { winScheme = it }, disableMbr = over2TiB)
 
                         if (winLoadingEditions) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketColors.accent)
-                                Text("Inspecting Windows editions inside install.wim/esd...", fontSize = 11.sp, color = PocketColors.textSecondary)
+                                Text("Inspecting Windows editions...", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                             }
                         } else if (winEditions.isNotEmpty()) {
-                            Text("Windows Edition (Optional Pre-Select)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Column(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 128.dp).verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().bounceClick { winSelectedEdIdx = null },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (winSelectedEdIdx == null) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (winSelectedEdIdx == null) 1.dp else 0.5.dp, if (winSelectedEdIdx == null) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Text("Ask during Windows Setup (Default)", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontSize = 11.5.sp, color = PocketColors.textPrimary)
-                                }
-                                winEditions.forEach { ed ->
-                                    val sel = winSelectedEdIdx == ed.index
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth().bounceClick { winSelectedEdIdx = ed.index },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                        border = BorderStroke(if (sel) 1.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                    ) {
-                                        Text("${ed.index}. ${ed.name}", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontSize = 11.5.sp, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
+                            val edLbl = winEditions.firstOrNull { it.index == winSelectedEdIdx }?.name ?: "Ask during Setup"
+                            PocketSectionHeader("Windows Edition", trailing = "${winEditions.size} in ISO")
+                            PocketSourcePickerRow(
+                                icon = Icons.Rounded.Window,
+                                title = edLbl,
+                                subtitle = if (winSelectedEdIdx == null) "Default official Windows Setup prompt" else "Unattended WinPE pre-select",
+                                subtitleMono = false,
+                                accentBorder = winSelectedEdIdx != null,
+                                onClick = { showWinEdPickerDialog = true }
+                            )
                         }
 
-                        WindowsTwoPaneCustomizer(
-                            osKind = detectedWinOs,
-                            arch = detectedWinArch,
-                            experience = winExp,
-                            winUtil = winTweaksCfg,
-                            presets = presets,
-                            systemTweaksPresets = systemTweaksPresets,
-                            systemTweaksSearchHistory = systemTweaksSearchHistory,
-                            showCa2023Option = true,
-                            showCustomScriptOption = true,
-                            defaultBrowseDir = defaultDir,
-                            selectedEditionIndex = winSelectedEdIdx,
-                            onExperienceChange = { winExp = it },
-                            onWinUtilChange = { winTweaksCfg = it },
-                            onApplyPreset = { p ->
-                                winScheme = if (over2TiB) PartitionScheme.GPT else runCatching { PartitionScheme.valueOf(p.schemeName) }.getOrDefault(PartitionScheme.GPT)
-                                winExp = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
-                                winTweaksCfg = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
-                            },
-                            onSavePreset = { n -> onSavePreset(AutounattendPreset(n, winScheme.name, winExp.bypassRequirements, winExp.bypassMicrosoftAccount, winExp.disableDataCollection, winExp.disableBitLocker, winExp.disableSponsoredApps, false, winExp.skipWifiSetup, winExp.createLocalUser, winExp.localUsername, winExp.skipOobe, winExp.qolImprovements, winExp.useCa2023Bootloaders, winExp.applySkuSiPolicy, winTweaksCfg.toJsonString())) },
-                            onDeletePreset = onDeletePreset,
-                            onSaveSystemTweaksPreset = onSaveSystemTweaksPreset,
-                            onDeleteSystemTweaksPreset = onDeleteSystemTweaksPreset,
-                            onUpdateSearchHistory = onUpdateSearchHistory
-                        )
+                        val wExpCnt = winExp.activeCount()
+                        val wTwkCnt = winTweaksCfg.activeCount()
+                        val wDrvCnt = selectedDriverPackDirs.size + if (winDriversDir.isNotBlank()) 1 else 0
+                        val wSummary = buildList {
+                            if (wExpCnt > 0) add("$wExpCnt bypasses")
+                            if (wTwkCnt > 0) add("$wTwkCnt tweaks")
+                            if (wDrvCnt > 0) add("$wDrvCnt drivers")
+                            if (winEiCfgUnlock) add("ei.cfg")
+                        }.joinToString(" · ").ifBlank { "Stock (no tweaks or drivers)" }
 
-                        DriverPackMultiSelectorSection(
-                            packs = savedDriverPacks,
-                            selectedPackDirs = selectedDriverPackDirs,
-                            onTogglePack = { dir ->
-                                selectedDriverPackDirs = if (dir in selectedDriverPackDirs) selectedDriverPackDirs - dir else selectedDriverPackDirs + dir
-                            },
-                            onOpenManager = { showDriverPackManager = true }
-                        )
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().bounceClick { showDriversFolderPicker = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = PocketColors.surfaceInput,
-                            border = BorderStroke(0.5.dp, if (winDriversDir.isNotBlank()) PocketColors.accent else PocketColors.border)
+                        CollapsibleWindowsCustomizationCard(
+                            summary = wSummary,
+                            hasActiveCustomizations = wExpCnt > 0 || wTwkCnt > 0 || wDrvCnt > 0 || winEiCfgUnlock,
+                            expanded = winCustExpanded,
+                            onToggleExpanded = { winCustExpanded = !winCustExpanded }
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Extra Drivers / Apps Folder (/Drivers)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                    Text(if (winDriversDir.isNotBlank()) winDriversDir.replace("/data/media/0", "/sdcard") else "Optional — tap to browse", fontSize = 11.sp, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                if (winDriversDir.isNotBlank()) {
-                                    IconButton(onClick = { winDriversDir = "" }, modifier = Modifier.size(44.dp)) {
-                                        Icon(Icons.Rounded.Close, "Clear folder", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                            WindowsTwoPaneCustomizer(
+                                osKind = detectedWinOs,
+                                arch = detectedWinArch,
+                                experience = winExp,
+                                winUtil = winTweaksCfg,
+                                presets = presets,
+                                systemTweaksPresets = systemTweaksPresets,
+                                systemTweaksSearchHistory = systemTweaksSearchHistory,
+                                showCa2023Option = true,
+                                showCustomScriptOption = true,
+                                defaultBrowseDir = defaultDir,
+                                selectedEditionIndex = winSelectedEdIdx,
+                                onExperienceChange = { winExp = it },
+                                onWinUtilChange = { winTweaksCfg = it },
+                                onApplyPreset = { p ->
+                                    winScheme = runCatching { PartitionScheme.valueOf(p.schemeName) }.getOrDefault(winScheme)
+                                    winExp = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                                    winTweaksCfg = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
+                                },
+                                onSavePreset = { n -> onSavePreset(AutounattendPreset(n, winScheme.name, winExp.bypassRequirements, winExp.bypassMicrosoftAccount, winExp.disableDataCollection, winExp.disableBitLocker, winExp.disableSponsoredApps, false, winExp.skipWifiSetup, winExp.createLocalUser, winExp.localUsername, winExp.skipOobe, winExp.qolImprovements, winExp.useCa2023Bootloaders, winExp.applySkuSiPolicy, winTweaksCfg.toJsonString())) },
+                                onDeletePreset = onDeletePreset,
+                                onSaveSystemTweaksPreset = onSaveSystemTweaksPreset,
+                                onDeleteSystemTweaksPreset = onDeleteSystemTweaksPreset,
+                                onUpdateSearchHistory = onUpdateSearchHistory
+                            )
+                            PocketGroupedCard {
+                                PocketToggleRow(
+                                    title = "Unlock All Editions (ei.cfg)",
+                                    subtitle = "Bypass OEM motherboard Home key lock",
+                                    checked = winEiCfgUnlock,
+                                    onCheckedChange = { winEiCfgUnlock = it }
+                                )
+                            }
+                            DriverPackMultiSelectorSection(
+                                packs = savedDriverPacks,
+                                selectedPackDirs = selectedDriverPackDirs,
+                                onTogglePack = { dir -> selectedDriverPackDirs = if (dir in selectedDriverPackDirs) selectedDriverPackDirs - dir else selectedDriverPackDirs + dir },
+                                onOpenManager = { showDriverPackManager = true }
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().bounceClick { showDriversFolderPicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = PocketColors.surfaceInput,
+                                border = BorderStroke(0.75.dp, if (winDriversDir.isNotBlank()) PocketColors.accent else PocketColors.border)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Extra Drivers / Apps Folder (/Drivers)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
+                                        Text(if (winDriversDir.isNotBlank()) winDriversDir.replace("/data/media/0", "/sdcard") else "Optional — tap to browse", fontSize = 11.sp, color = if (winDriversDir.isNotBlank()) PocketColors.accentSoft else PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (winDriversDir.isNotBlank()) {
+                                        IconButton(onClick = { winDriversDir = "" }, modifier = Modifier.size(44.dp)) {
+                                            Icon(Icons.Rounded.Close, "Clear", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                        }
                                     }
                                 }
-                            }
-                        }
-
-                        Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().clickable { winEiCfgUnlock = !winEiCfgUnlock }.padding(horizontal = 13.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Unlock All Editions (ei.cfg)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                    Text("Bypass OEM motherboard Home key lock", fontSize = 11.sp, color = PocketColors.textSecondary)
-                                }
-                                PocketSwitch(checked = winEiCfgUnlock, onCheckedChange = { winEiCfgUnlock = it }, activeColor = PocketColors.accent)
                             }
                         }
 
@@ -1493,95 +1437,31 @@ fun OtgFlasherSheet(
                             label = { Text("USB Volume Label (Optional)") },
                             placeholder = { Text("Auto (e.g., WIN11_USB)") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
                         )
                     }
 
                     OtgFlashMode.DIRECT_LINUX -> {
-                        Text("4. Linux USB & Persistence Options", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
                         if (linuxProbingIso) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = PocketColors.accent)
-                                Text("Checking ISO file sizes for FAT32 compatibility...", fontSize = 11.sp, color = PocketColors.textSecondary)
+                                Text("Checking ISO FAT32 compatibility...", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                             }
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LinuxUsbMode.entries.forEach { m ->
-                                val sel = linuxUsbMode == m
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick { linuxUsbMode = m },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(m.title, style = MaterialTheme.typography.labelMedium, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                        Text(m.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LinuxWriteMethod.entries.forEach { wm ->
-                                val lockedFat = linuxIsoHasOver4Gb && wm == LinuxWriteMethod.EXTRACTED_FAT32
-                                val sel = linuxWriteMethod == wm
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick(enabled = !lockedFat) { linuxWriteMethod = wm },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(wm.title, style = MaterialTheme.typography.labelMedium, color = if (sel) PocketColors.accentSoft else if (lockedFat) PocketColors.textMuted else PocketColors.textPrimary)
-                                        Text(if (lockedFat) "ISO has >4 GB file" else wm.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-
-                        if (linuxUsbMode == LinuxUsbMode.WITH_PERSISTENCE) {
-                            Text(
-                                "Persistence Partition Size: $linuxPersistGb GB (Max $maxLinuxPersist GB on this drive)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PocketColors.textPrimary
-                            )
-                            val presetsGb = listOf(1, 2, 4, 8, 16, maxLinuxPersist).filter { it in 1..maxLinuxPersist.coerceAtLeast(1) }.distinct()
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                presetsGb.take(5).forEach { gb ->
-                                    val sel = linuxPersistGb == gb
-                                    Surface(
-                                        modifier = Modifier.weight(1f).bounceClick { linuxPersistGb = gb },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                        border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                    ) {
-                                        Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                            Text(if (gb == maxLinuxPersist && gb > 16) "Max (${gb}G)" else "${gb} GB", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text("Persistence Style", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                LinuxPersistenceStyle.entries.forEach { st ->
-                                    val sel = linuxStyle == st
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth().bounceClick { linuxStyle = st },
-                                        shape = RoundedCornerShape(9.dp),
-                                        color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                        border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)) {
-                                            Text("${st.title} (${st.volumeLabel})", style = MaterialTheme.typography.labelMedium, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                            Text(st.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
+                        LinuxPersistenceConfigurator(
+                            usbMode = linuxUsbMode,
+                            onUsbModeChange = { linuxUsbMode = it },
+                            writeMethod = linuxWriteMethod,
+                            onWriteMethodChange = { linuxWriteMethod = it },
+                            fat32Blocked = linuxIsoHasOver4Gb,
+                            persistGb = linuxPersistGb,
+                            onPersistGbChange = { linuxPersistGb = it },
+                            maxPersistGb = if (activeTarget != null) maxLinuxPersist else null,
+                            maxPersistHint = if (activeTarget != null) "Max ${maxLinuxPersist} GB on drive" else "Plug in USB to calc max",
+                            style = linuxStyle,
+                            onStyleChange = { linuxStyle = it }
+                        )
                         if (linuxWriteMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
                             OutlinedTextField(
                                 value = linuxVolumeLabel,
@@ -1589,111 +1469,65 @@ fun OtgFlasherSheet(
                                 label = { Text("FAT32 Volume Label (Optional)") },
                                 placeholder = { Text("Auto from ISO") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
                             )
                         }
                     }
 
                     OtgFlashMode.DIRECT_MULTIBOOT -> {
-                        Text("3. Direct Multi-Boot Pen Drive Options", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PartitionScheme.entries.forEach { s ->
-                                val disabledMbr = over2TiB && s == PartitionScheme.MBR
-                                val sel = mbScheme == s
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick(enabled = !disabledMbr) { mbScheme = s },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
-                                        Text(s.label, style = MaterialTheme.typography.labelMedium, color = if (sel) PocketColors.accentSoft else if (disabledMbr) PocketColors.textMuted else PocketColors.textPrimary)
-                                        Text(if (disabledMbr) "Locked (>2 TiB)" else s.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
+                        PocketSectionHeader("Partition Scheme")
+                        PartitionSchemeSelector(selected = mbScheme, onSelect = { mbScheme = it }, disableMbr = over2TiB)
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            VentoyFilesystem.entries.forEach { fs ->
-                                val sel = mbFs == fs
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick { mbFs = fs },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Box(modifier = Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                        Text(fs.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                    }
-                                }
-                            }
-                        }
+                        PocketSectionHeader("ISO Filesystem")
+                        VentoyFilesystemSelector(selected = mbFs, onSelect = { mbFs = it })
 
                         OutlinedTextField(
                             value = mbVolumeLabel,
                             onValueChange = { mbVolumeLabel = it.take(16) },
                             label = { Text("Multi-Boot Partition Label") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
                         )
 
-                        Text("Initial ISO to Copy (Optional)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                        Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 128.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().bounceClick { mbInitialIso = null },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (mbInitialIso == null) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (mbInitialIso == null) 1.dp else 0.5.dp, if (mbInitialIso == null) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Text("None — install clean Multi-Boot pen drive only", modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontSize = 11.5.sp, color = PocketColors.textPrimary)
-                            }
-                            isoImages.forEach { img ->
-                                val sel = mbInitialIso?.path == img.path
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().bounceClick { mbInitialIso = img },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(img.name, modifier = Modifier.weight(1f), fontSize = 11.5.sp, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(UsbGadgetEngine.formatBytes(img.sizeBytes), style = PocketColors.monoStyle, color = PocketColors.textMuted)
-                                    }
-                                }
-                            }
-                        }
+                        PocketSectionHeader("Initial ISO to Copy", trailing = "Optional")
+                        PocketSourcePickerRow(
+                            icon = Icons.Rounded.Album,
+                            title = mbInitialIso?.name ?: "None (Clean Multi-Boot pen drive)",
+                            subtitle = mbInitialIso?.let { UsbGadgetEngine.formatBytes(it.sizeBytes) } ?: "Add ISOs later from PC or phone",
+                            subtitleMono = mbInitialIso != null,
+                            accentBorder = mbInitialIso != null,
+                            onClick = { showMbIsoPickerDialog = true }
+                        )
 
                         if (mbInitialIso != null) {
-                            Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clickable { mbMoveInitialIso = !mbMoveInitialIso }.padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("Delete source ISO from phone after verified copy", fontSize = 11.5.sp, color = PocketColors.textPrimary, modifier = Modifier.weight(1f))
-                                    PocketSwitch(checked = mbMoveInitialIso, onCheckedChange = { mbMoveInitialIso = it }, activeColor = PocketColors.accent)
-                                }
+                            PocketGroupedCard {
+                                PocketToggleRow(
+                                    title = "Delete source ISO after verified copy",
+                                    subtitle = "Frees phone storage once copied to pen drive",
+                                    checked = mbMoveInitialIso,
+                                    onCheckedChange = { mbMoveInitialIso = it }
+                                )
                             }
                         }
 
                         val mbExpCnt = mbExp.activeCount()
                         val mbTweaksCnt = mbTweaksCfg.activeCount()
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().bounceClick { mbShowTweaks = !mbShowTweaks },
-                            shape = RoundedCornerShape(11.dp),
-                            color = PocketColors.accentBg,
-                            border = BorderStroke(0.75.dp, PocketColors.accent)
+                        val mbDrvCnt = mbSelectedPackDirs.size + if (mbDriversDir.isNotBlank()) 1 else 0
+                        val mbSummary = buildList {
+                            if (mbExpCnt > 0) add("$mbExpCnt bypasses")
+                            if (mbTweaksCnt > 0) add("$mbTweaksCnt tweaks")
+                            if (mbDrvCnt > 0) add("$mbDrvCnt drivers")
+                        }.joinToString(" · ").ifBlank { "Optional · Stock (no tweaks)" }
+
+                        CollapsibleWindowsCustomizationCard(
+                            title = "Windows Auto-Tweaks & WinPE Drivers",
+                            summary = mbSummary,
+                            hasActiveCustomizations = mbExpCnt > 0 || mbTweaksCnt > 0 || mbDrvCnt > 0,
+                            expanded = mbShowTweaks,
+                            onToggleExpanded = { mbShowTweaks = !mbShowTweaks }
                         ) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Windows Tweaks & WinPE Drivers ($mbExpCnt Exp · $mbTweaksCnt Tweaks)", style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft)
-                                Text(if (mbShowTweaks) "Hide" else "Configure", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
-                            }
-                        }
-                        if (mbShowTweaks) {
                             WindowsTwoPaneCustomizer(
                                 osKind = WindowsOsKind.WIN11,
                                 arch = "amd64",
@@ -1745,67 +1579,173 @@ fun OtgFlasherSheet(
                     }
 
                     OtgFlashMode.RAW_DD -> {
-                        Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().clickable { verifyAfterFlash = !verifyAfterFlash }.padding(horizontal = 13.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Read-Back Verification (Recommended)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                        Text("Catches faulty or fake-capacity USB drives immediately", fontSize = 11.sp, color = PocketColors.textSecondary)
-                                    }
-                                    PocketSwitch(checked = verifyAfterFlash, onCheckedChange = { verifyAfterFlash = it }, activeColor = PocketColors.success)
-                                }
-                                if (verifyAfterFlash && !isCompressedSrc) {
-                                    PocketHairlineDivider()
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().clickable { fullSha256Verify = !fullSha256Verify }.padding(horizontal = 13.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Full Drive SHA-256 Check (Slower)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                            Text("Off = fast Head 16 MB + Tail 16 MB verification", fontSize = 11.sp, color = PocketColors.textSecondary)
-                                        }
-                                        PocketSwitch(checked = fullSha256Verify, onCheckedChange = { fullSha256Verify = it }, activeColor = PocketColors.accent)
-                                    }
-                                }
+                        PocketSectionHeader("Verification")
+                        PocketGroupedCard {
+                            PocketToggleRow(
+                                title = "Read-Back Verification (Recommended)",
+                                subtitle = "Catches faulty or fake-capacity USB drives immediately",
+                                checked = verifyAfterFlash,
+                                onCheckedChange = { verifyAfterFlash = it },
+                                activeColor = PocketColors.success
+                            )
+                            if (verifyAfterFlash && !isCompressedSrc) {
+                                PocketHairlineDivider()
+                                PocketToggleRow(
+                                    title = "Full Drive SHA-256 Check",
+                                    subtitle = "Off = fast Head 16 MB + Tail 16 MB verification",
+                                    checked = fullSha256Verify,
+                                    onCheckedChange = { fullSha256Verify = it }
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                if (validationError != null) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.dangerBg, border = BorderStroke(0.75.dp, PocketColors.danger)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.danger, modifier = Modifier.size(16.dp))
-                            Text(validationError, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
+            Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (!flashing && !isAnyVirtualDriveMounted) {
+                    val otgFooterText = when {
+                        validationError != null -> validationError
+                        activeTarget != null -> "Target: ${activeTarget.displayTitle} (${UsbGadgetEngine.formatBytes(activeTarget.sizeBytes)})"
+                        else -> "Plug in a USB-C pen drive and tap Refresh above"
+                    }
+                    PocketStickyBottomBar(
+                        summaryText = otgFooterText,
+                        summaryTint = if (validationError != null) PocketColors.danger else PocketColors.textSecondary,
+                        summaryIcon = if (validationError != null) Icons.Rounded.WarningAmber else Icons.Rounded.Usb
+                    ) {
+                        Button(
+                            onClick = {
+                                confirmInput = ""
+                                showConfirmFlashDialog = true
+                            },
+                            enabled = canStartFlash,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                        ) {
+                            Icon(Icons.Rounded.WarningAmber, null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Erase & Flash ${selectedMode.title}...", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
-
-                Button(
-                    onClick = {
-                        confirmInput = ""
-                        showConfirmFlashDialog = true
-                    },
-                    enabled = canStartFlash,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
-                ) {
-                    Icon(Icons.Rounded.WarningAmber, null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Erase & Flash ${selectedMode.title}...", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-                }
             }
         }
+    }
+
+    if (showSourcePickerDialog) {
+        val candidates = if (selectedMode == OtgFlashMode.RAW_DD) availableImages else isoImages
+        AlertDialog(
+            onDismissRequest = { showSourcePickerDialog = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text(if (selectedMode == OtgFlashMode.RAW_DD) "Select Source Image" else "Select Source ISO", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    candidates.forEach { img ->
+                        val isSel = selectedSource?.path == img.path
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { selectedSource = img; showSourcePickerDialog = false },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                            border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(img.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${UsbGadgetEngine.formatBytes(img.sizeBytes)} · ${IsoInspector.quickGuessByName(img.name).badgeLabel}", style = PocketColors.monoStyle, color = PocketColors.textMuted)
+                                }
+                                if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSourcePickerDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
+        )
+    }
+
+    if (showWinEdPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showWinEdPickerDialog = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Pre-Select Windows Edition", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isAsk = winSelectedEdIdx == null
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().bounceClick { winSelectedEdIdx = null; showWinEdPickerDialog = false },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isAsk) PocketColors.accentBg else PocketColors.surfaceInput,
+                        border = BorderStroke(if (isAsk) 1.dp else 0.5.dp, if (isAsk) PocketColors.accent else PocketColors.border)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Ask during Windows Setup (Default)", style = MaterialTheme.typography.labelLarge, color = if (isAsk) PocketColors.accentSoft else PocketColors.textPrimary)
+                            if (isAsk) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    winEditions.forEach { ed ->
+                        val isSel = winSelectedEdIdx == ed.index
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { winSelectedEdIdx = ed.index; showWinEdPickerDialog = false },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                            border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(ed.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, modifier = Modifier.weight(1f))
+                                if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showWinEdPickerDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
+        )
+    }
+
+    if (showMbIsoPickerDialog) {
+        AlertDialog(
+            onDismissRequest = { showMbIsoPickerDialog = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Initial ISO to Copy", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isNone = mbInitialIso == null
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().bounceClick { mbInitialIso = null; showMbIsoPickerDialog = false },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isNone) PocketColors.accentBg else PocketColors.surfaceInput,
+                        border = BorderStroke(if (isNone) 1.dp else 0.5.dp, if (isNone) PocketColors.accent else PocketColors.border)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("None — clean Multi-Boot pen drive only", style = MaterialTheme.typography.labelLarge, color = if (isNone) PocketColors.accentSoft else PocketColors.textPrimary, modifier = Modifier.weight(1f))
+                            if (isNone) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    isoImages.forEach { img ->
+                        val isSel = mbInitialIso?.path == img.path
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { mbInitialIso = img; showMbIsoPickerDialog = false },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                            border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(img.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(UsbGadgetEngine.formatBytes(img.sizeBytes), style = PocketColors.monoStyle, color = PocketColors.textMuted)
+                                }
+                                if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMbIsoPickerDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
+        )
     }
 
     if (showDriversFolderPicker) {

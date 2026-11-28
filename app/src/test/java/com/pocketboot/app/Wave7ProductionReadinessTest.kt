@@ -74,6 +74,28 @@ class Wave7ProductionReadinessTest {
     }
 
     @Test
+    fun v412_cleanDefaultUsbImageNameAndCompareSha256_behaveDeterministically() {
+        assertEquals(
+            "Win11-26H2-USB",
+            IsoInspector.cleanDefaultUsbImageName("en-us_windows_11_consumer_editions_version_26h2_updated_nov_2026_x64_dvd_699230be.iso", "USB")
+        )
+        assertEquals(
+            "Win10-22H2-USB",
+            IsoInspector.cleanDefaultUsbImageName("en-us_windows_10_consumer_editions_version_22h2_x64.iso", "USB")
+        )
+        assertEquals(
+            "gparted-1.8.1-6-Persist",
+            IsoInspector.cleanDefaultUsbImageName("gparted-live-1.8.1-6-amd64.iso", "Persist")
+        )
+        val h1 = "0123456789abcdef".repeat(4)
+        val h2 = "fedcba9876543210".repeat(4)
+        assertEquals(true, IsoInspector.compareSha256(h1, "  $h1  en-us_win11.iso "))
+        assertEquals(true, IsoInspector.compareSha256(h1, h1.uppercase()))
+        assertEquals(false, IsoInspector.compareSha256(h1, h2))
+        assertEquals(null, IsoInspector.compareSha256(h1, "not-a-hash"))
+    }
+
+    @Test
     fun backupImportAndUpdateChecker_rejectMaliciousPathsAndUntrustedHosts() {
         val current = AppSettings(defaultDir = "/data/media/0/Download")
         val tampered = JSONObject().apply {

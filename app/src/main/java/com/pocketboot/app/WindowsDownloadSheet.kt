@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -69,7 +67,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -345,64 +342,20 @@ fun WindowsDownloadSheet(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                // ===== FIXED TOP HEADER BAR =====
-                Surface(
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = PocketColors.textPrimary)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(PocketColors.infoBlueBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Window, null, tint = PocketColors.infoBlue, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = family.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = PocketColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) {
-                                    "Latest RTM & Monthly MVS ISOs · SHA-256"
-                                } else {
-                                    "Official Retail ISO from Microsoft CDN"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PocketColors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) {
-                                    ntRetryNonce++
-                                } else {
-                                    directRefreshNonce++
-                                    retryNonce++
-                                }
-                            }
-                        ) {
+                PocketScreenTopBar(
+                    title = family.title,
+                    subtitle = if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) "Monthly MVS & RTM Archive · SHA-256" else "Official Retail ISO · Microsoft CDN",
+                    icon = Icons.Rounded.Window,
+                    onBack = onDismiss,
+                    trailing = {
+                        IconButton(onClick = {
+                            if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) ntRetryNonce++
+                            else { directRefreshNonce++; retryNonce++ }
+                        }) {
                             Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary)
                         }
                     }
-                }
+                )
 
                 // ===== SCROLLABLE BODY =====
                 Column(
@@ -523,8 +476,8 @@ fun WindowsDownloadSheet(
                                             Surface(
                                                 modifier = Modifier.bounceClick { selectNtSectionAndDefaults(sec) },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
-                                                border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
+                                                color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
+                                                border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -535,7 +488,7 @@ fun WindowsDownloadSheet(
                                                         text = chipText,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                                        color = if (isSel) PocketColors.infoBlue else PocketColors.textSecondary
+                                                        color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
                                                     )
                                                     if (idx == 0 && ntMajorVersions.size <= 1) {
                                                         Text("Latest", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PocketColors.success)
@@ -639,32 +592,17 @@ fun WindowsDownloadSheet(
                                 if (ntArchesForSection.size > 1) {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         PocketSectionHeader("Architecture")
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            ntArchesForSection.forEach { arch ->
-                                                val isSel = selectedNtArch.equals(arch, true)
-                                                Surface(
-                                                    modifier = Modifier.weight(1f).bounceClick {
-                                                        selectedNtArch = arch
-                                                        ntResolveGen++
-                                                        ntResolving = false
-                                                        ntError = null
-                                                    },
-                                                    shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                    color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
-                                                    border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-                                                        horizontalArrangement = Arrangement.Center,
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
-                                                        Spacer(modifier = Modifier.width(5.dp))
-                                                        Text(arch, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary, maxLines = 1)
-                                                    }
-                                                }
+                                        PocketSegmentedControl(
+                                            options = ntArchesForSection,
+                                            selected = ntArchesForSection.firstOrNull { it.equals(selectedNtArch, true) } ?: ntArchesForSection.first(),
+                                            labelFor = { it },
+                                            onSelect = { arch ->
+                                                selectedNtArch = arch
+                                                ntResolveGen++
+                                                ntResolving = false
+                                                ntError = null
                                             }
-                                        }
+                                        )
                                     }
                                 }
 
@@ -688,10 +626,15 @@ fun WindowsDownloadSheet(
                                                 Icon(Icons.Rounded.Language, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(activeNtEntry?.effectiveLanguageLabel ?: "Select language", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    val langMeta = buildList {
+                                                        activeNtEntry?.arch?.let { add(it) }
+                                                        if (activeNtEntry?.sha256?.length == 64) add("SHA-256 verified")
+                                                        else if (activeNtEntry?.isMicrosoftStatic == true) add("MS Static")
+                                                    }.joinToString(" · ")
                                                     Text(
-                                                        text = activeNtEntry?.fileName ?: "",
+                                                        text = langMeta.ifBlank { "Official ISO" },
                                                         style = PocketColors.monoStyle,
-                                                        color = PocketColors.textMuted,
+                                                        color = PocketColors.textSecondary,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -851,13 +794,13 @@ fun WindowsDownloadSheet(
                                                     Surface(
                                                         modifier = Modifier.weight(1f).bounceClick { directWantArm64 = isArm },
                                                         shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                        color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
-                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
+                                                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
+                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                                     ) {
                                                         Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(15.dp))
                                                             Spacer(modifier = Modifier.width(5.dp))
-                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }
@@ -867,13 +810,13 @@ fun WindowsDownloadSheet(
                                                     Surface(
                                                         modifier = Modifier.weight(1f).bounceClick { directWin10Arch = archCode },
                                                         shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                        color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
-                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
+                                                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
+                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                                     ) {
                                                         Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(15.dp))
                                                             Spacer(modifier = Modifier.width(5.dp))
-                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         }
                                                     }
                                                 }

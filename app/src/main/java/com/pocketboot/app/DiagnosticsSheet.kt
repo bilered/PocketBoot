@@ -3,6 +3,7 @@ package com.pocketboot.app
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
@@ -38,6 +39,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -226,7 +228,7 @@ object PreFlightDiagnostics {
 
     fun formatReport(items: List<DiagCheckItem>): String {
         val sb = StringBuilder()
-        sb.appendLine("PocketBoot v4.11.0 Pre-Flight Diagnostic Report")
+        sb.appendLine("PocketBoot v4.12.0 Pre-Flight Diagnostic Report")
         sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}, ABI ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"})")
         sb.appendLine("---")
         items.forEach { item ->
@@ -270,28 +272,13 @@ fun DiagnosticsSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PocketColors.accentBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.HealthAndSafety, null, tint = PocketColors.accentSoft, modifier = Modifier.size(22.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Pre-Flight Diagnostics", style = MaterialTheme.typography.titleLarge, color = PocketColors.textPrimary)
-                    Text(
-                        "${Build.MANUFACTURER} ${Build.MODEL} • Android ${Build.VERSION.RELEASE}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            }
+            PocketSheetHeader(
+                icon = Icons.Rounded.HealthAndSafety,
+                tint = PocketColors.accentSoft,
+                iconBg = PocketColors.surfaceSubtle,
+                title = "Pre-Flight Diagnostics",
+                subtitle = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+            )
 
             if (running) {
                 Box(
@@ -336,6 +323,13 @@ fun DiagnosticsSheet(
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(item.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
                                 Text(item.detail, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                            }
+                            if (item.level != DiagLevel.PASS && item.title.contains("Stay Awake", ignoreCase = true)) {
+                                TextButton(onClick = {
+                                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                                }) {
+                                    Text("Fix", color = PocketColors.accentSoft, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }

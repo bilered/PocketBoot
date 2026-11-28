@@ -3,12 +3,8 @@ package com.pocketboot.app
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,15 +16,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,16 +37,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.unit.sp
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -692,23 +683,14 @@ fun LinuxBuilderSheet(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-                Surface(color = PocketColors.surfaceCard, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IconButton(onClick = { if (!building) onDismiss() }, enabled = !building) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (building) PocketColors.textMuted else PocketColors.textPrimary)
-                        }
-                        Box(
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(PocketColors.accentBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Terminal, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Linux & Tool USB Builder", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${isoFile.name} · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}", style = PocketColors.monoStyle, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
+                PocketScreenTopBar(
+                    title = "Linux & Tool USB Builder",
+                    subtitle = "${isoFile.name} · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}",
+                    subtitleMono = true,
+                    icon = Icons.Rounded.Terminal,
+                    onBack = { if (!building) onDismiss() },
+                    backEnabled = !building
+                )
                 Column(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp)) {
             if (building) {
                 Surface(shape = RoundedCornerShape(14.dp), color = PocketColors.surfaceInput, border = BorderStroke(1.dp, PocketColors.accent)) {
@@ -723,112 +705,93 @@ fun LinuxBuilderSheet(
                     Icon(Icons.Rounded.Close, null, tint = PocketColors.danger, modifier = Modifier.size(18.dp)); Spacer(modifier = Modifier.width(6.dp)); Text("Cancel Build", color = PocketColors.danger, fontWeight = FontWeight.SemiBold)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("USB Mode", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinuxUsbMode.entries.forEach { mode ->
-                            val selected = usbMode == mode
-                            Surface(modifier = Modifier.weight(1f).bounceClick { usbMode = mode }, shape = RoundedCornerShape(12.dp), color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(if (selected) 1.5.dp else 0.75.dp, if (selected) PocketColors.accent else PocketColors.border)) {
-                                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(mode.title, style = MaterialTheme.typography.labelLarge, color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary)
-                                    Text(mode.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Write Method", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LinuxWriteMethod.entries.forEach { m ->
-                            val selected = writeMethod == m; val blocked = m == LinuxWriteMethod.EXTRACTED_FAT32 && fat32Blocked
-                            Surface(modifier = Modifier.weight(1f).bounceClick(enabled = !blocked) { writeMethod = m }, shape = RoundedCornerShape(12.dp), color = if (selected) PocketColors.surfaceSubtle else PocketColors.surfaceInput, border = BorderStroke(if (selected) 1.dp else 0.5.dp, if (selected) PocketColors.accent else PocketColors.border)) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(m.title, style = MaterialTheme.typography.labelMedium, color = if (blocked) PocketColors.textMuted else PocketColors.textPrimary)
-                                    Text(if (blocked) "Blocked (>4 GB file in ISO)" else m.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                AnimatedVisibility(visible = usbMode == LinuxUsbMode.WITH_PERSISTENCE) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Persistence Partition Format", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            LinuxPersistenceStyle.entries.forEach { s ->
-                                val selected = style == s
-                                Surface(modifier = Modifier.fillMaxWidth().bounceClick { style = s }, shape = RoundedCornerShape(11.dp), color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(if (selected) 1.dp else 0.5.dp, if (selected) PocketColors.accent else PocketColors.border)) {
-                                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(s.title, style = MaterialTheme.typography.labelMedium, color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary)
-                                            Text(s.subtitle, fontSize = 11.sp, color = PocketColors.textSecondary)
-                                        }
-                                        Text(s.volumeLabel, style = PocketColors.monoStyle, color = PocketColors.accentSoft)
-                                    }
-                                }
-                            }
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Persistent Storage Size (ext4)", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(1, 2, 4, 8, 16).forEach { gb ->
-                                    val selected = persistGb == gb
-                                    Surface(modifier = Modifier.weight(1f).bounceClick { persistGb = gb }, shape = RoundedCornerShape(10.dp), color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(if (selected) 1.25.dp else 0.75.dp, if (selected) PocketColors.accent else PocketColors.border)) {
-                                        Box(modifier = Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) { Text("${gb}G", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(value = outputName, onValueChange = { outputName = it }, label = { Text("Output USB Image Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary))
-                AnimatedVisibility(visible = writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
+                LinuxPersistenceConfigurator(
+                    usbMode = usbMode,
+                    onUsbModeChange = { usbMode = it },
+                    writeMethod = writeMethod,
+                    onWriteMethodChange = { writeMethod = it },
+                    fat32Blocked = fat32Blocked,
+                    persistGb = persistGb,
+                    onPersistGbChange = { persistGb = it },
+                    maxPersistGb = null,
+                    maxPersistHint = "${persistGb} GB ext4",
+                    style = style,
+                    onStyleChange = { style = it }
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PocketSectionHeader("Output Image")
                     OutlinedTextField(
-                        value = volumeLabel,
-                        onValueChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }.uppercase(Locale.US).take(11) },
-                        label = { Text("FAT32 Volume Label (max 11 chars)") },
-                        placeholder = { Text(detectedFatLabel) },
+                        value = outputName.removeSuffix(".img"),
+                        onValueChange = { outputName = it.removeSuffix(".img") },
+                        label = { Text("Image Filename") },
+                        suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
+                    )
+                    AnimatedVisibility(visible = writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
+                        OutlinedTextField(
+                            value = volumeLabel,
+                            onValueChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }.uppercase(Locale.US).take(11) },
+                            label = { Text("FAT32 Volume Label (max 11 chars)") },
+                            placeholder = { Text(detectedFatLabel) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
+                        )
+                    }
+                }
+
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Auto-mount when finished",
+                        subtitle = if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Mounts as Writable USB (RW) for persistence" else "Mounts as Read-Only USB (RO)",
+                        checked = autoMount,
+                        onCheckedChange = { autoMount = it }
                     )
                 }
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Row(modifier = Modifier.fillMaxWidth().clickable { autoMount = !autoMount }.padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-mount when finished", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Text(if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Mounts as Writable USB (RW) for persistence" else "Mounts as Read-Only USB (RO)", fontSize = 11.sp, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(checked = autoMount, onCheckedChange = { autoMount = it }, activeColor = PocketColors.accent)
-                    }
-                }
+
                 if (targetExists) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.warningBg, border = BorderStroke(0.5.dp, PocketColors.warning)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(16.dp))
-                            Text("$resolvedOutName already exists in this folder and will be overwritten.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
-                        }
-                    }
-                }
-                if (lowSpace) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.warningBg, border = BorderStroke(0.5.dp, PocketColors.warning)) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(16.dp))
-                            Text("Low storage: need ~${UsbGadgetEngine.formatBytes(estNeeded)}, have ${UsbGadgetEngine.formatBytes(freeSpace)}.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
-                        }
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Rounded.Info, null, tint = PocketColors.textMuted, modifier = Modifier.size(14.dp))
-                        Text(if (writeMethod == LinuxWriteMethod.EXTRACTED_FAT32 && usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Auto-injects persistence boot flag into GRUB/Syslinux." else "Estimated image size: ~${UsbGadgetEngine.formatBytes(estNeeded)}", fontSize = 11.sp, color = PocketColors.textSecondary)
-                    }
-                }
-                Button(onClick = { onStartBuild(LinuxBuildConfig(isoFile, defaultDir, outputName.trim().ifBlank { defaultOutName }, usbMode, writeMethod, PartitionScheme.MBR, persistGb, style, autoMount, volumeLabel = volumeLabel.trim().ifBlank { detectedFatLabel })) }, enabled = outputName.trim().isNotEmpty() && !lowSpace && !(writeMethod == LinuxWriteMethod.EXTRACTED_FAT32 && fat32Blocked), modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) {
-                    Text(if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Build Persistent USB (.img)" else "Build Live USB (.img)", fontWeight = FontWeight.SemiBold)
+                    Text("$resolvedOutName already exists and will be overwritten.", style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
                 }
             }
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (!building) {
+                    val footerSummary = if (lowSpace) {
+                        "Need ~${UsbGadgetEngine.formatBytes(estNeeded)} · only ${UsbGadgetEngine.formatBytes(freeSpace)} free"
+                    } else if (freeSpace > 0L) {
+                        "Est. ~${UsbGadgetEngine.formatBytes(estNeeded)} · Phone free ${UsbGadgetEngine.formatBytes(freeSpace)}"
+                    } else {
+                        "Est. ~${UsbGadgetEngine.formatBytes(estNeeded)}"
+                    }
+                    PocketStickyBottomBar(
+                        summaryText = footerSummary,
+                        summaryTint = if (lowSpace) PocketColors.danger else PocketColors.textSecondary,
+                        summaryIcon = if (lowSpace) Icons.Rounded.WarningAmber else Icons.Rounded.Storage
+                    ) {
+                        Button(
+                            onClick = {
+                                onStartBuild(
+                                    LinuxBuildConfig(
+                                        isoFile, defaultDir, resolvedOutName,
+                                        usbMode, writeMethod, PartitionScheme.MBR, persistGb, style, autoMount,
+                                        volumeLabel = volumeLabel.trim().ifBlank { detectedFatLabel }
+                                    )
+                                )
+                            },
+                            enabled = outputName.trim().isNotEmpty() && !lowSpace && !(writeMethod == LinuxWriteMethod.EXTRACTED_FAT32 && fat32Blocked),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                        ) {
+                            Text(if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Build Persistent USB (.img)" else "Build Live USB (.img)", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }

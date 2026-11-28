@@ -5,9 +5,6 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,16 +105,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 private fun SettingsIconBadge(
     icon: ImageVector,
     tint: Color,
-    bg: Color
+    bg: Color,
+    isDanger: Boolean = false
 ) {
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(bg),
+            .background(if (isDanger) bg else PocketColors.surfaceSubtle),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isDanger) tint else PocketColors.textSecondary,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -131,7 +134,8 @@ fun SettingsScreen(
     isOperationActive: Boolean = false,
     onUpdateSettings: (AppSettings) -> Unit,
     onResetNormalUsb: () -> Unit,
-    onClearLogs: () -> Unit
+    onClearLogs: () -> Unit,
+    onMessage: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -166,9 +170,9 @@ fun SettingsScreen(
             runCatching {
                 val json = AppPrefs.exportBackupJson(settings)
                 context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                Toast.makeText(context, "Settings & presets backup exported.", Toast.LENGTH_SHORT).show()
+                onMessage("Settings & presets backup exported.", false)
             }.onFailure {
-                Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                onMessage("Export failed: ${it.message}", true)
             }
         }
     }
@@ -182,12 +186,12 @@ fun SettingsScreen(
                 val restored = AppPrefs.importBackupJson(raw, settings)
                 if (restored != null) {
                     onUpdateSettings(restored)
-                    Toast.makeText(context, "Backup restored cleanly.", Toast.LENGTH_SHORT).show()
+                    onMessage("Backup restored cleanly.", false)
                 } else {
-                    Toast.makeText(context, "Invalid PocketBoot backup file.", Toast.LENGTH_SHORT).show()
+                    onMessage("Invalid PocketBoot backup file.", true)
                 }
             }.onFailure {
-                Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                onMessage("Restore failed: ${it.message}", true)
             }
         }
     }
@@ -211,56 +215,27 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Section 1: USB & ENGINE
+        // Section 1: USB GADGET
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PocketSectionHeader("USB & Engine")
-
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = PocketColors.surfaceCard,
-                border = BorderStroke(1.dp, PocketColors.border)
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsIconBadge(Icons.Rounded.BugReport, PocketColors.infoBlue, PocketColors.infoBlueBg)
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Keep USB Debugging On", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Keep ADB active alongside mounted drives", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(
-                            checked = settings.keepAdbActive,
-                            onCheckedChange = { onUpdateSettings(settings.copy(keepAdbActive = it)) }
-                        )
-                    }
-
-                    PocketHairlineDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsIconBadge(Icons.Rounded.Security, PocketColors.success, PocketColors.successBg)
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Auto-Fix File Permissions", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Auto-patch SELinux for ISO read access", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(
-                            checked = settings.autoPatchSelinux,
-                            onCheckedChange = { onUpdateSettings(settings.copy(autoPatchSelinux = it)) },
-                            activeColor = PocketColors.success
-                        )
-                    }
-
-                    PocketHairlineDivider()
+            PocketSectionHeader("USB Gadget")
+            PocketGroupedCard {
+                PocketToggleRow(
+                    title = "Keep USB Debugging On",
+                    subtitle = "Keep ADB active alongside mounted drives",
+                    checked = settings.keepAdbActive,
+                    onCheckedChange = { onUpdateSettings(settings.copy(keepAdbActive = it)) },
+                    leadingIcon = Icons.Rounded.BugReport
+                )
+                PocketHairlineDivider()
+                PocketToggleRow(
+                    title = "Auto-Fix File Permissions",
+                    subtitle = "Auto-patch SELinux for ISO read access",
+                    checked = settings.autoPatchSelinux,
+                    onCheckedChange = { onUpdateSettings(settings.copy(autoPatchSelinux = it)) },
+                    leadingIcon = Icons.Rounded.Security,
+                    activeColor = PocketColors.success
+                )
+                PocketHairlineDivider()
 
                     Row(
                         modifier = Modifier
@@ -288,7 +263,7 @@ fun SettingsScreen(
                                     onClick = {
                                         VentoyImageBuilder.resetVentoyToBundled(context)
                                         ventoyInfo = VentoyImageBuilder.getInstalledVentoyInfo(context)
-                                        Toast.makeText(context, "Restored bundled Multi-Boot engine.", Toast.LENGTH_SHORT).show()
+                                        onMessage("Restored bundled Multi-Boot engine.", false)
                                     },
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
@@ -305,7 +280,7 @@ fun SettingsScreen(
                                         }
                                         ventoyInfo = VentoyImageBuilder.getInstalledVentoyInfo(context)
                                         updatingVentoy = false
-                                        Toast.makeText(context, res.userMessage, Toast.LENGTH_LONG).show()
+                                        onMessage(res.userMessage, false)
                                     }
                                 },
                                 shape = RoundedCornerShape(9.dp),
@@ -328,143 +303,74 @@ fun SettingsScreen(
                         }
                     }
 
-                    PocketHairlineDivider()
+            }
+        }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bounceClick { showDlSpeedDialog = true }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsIconBadge(Icons.Rounded.Bolt, PocketColors.warning, PocketColors.warningBg)
+        // Section 1B: BUILDERS & PERFORMANCE
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PocketSectionHeader("Builders & Performance")
+            PocketGroupedCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SettingsIconBadge(Icons.Rounded.DeviceThermostat, PocketColors.infoBlue, PocketColors.infoBlueBg)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Download Engine", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text(
-                                text = "Turbo · ${settings.downloadConnections}x · ${if (settings.autoVerifySha256) "SHA-256 On" else "SHA-256 Off"}",
-                                style = PocketColors.monoStyle,
-                                color = PocketColors.textSecondary
-                            )
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
-                    }
-
-                    PocketHairlineDivider()
-
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            SettingsIconBadge(Icons.Rounded.DeviceThermostat, PocketColors.infoBlue, PocketColors.infoBlueBg)
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text("USB Builder Thermal Profile", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                                Text(settings.buildThermalProfile.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                            }
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            BuildThermalProfile.entries.forEach { prof ->
-                                val sel = settings.buildThermalProfile == prof
-                                Surface(
-                                    modifier = Modifier.weight(1f).height(34.dp).bounceClick {
-                                        onUpdateSettings(settings.copy(buildThermalProfile = prof))
-                                    },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (sel) 1.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = prof.shortLabel,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (sel) PocketColors.accentSoft else PocketColors.textSecondary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                onUpdateSettings(settings.copy(autoThermalCooldown = !settings.autoThermalCooldown))
-                            }.padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto Thermal Cooldown", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Pauses between USB Builder steps if battery gets hot", fontSize = 11.sp, color = PocketColors.textSecondary)
-                            }
-                            PocketSwitch(
-                                checked = settings.autoThermalCooldown,
-                                onCheckedChange = { onUpdateSettings(settings.copy(autoThermalCooldown = it)) },
-                                activeColor = PocketColors.accent
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable {
-                                onUpdateSettings(settings.copy(keepScreenAwakeDuringBuilds = !settings.keepScreenAwakeDuringBuilds))
-                            }.padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Keep Screen Awake During Builds", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Off (recommended): screen sleeps to reduce heat while wake lock runs", fontSize = 11.sp, color = PocketColors.textSecondary)
-                            }
-                            PocketSwitch(
-                                checked = settings.keepScreenAwakeDuringBuilds,
-                                onCheckedChange = { onUpdateSettings(settings.copy(keepScreenAwakeDuringBuilds = it)) },
-                                activeColor = PocketColors.accent
-                            )
+                            Text("Thermal Profile", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                            Text(settings.buildThermalProfile.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                         }
                     }
-
-                    PocketHairlineDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bounceClick { showDriverPackSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsIconBadge(Icons.Rounded.Memory, PocketColors.infoBlue, PocketColors.infoBlueBg)
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Driver Pack Library", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text(
-                                text = if (driverPackCount > 0) "$driverPackCount saved pack(s) · Intel VMD, AMD RAID, Wi-Fi/LAN" else "Import reusable .inf folders or .zip/.7z packs",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PocketColors.textSecondary
-                            )
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
+                    PocketSegmentedControl(
+                        options = BuildThermalProfile.entries.toList(),
+                        selected = settings.buildThermalProfile,
+                        labelFor = { it.shortLabel },
+                        onSelect = { onUpdateSettings(settings.copy(buildThermalProfile = it)) }
+                    )
+                }
+                PocketHairlineDivider()
+                PocketToggleRow(
+                    title = "Auto Thermal Cooldown",
+                    subtitle = "Pause between build steps if battery gets warm",
+                    checked = settings.autoThermalCooldown,
+                    onCheckedChange = { onUpdateSettings(settings.copy(autoThermalCooldown = it)) }
+                )
+                PocketHairlineDivider()
+                PocketToggleRow(
+                    title = "Keep Screen Awake During Builds",
+                    subtitle = "Off (recommended): screen sleeps while wake lock runs",
+                    checked = settings.keepScreenAwakeDuringBuilds,
+                    onCheckedChange = { onUpdateSettings(settings.copy(keepScreenAwakeDuringBuilds = it)) }
+                )
+                PocketHairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().bounceClick { showDriverPackSheet = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.Memory, PocketColors.infoBlue, PocketColors.infoBlueBg)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Driver Pack Library", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                        Text(
+                            text = if (driverPackCount > 0) "$driverPackCount saved pack(s) · Intel VMD, AMD RAID, Wi-Fi/LAN" else "Import reusable .inf folders or .zip/.7z packs",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PocketColors.textSecondary
+                        )
                     }
-
-                    PocketHairlineDivider()
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bounceClick { showConfirmResetUsb = true }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SettingsIconBadge(Icons.Rounded.RestartAlt, PocketColors.danger, PocketColors.dangerBg)
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Reset Normal USB", style = MaterialTheme.typography.labelLarge, color = PocketColors.danger)
-                            Text("Restore standard MTP and charging", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.danger.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
+                }
+                PocketHairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().bounceClick { showDlSpeedDialog = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.Bolt, PocketColors.warning, PocketColors.warningBg)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Download Engine", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                        Text("Turbo · ${settings.downloadConnections}x · ${if (settings.autoVerifySha256) "SHA-256 On" else "SHA-256 Off"}", style = PocketColors.monoStyle, color = PocketColors.textSecondary)
                     }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -482,71 +388,21 @@ fun SettingsScreen(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Animated Segmented Control for Light / Dark / AMOLED
-                    Surface(
-                        shape = RoundedCornerShape(11.dp),
-                        color = PocketColors.surfaceInput,
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            SurfaceMode.entries.forEach { mode ->
-                                val selected = settings.surfaceMode == mode
-                                val segBg by animateColorAsState(
-                                    if (selected) PocketColors.accentBg else Color.Transparent,
-                                    tween(200),
-                                    label = "segBg"
-                                )
-                                val segText by animateColorAsState(
-                                    if (selected) PocketColors.accentSoft else PocketColors.textSecondary,
-                                    tween(200),
-                                    label = "segText"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(segBg)
-                                        .border(
-                                            width = if (selected) 0.75.dp else 0.dp,
-                                            color = if (selected) PocketColors.accent.copy(alpha = 0.5f) else Color.Transparent,
-                                            shape = RoundedCornerShape(8.dp)
-                                        )
-                                        .bounceClick { onUpdateSettings(settings.copy(surfaceMode = mode)) }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = mode.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = segText
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    PocketSegmentedControl(
+                        options = SurfaceMode.entries.toList(),
+                        selected = settings.surfaceMode,
+                        labelFor = { it.label },
+                        onSelect = { onUpdateSettings(settings.copy(surfaceMode = it)) }
+                    )
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Dynamic Wallpaper Accent", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                                Text("Follow system Monet palette", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            PocketSwitch(
-                                checked = settings.useMonet,
-                                onCheckedChange = { onUpdateSettings(settings.copy(useMonet = it)) }
-                            )
-                        }
+                        PocketToggleRow(
+                            title = "Dynamic Wallpaper Accent",
+                            subtitle = "Follow system Monet palette",
+                            checked = settings.useMonet,
+                            onCheckedChange = { onUpdateSettings(settings.copy(useMonet = it)) },
+                            padding = PaddingValues(vertical = 2.dp)
+                        )
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -702,7 +558,7 @@ fun SettingsScreen(
                                                 menuOpen = false
                                                 val reordered = (listOf(dir) + settings.scanDirs.filter { it != dir }).distinct()
                                                 onUpdateSettings(settings.copy(defaultDir = dir, scanDirs = reordered))
-                                                Toast.makeText(context, "Default folder: ${UsbGadgetEngine.friendlyFolderName(dir)}", Toast.LENGTH_SHORT).show()
+                                                onMessage("Default folder: ${UsbGadgetEngine.friendlyFolderName(dir)}", false)
                                             }
                                         )
                                         DropdownMenuItem(
@@ -739,7 +595,7 @@ fun SettingsScreen(
                             TextButton(
                                 onClick = {
                                     onUpdateSettings(settings.copy(hiddenFiles = emptyList()))
-                                    Toast.makeText(context, "Restored hidden files.", Toast.LENGTH_SHORT).show()
+                                    onMessage("Restored hidden files.", false)
                                 },
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -780,7 +636,7 @@ fun SettingsScreen(
                                     val res = UsbGadgetEngine.cleanTempStorage(context, settings.scanDirs + settings.defaultDir)
                                     tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
                                     cleaningTemp = false
-                                    Toast.makeText(context, res.userMessage, Toast.LENGTH_SHORT).show()
+                                    onMessage(res.userMessage, false)
                                 }
                             },
                             shape = RoundedCornerShape(9.dp),
@@ -885,6 +741,21 @@ fun SettingsScreen(
             }
         }
 
+        PocketGroupedCard(borderColor = PocketColors.danger.copy(alpha = 0.45f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().bounceClick { showConfirmResetUsb = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsIconBadge(Icons.Rounded.RestartAlt, PocketColors.danger, PocketColors.dangerBg, isDanger = true)
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("Reset Normal USB", style = MaterialTheme.typography.labelLarge, color = PocketColors.danger)
+                    Text("Restore standard MTP file transfer and charging", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                }
+                Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.danger.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
+            }
+        }
+
         // Section 5: ABOUT (Rich gradient hero + crisp aligned single-line telemetry)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PocketSectionHeader("About")
@@ -915,7 +786,7 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Usb, null, tint = PocketColors.onAccent, modifier = Modifier.size(22.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("PocketBoot v4.11.0", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
+                            Text("PocketBoot v4.12.0", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
                             Text(
                                 text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -926,10 +797,10 @@ fun SettingsScreen(
                         }
                         Surface(
                             modifier = Modifier.bounceClick {
-                                val info = "PocketBoot v4.11.0\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
+                                val info = "PocketBoot v4.12.0\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText("Device Info", info))
-                                Toast.makeText(context, "Device info copied.", Toast.LENGTH_SHORT).show()
+                                onMessage("Device info copied.", false)
                             },
                             shape = RoundedCornerShape(8.dp),
                             color = PocketColors.surfaceSubtle,
@@ -957,7 +828,7 @@ fun SettingsScreen(
                                     text = status.kernelVersion.ifBlank { "Unknown" },
                                     style = PocketColors.monoStyle,
                                     color = PocketColors.textSecondary,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(start = 12.dp)
                                 )
@@ -985,12 +856,12 @@ fun SettingsScreen(
                             onClick = {
                                 scope.launch {
                                     checkingUpdate = true
-                                    val res = AppUpdateChecker.checkForUpdate("4.11.0")
+                                    val res = AppUpdateChecker.checkForUpdate("4.12.0")
                                     checkingUpdate = false
                                     if (res.success && res.updateAvailable && res.release != null) {
                                         availableRelease = res.release
                                     } else {
-                                        Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                                        onMessage(res.message, false)
                                     }
                                 }
                             }
@@ -1038,7 +909,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Update Available · ${rel.tagName}", color = PocketColors.textPrimary)
                     if (rel.publishedAt.isNotBlank()) {
-                        Text("Published ${rel.publishedAt} · Current v4.11.0", style = PocketColors.monoStyle, color = PocketColors.textMuted)
+                        Text("Published ${rel.publishedAt} · Current v4.12.0", style = PocketColors.monoStyle, color = PocketColors.textMuted)
                     }
                 }
             },
@@ -1062,7 +933,7 @@ fun SettingsScreen(
                         runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
                         }.onFailure {
-                            Toast.makeText(context, "Could not open browser for release link.", Toast.LENGTH_SHORT).show()
+                            onMessage("Could not open browser for release link.", true)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
@@ -1083,7 +954,7 @@ fun SettingsScreen(
             defaultDir = settings.defaultDir,
             onDismiss = { showDriverPackSheet = false },
             onPacksChanged = { driverPackRefreshNonce++ },
-            onMessage = { msg, _ -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+            onMessage = { msg, _ -> onMessage(msg, false) }
         )
     }
 
@@ -1118,7 +989,7 @@ fun SettingsScreen(
                                 val text = logs.joinToString("\n") { "[${it.timestamp}] ${it.tag}: ${it.message}" }
                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText("PocketBoot Log", text))
-                                Toast.makeText(context, "Log copied.", Toast.LENGTH_SHORT).show()
+                                onMessage("Log copied.", false)
                             },
                             enabled = logs.isNotEmpty(),
                             shape = RoundedCornerShape(8.dp),
@@ -1431,54 +1302,28 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showDlSpeedDialog = false },
             containerColor = PocketColors.surfaceCard,
-            title = { Text("Turbo Downloader Settings", color = PocketColors.textPrimary) },
+            title = { Text("Turbo Settings", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Runs in a dedicated background Foreground Service with cross-restart resume (.pbmeta) and automatic single-stream fallback.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.textSecondary
-                    )
+                    Text("Background Foreground Service with automatic pause/resume and single-stream fallback.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Parallel Connections", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(4, 8, 12, 16).forEach { n ->
-                                val isSel = settings.downloadConnections == n
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick {
-                                        onUpdateSettings(settings.copy(downloadConnections = n))
-                                    },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (isSel) 1.5.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("${n}x", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                        if (n == 8) Text("Rec", fontSize = 11.sp, color = PocketColors.success)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    PocketHairlineDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Verify SHA-256", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Verify checksum right after download", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        PocketSwitch(
-                            checked = settings.autoVerifySha256,
-                            onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
-                            activeColor = PocketColors.success
+                        PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
+                        PocketSegmentedControl(
+                            options = listOf(4, 8, 12, 16),
+                            selected = settings.downloadConnections,
+                            labelFor = { "${it}x" },
+                            onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
                         )
                     }
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-Verify SHA-256",
+                        subtitle = "Verify integrity right after download finishes",
+                        checked = settings.autoVerifySha256,
+                        onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
+                        activeColor = PocketColors.success,
+                        padding = PaddingValues(vertical = 2.dp)
+                    )
                 }
             },
             confirmButton = {

@@ -44,6 +44,8 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.rounded.WarningAmber
 
 private enum class SizeUnit(val label: String) {
@@ -85,6 +87,10 @@ fun CreateBlankSheetContent(
     }
     val finalName = UsbGadgetEngine.sanitizeOutputFileName(trimmedName, ".img", "blank-usb")
     var targetExists by remember(defaultDir) { mutableStateOf(false) }
+    var freeBytes by remember(defaultDir) { mutableStateOf(0L) }
+    LaunchedEffect(defaultDir) {
+        freeBytes = withContext(Dispatchers.IO) { UsbGadgetEngine.getFreeSpaceBytes(defaultDir) }
+    }
     LaunchedEffect(defaultDir, finalName, isNameValid) {
         targetExists = if (isNameValid) UsbGadgetEngine.fileExistsInDir(defaultDir, finalName) else false
     }
@@ -103,7 +109,7 @@ fun CreateBlankSheetContent(
             tint = PocketColors.infoBlue,
             iconBg = PocketColors.infoBlueBg,
             title = "Create Blank USB Drive",
-            subtitle = "Saves into ${UsbGadgetEngine.friendlyFolderName(defaultDir)} · Sparse allocation"
+            subtitle = if (freeBytes > 0L) "${UsbGadgetEngine.friendlyFolderName(defaultDir)} · ${UsbGadgetEngine.formatBytes(freeBytes)} free · Sparse" else "Saves into ${UsbGadgetEngine.friendlyFolderName(defaultDir)} · Sparse allocation"
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -265,28 +271,13 @@ fun CreateBlankSheetContent(
             }
         }
 
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = PocketColors.surfaceInput,
-            border = BorderStroke(0.5.dp, PocketColors.border)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Mount immediately", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    Text("Mount as Writable USB once created", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                PocketSwitch(
-                    checked = mountImmediately,
-                    onCheckedChange = { mountImmediately = it }
-                )
-            }
+        PocketGroupedCard {
+            PocketToggleRow(
+                title = "Mount immediately",
+                subtitle = "Mount as Writable USB once created",
+                checked = mountImmediately,
+                onCheckedChange = { mountImmediately = it }
+            )
         }
 
         if (targetExists) {

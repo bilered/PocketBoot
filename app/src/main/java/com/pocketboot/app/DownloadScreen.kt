@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BuildCircle
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -47,14 +46,10 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Source
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -62,6 +57,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -608,10 +604,10 @@ private fun CatalogGroupHeader(
 fun DownloadScreen(
     settings: AppSettings,
     existingFileNames: Set<String>,
-    multiBootDrives: List<ImageFile>,
+    externalSyncNonce: Int = 0,
+    externalReposNonce: Int = 0,
     onUpdateSettings: (AppSettings) -> Unit,
     onStartTurboDownload: (title: String, url: String, fileName: String, approxBytes: Long, expectedSha256: String, refreshSourceKey: String) -> Unit,
-    onOpenDownloadsScreen: () -> Unit,
     onAppendLog: (LogEntry) -> Unit,
     onMessage: (String, Boolean) -> Unit
 ) {
@@ -619,13 +615,6 @@ fun DownloadScreen(
     val scope = rememberCoroutineScope()
     val defaultDir = settings.defaultDir
     val turboState by FastIsoDownloader.state.collectAsState()
-
-    val activeMultiBootTarget = remember(settings.downloadTargetMultiBootPath, multiBootDrives) {
-        val target = settings.downloadTargetMultiBootPath
-        if (target.isBlank()) null else multiBootDrives.firstOrNull {
-            UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(target)
-        }
-    }
 
     val initialList = remember(settings.cachedDistrosJson) {
         val cached = parseDistrosJson(settings.cachedDistrosJson)
@@ -644,10 +633,6 @@ fun DownloadScreen(
     var selectedCategory by rememberSaveable { mutableStateOf("All") }
 
     val anyDownloadActive = turboState != null
-    var freeBytes by remember(defaultDir) { mutableStateOf(0L) }
-    LaunchedEffect(defaultDir, turboState == null) {
-        freeBytes = withContext(Dispatchers.IO) { UsbGadgetEngine.getFreeSpaceBytes(defaultDir) }
-    }
 
     val activeRepoUrls = remember(settings.useDefaultDistroRepo, settings.customRepoUrls) {
         buildList {
@@ -692,6 +677,12 @@ fun DownloadScreen(
             syncCatalogs(showToast = false)
         }
     }
+    LaunchedEffect(externalSyncNonce) {
+        if (externalSyncNonce > 0 && !syncing) syncCatalogs(showToast = true)
+    }
+    LaunchedEffect(externalReposNonce) {
+        if (externalReposNonce > 0) showReposDialog = true
+    }
 
     val dynamicCategories = remember(distroList) {
         val cats = distroList.map { it.category }.filter { it.isNotBlank() && !it.equals("Windows", true) }.distinct()
@@ -730,83 +721,13 @@ fun DownloadScreen(
                 modifier = Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val isDirectMb = activeMultiBootTarget != null
-                    Surface(
-                        modifier = Modifier.weight(1f).bounceClick { onOpenDownloadsScreen() },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isDirectMb) PocketColors.violetBg else PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, if (isDirectMb) PocketColors.violet.copy(alpha = 0.7f) else PocketColors.border)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isDirectMb) Icons.Rounded.Layers else Icons.Rounded.Storage,
-                                contentDescription = null,
-                                tint = if (isDirectMb) PocketColors.violet else PocketColors.accentSoft,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = activeMultiBootTarget?.name ?: UsbGadgetEngine.friendlyFolderName(defaultDir),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PocketColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (!isDirectMb && freeBytes > 0L) {
-                                Text(
-                                    text = "· ${UsbGadgetEngine.formatBytes(freeBytes)}",
-                                    style = PocketColors.monoStyle,
-                                    color = PocketColors.success,
-                                    maxLines = 1
-                                )
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text("URL / Queue", fontSize = 11.sp, color = PocketColors.accentSoft, maxLines = 1)
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.bounceClick(enabled = !syncing) { syncCatalogs(showToast = true) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, PocketColors.border)
-                    ) {
-                        Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
-                            if (syncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = PocketColors.accent)
-                            } else {
-                                Icon(Icons.Rounded.Sync, "Sync Catalog", tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.bounceClick { showReposDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, PocketColors.border)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Rounded.Source, "Repos", tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
-                            Text("${activeRepoUrls.size}", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
-                        }
-                    }
+                if (syncing) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(999.dp)),
+                        color = PocketColors.accent,
+                        trackColor = PocketColors.surfaceSubtle
+                    )
                 }
-
-                PocketSectionHeader(title = "OS Catalog", trailing = "Long-press to copy link")
 
                 OutlinedTextField(
                     value = catalogSearch,
@@ -1164,7 +1085,7 @@ fun DownloadScreen(
                     Text("Choose a version to download or copy the direct link", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                 }
 
-                iso.effectiveVersions.forEach { ver ->
+                iso.effectiveVersions.forEachIndexed { vIdx, ver ->
                     val saved = existingFileNames.contains(ver.fileName.lowercase())
                     Surface(
                         shape = RoundedCornerShape(13.dp),
@@ -1177,7 +1098,10 @@ fun DownloadScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(ver.label, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(ver.label, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (vIdx == 0) PocketStatusBadge("Latest", PocketColors.accentSoft, PocketColors.accentBg)
+                                }
                                 val meta = buildList {
                                     if (ver.date.isNotBlank()) add(ver.date)
                                     add(ver.sizeLabel)
@@ -1200,15 +1124,10 @@ fun DownloadScreen(
                                         onStartTurboDownload("${iso.title} (${ver.label})", ver.url, ver.fileName, ver.approxBytes, ver.sha256, "")
                                     },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (!anyDownloadActive) PocketColors.accent else PocketColors.surfaceSubtle
+                                    color = if (!anyDownloadActive) PocketColors.accentBg else PocketColors.surfaceSubtle,
+                                    border = BorderStroke(0.75.dp, if (!anyDownloadActive) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)
                                 ) {
-                                    Text(
-                                        text = "Download",
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (!anyDownloadActive) PocketColors.onAccent else PocketColors.textMuted
-                                    )
+                                    Text("Download", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (!anyDownloadActive) PocketColors.accentSoft else PocketColors.textMuted)
                                 }
                             }
                         }
@@ -1458,20 +1377,7 @@ private fun WindowsFamilyCard(
                     Text(fam.sizeHint, style = PocketColors.monoStyle, color = PocketColors.textMuted)
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = PocketColors.infoBlueBg,
-                border = BorderStroke(0.75.dp, PocketColors.infoBlue)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text("Select", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = PocketColors.infoBlue)
-                    Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.infoBlue, modifier = Modifier.size(14.dp))
-                }
-            }
+            Icon(Icons.Rounded.ChevronRight, "Select", tint = PocketColors.textMuted, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -1530,39 +1436,9 @@ private fun DistroCatalogCard(
                     Text(verNote, style = PocketColors.monoStyle, color = PocketColors.textMuted)
                 }
             }
-            if (anyInLibrary && versions.size == 1) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = PocketColors.successBg,
-                    border = BorderStroke(0.75.dp, PocketColors.success)
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.CheckCircle, null, tint = PocketColors.success, modifier = Modifier.size(13.dp))
-                        Text("Saved", style = MaterialTheme.typography.labelSmall, color = PocketColors.success)
-                    }
-                }
-            } else {
-                Surface(
-                    modifier = Modifier.bounceClick(onClick = onClick),
-                    shape = RoundedCornerShape(999.dp),
-                    color = PocketColors.accent
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = if (versions.size > 1) "Versions" else "Get",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PocketColors.onAccent
-                        )
-                        if (versions.size > 1) {
-                            Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.onAccent, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (anyInLibrary) PocketStatusBadge("Saved", PocketColors.success, PocketColors.successBg)
+                Icon(Icons.Rounded.ChevronRight, "Versions", tint = PocketColors.textMuted, modifier = Modifier.size(20.dp))
             }
         }
     }

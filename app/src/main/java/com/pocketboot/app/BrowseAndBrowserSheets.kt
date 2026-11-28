@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,6 +95,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -100,6 +104,7 @@ import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,70 +170,61 @@ fun RootFileBrowserSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { if (!fileOpBusy) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Header + System Picker
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val canGoUp = currentDir != "/data/media/0" && currentDir != "/"
-                if (canGoUp) {
-                    IconButton(
-                        onClick = {
-                            val parent = currentDir.substringBeforeLast('/', "/data/media/0").ifBlank { "/data/media/0" }
-                            currentDir = parent
-                            searchQuery = ""
-                        }
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Go up", tint = PocketColors.textPrimary)
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = UsbGadgetEngine.friendlyFolderName(currentDir),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PocketColors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = currentDir.replaceFirst("/data/media/0", "Internal Storage"),
-                        style = PocketColors.monoStyle,
-                        color = PocketColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        onDismiss()
-                        onOpenSystemPicker()
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("System Picker", fontSize = 11.5.sp, color = PocketColors.textPrimary)
-                }
-            }
+    val canGoUp = currentDir != "/data/media/0" && currentDir != "/"
+    fun handleBrowserBack() {
+        if (fileOpBusy) return
+        if (canGoUp) {
+            currentDir = currentDir.substringBeforeLast('/', "/data/media/0").ifBlank { "/data/media/0" }
+            searchQuery = ""
+        } else {
+            onDismiss()
+        }
+    }
 
-            // Quick Folder Pills + Filter + Multi-Select Toggle
+    Dialog(
+        onDismissRequest = { if (!fileOpBusy) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        BackHandler(enabled = !fileOpBusy) { handleBrowserBack() }
+        Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                PocketScreenTopBar(
+                    title = UsbGadgetEngine.friendlyFolderName(currentDir),
+                    subtitle = currentDir.replaceFirst("/data/media/0", "Internal Storage"),
+                    subtitleMono = true,
+                    onBack = { handleBrowserBack() },
+                    backEnabled = !fileOpBusy,
+                    trailing = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    multiSelectMode = !multiSelectMode
+                                    if (!multiSelectMode) selectedPaths.clear()
+                                }
+                            ) {
+                                Icon(Icons.Rounded.SelectAll, "Multi-Select", tint = if (multiSelectMode) PocketColors.accentSoft else PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { onDismiss(); onOpenSystemPicker() }) {
+                                Icon(Icons.Rounded.FolderOpen, "System Picker", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+
+            // Quick Folder Pills + Supported Filter (Multi-Select lives cleanly in the top bar)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,33 +232,6 @@ fun RootFileBrowserSheet(
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (multiSelectMode) PocketColors.accentBg else PocketColors.surfaceInput,
-                    border = BorderStroke(1.dp, if (multiSelectMode) PocketColors.accent else PocketColors.border),
-                    modifier = Modifier.bounceClick {
-                        multiSelectMode = !multiSelectMode
-                        if (!multiSelectMode) selectedPaths.clear()
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.SelectAll,
-                            null,
-                            tint = if (multiSelectMode) PocketColors.accentSoft else PocketColors.textSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (multiSelectMode) "Selecting (${selectedPaths.size})" else "Multi-Select",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (multiSelectMode) PocketColors.accentSoft else PocketColors.textSecondary
-                        )
-                    }
-                }
 
                 val shortcuts = buildList {
                     add("Internal" to "/data/media/0")
@@ -390,12 +359,7 @@ fun RootFileBrowserSheet(
                             },
                             border = BorderStroke(
                                 if (isChecked) 1.5.dp else 0.75.dp,
-                                when {
-                                    isChecked -> PocketColors.accent
-                                    isAlreadyAdded -> PocketColors.success.copy(alpha = 0.55f)
-                                    isImageFile -> PocketColors.accent.copy(alpha = 0.45f)
-                                    else -> PocketColors.border
-                                }
+                                if (isChecked) PocketColors.accent else PocketColors.border
                             )
                         ) {
                             Row(
@@ -609,49 +573,35 @@ fun RootFileBrowserSheet(
                 }
             }
 
-            // Animated Multi-Select Action Bar
-            AnimatedVisibility(
-                visible = multiSelectMode && selectedPaths.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = { selectedPaths.clear() },
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Text("Clear", color = PocketColors.textSecondary, fontSize = 12.5.sp)
-                    }
-                    Button(
-                        onClick = { onSelectFiles(selectedPaths.toList()) },
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                    ) {
-                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add ${selectedPaths.size} Selected", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Tap ⋮ for File Info, Rename, or Delete",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PocketColors.textMuted
-                )
-                TextButton(onClick = onDismiss) {
-                    Text("Close", color = PocketColors.textSecondary)
+
+                }
+                AnimatedVisibility(
+                    visible = multiSelectMode && selectedPaths.isNotEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    PocketStickyBottomBar {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(
+                                onClick = { selectedPaths.clear() },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(0.5.dp, PocketColors.border)
+                            ) {
+                                Text("Clear", color = PocketColors.textSecondary, fontSize = 12.5.sp)
+                            }
+                            Button(
+                                onClick = { onSelectFiles(selectedPaths.toList()) },
+                                modifier = Modifier.weight(1f).height(46.dp),
+                                shape = RoundedCornerShape(11.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                            ) {
+                                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add ${selectedPaths.size} Selected", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
                 }
             }
         }

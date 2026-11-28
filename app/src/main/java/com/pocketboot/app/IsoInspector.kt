@@ -360,6 +360,52 @@ object IsoInspector {
      * Default Linux Extracted FAT32 label: original ISO-9660 disc name trimmed & sanitized to FAT32's 11-char cap
      * (matching standard ISO-mode conventions), falling back to the sanitized filename stem.
      */
+    fun cleanDefaultUsbImageName(isoName: String, suffix: String = "USB"): String {
+        val rawStem = isoName.trim().substringBeforeLast('.')
+        val low = rawStem.lowercase(Locale.US)
+        val cleanSfx = suffix.trim().ifBlank { "USB" }
+        val osKind = WindowsCustomizationEngine.detectWindowsOsKind(isoName)
+        if (osKind != WindowsOsKind.UNKNOWN) {
+            val basePrefix = when (osKind) {
+                WindowsOsKind.WIN11 -> "Win11"
+                WindowsOsKind.WIN10 -> "Win10"
+                WindowsOsKind.WIN81 -> "Win8.1"
+                WindowsOsKind.WIN7 -> "Win7"
+                WindowsOsKind.SERVER -> {
+                    val yr = Regex("""(?<![0-9])(2025|2022|2019|2016)(?![0-9])""").find(rawStem)?.groupValues?.get(1)
+                    if (yr != null) "WinServer-$yr" else "WinServer"
+                }
+                WindowsOsKind.UNKNOWN -> "Windows"
+            }
+            val ver = Regex("""(?<![A-Za-z0-9])(2[0-9]H[12]|2004|1909|1903|1809|1607|LTSC)(?![A-Za-z0-9])""", RegexOption.IGNORE_CASE)
+                .find(rawStem)?.groupValues?.get(1)?.uppercase(Locale.US)
+            val arch = if (low.contains("arm64") || low.contains("a64fre")) "-ARM64" else ""
+            return buildString {
+                append(basePrefix)
+                if (ver != null) append("-").append(ver)
+                append(arch)
+                append("-").append(cleanSfx)
+            }
+        }
+        val cleaned = rawStem
+            .replace(Regex("""[_.\s]*(?:amd64|x86_64|x64|64bit|desktop|live|dvd|iso)[_.\s]*""", RegexOption.IGNORE_CASE), "-")
+            .replace(Regex("""[^A-Za-z0-9._-]+"""), "-")
+            .replace(Regex("""-+"""), "-")
+            .trim('-', '.', '_')
+            .take(26)
+            .trimEnd('-', '.', '_')
+            .ifBlank { "PocketBoot" }
+        return "$cleaned-$cleanSfx"
+    }
+
+    fun compareSha256(computedSha256: String, pastedExpected: String): Boolean? {
+        val normComputed = computedSha256.trim().lowercase(Locale.US)
+        if (!Regex("^[0-9a-f]{64}$").matches(normComputed)) return null
+        val found = Regex("""(?<![0-9a-fA-F])([0-9a-fA-F]{64})(?![0-9a-fA-F])""").find(pastedExpected.trim())
+            ?.groupValues?.get(1)?.lowercase(Locale.US) ?: return null
+        return normComputed == found
+    }
+
     fun defaultLinuxFat32Label(isoPath: String, isoFileName: String): String {
         val pvd = readIso9660VolumeLabel(isoPath)
         val candidate = pvd.ifBlank { isoFileName.substringBeforeLast('.') }

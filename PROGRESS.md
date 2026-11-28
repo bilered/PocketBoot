@@ -1,6 +1,12 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.11.0 (r9) — Wave 7 Final Polish (Accessible Switch, Reduced Motion, Home LazyColumn, All Scrollable Dialogs & Pinned CI Actions)
+## Current Milestone: v4.12.0 — Unified Anti-Slop UI/UX Overhaul + NTriver & OTG Bug Fixes (`versionCode = 43`)
+- **Implemented across Waves 1–3 (`v4.12.0`):**
+  - Fixed `PB-BUG-U01` (`NtriverCatalog` 40+ locale mappings, non-table heading + SHA-256 sweep, `(Version, Edition)` grouping).
+  - Introduced unified `Theme.kt` + `BuilderComponents.kt` primitives (`PocketScreenTopBar`, `PocketStickyBottomBar`, `PocketSegmentedControl`, `PocketToggleRow`, `PocketGroupedCard`, `PocketSourcePickerRow`, shared Partition/FS/Linux/Customization composables).
+  - Eliminated all 18 double-clickable `PocketSwitch` TalkBack traps, promoted `Create Multi-Boot` and `Root File Browser` to full-screen non-sliding screens, pinned sticky footers across all builders/flashers, fixed all 4 OTG UX/logic bugs, unified main 3 tabs + Settings monochrome groups, and added Paste-to-Compare SHA-256 & `DiagnosticsSheet` Stay Awake quick-fix.
+
+## Previous Milestone: v4.11.0 (r9) — Wave 7 Final Polish (Accessible Switch, Reduced Motion, Home LazyColumn, All Scrollable Dialogs & Pinned CI Actions)
 - **Wave 7 r8–r9 Implemented (`v4.11.0`, `versionCode = 42`):**
   - Fixed `NtriverCatalog` build/date regex word-boundary extraction on underscore filenames, layered shared `SnackbarHost` over `DownloadsScreen` with active-download clobber guard and `Dispatchers.IO` offloading.
   - Upgraded `PocketSwitch` (`48.dp` + `Role.Switch`), added `LocalReducedMotion`, migrated `HomeScreen` to keyed `LazyColumn` with empty-state CTAs, made all `13` remaining `AlertDialog`s scrollable, unified `36.dp` builder top bars, removed unused `@OptIn` annotations, added `Clear Activity Log` confirmation & busy-dismiss guards, and pinned all 4 GitHub Actions to verified commit SHAs.

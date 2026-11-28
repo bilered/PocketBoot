@@ -688,29 +688,141 @@ object NtriverCatalog {
         return path.equals("/drive", ignoreCase = true) || path.startsWith("/drive/", ignoreCase = true)
     }
 
-    private fun guessLanguageFromFileName(fileName: String): String {
+    internal fun guessLanguageFromFileName(fileName: String): String {
         val low = fileName.lowercase(Locale.US)
-        return when {
-            low.startsWith("en-us") || low.contains("_en-us") || low.contains("_en_us") -> "English (US)"
-            low.startsWith("en-gb") || low.contains("_en-gb") || low.contains("englishinternational") -> "English (International)"
-            low.startsWith("en_") || low.contains("english") -> "English"
-            low.startsWith("hi-in") || low.contains("hindi") -> "Hindi"
-            low.startsWith("de-de") || low.contains("german") -> "German"
-            low.startsWith("fr-fr") || low.contains("french") -> "French"
-            low.startsWith("es-es") || low.startsWith("es-mx") || low.contains("spanish") -> "Spanish"
-            low.startsWith("pt-br") || low.startsWith("pt-pt") -> "Portuguese"
-            low.startsWith("ru-ru") || low.contains("russian") -> "Russian"
-            low.startsWith("ja-jp") || low.contains("japanese") -> "Japanese"
-            low.startsWith("ko-kr") || low.contains("korean") -> "Korean"
-            low.startsWith("zh-cn") -> "Chinese (Simplified)"
-            low.startsWith("zh-tw") -> "Chinese (Traditional)"
-            low.startsWith("ar-sa") -> "Arabic"
-            low.startsWith("it-it") -> "Italian"
-            low.startsWith("nl-nl") -> "Dutch"
-            low.startsWith("pl-pl") -> "Polish"
-            low.startsWith("tr-tr") -> "Turkish"
-            else -> "English"
+        val localeMap = listOf(
+            "en-us" to "English (US)", "en-gb" to "English (International)",
+            "ar-sa" to "Arabic", "bg-bg" to "Bulgarian", "cs-cz" to "Czech",
+            "da-dk" to "Danish", "de-de" to "German", "el-gr" to "Greek",
+            "es-es" to "Spanish (Spain)", "es-mx" to "Spanish (Mexico)",
+            "et-ee" to "Estonian", "fi-fi" to "Finnish", "fr-fr" to "French",
+            "fr-ca" to "French (Canada)", "he-il" to "Hebrew", "hi-in" to "Hindi",
+            "hr-hr" to "Croatian", "hu-hu" to "Hungarian", "it-it" to "Italian",
+            "ja-jp" to "Japanese", "ko-kr" to "Korean", "lt-lt" to "Lithuanian",
+            "lv-lv" to "Latvian", "nb-no" to "Norwegian", "nl-nl" to "Dutch",
+            "pl-pl" to "Polish", "pt-br" to "Portuguese (Brazil)",
+            "pt-pt" to "Portuguese (Portugal)", "ro-ro" to "Romanian",
+            "ru-ru" to "Russian", "sk-sk" to "Slovak", "sl-si" to "Slovenian",
+            "sr-latn-rs" to "Serbian (Latin)", "sv-se" to "Swedish",
+            "th-th" to "Thai", "tr-tr" to "Turkish", "uk-ua" to "Ukrainian",
+            "vi-vn" to "Vietnamese", "zh-cn" to "Chinese (Simplified)",
+            "zh-tw" to "Chinese (Traditional)", "zh-hk" to "Chinese (Hong Kong)"
+        )
+        for ((code, name) in localeMap) {
+            val under = code.replace('-', '_')
+            if (low.startsWith("${code}_") || low.startsWith("${code}-") ||
+                low.startsWith("${under}_") || low.contains("_${code}_") || low.contains("_${under}_")
+            ) return name
         }
+        return when {
+            low.contains("englishinternational") -> "English (International)"
+            low.startsWith("en_") || low.contains("_en_") || low.contains("english") -> "English (US)"
+            low.contains("bulgarian") -> "Bulgarian"
+            low.contains("hindi") -> "Hindi"
+            low.contains("german") -> "German"
+            low.contains("french") -> "French"
+            low.contains("spanish") -> "Spanish"
+            low.contains("russian") -> "Russian"
+            low.contains("japanese") -> "Japanese"
+            low.contains("korean") -> "Korean"
+            else -> {
+                val unknownLoc = Regex("""^([a-z]{2}(?:-[a-z]{2,4}){1,2})[_-]""").find(low)?.groupValues?.get(1)
+                unknownLoc?.uppercase(Locale.US) ?: "International"
+            }
+        }
+    }
+
+    private fun extractSectionBucketFromFileName(fileName: String, pagePrefix: String): Pair<String, String> {
+        val low = fileName.lowercase(Locale.US)
+        val ver = Regex("""(?<![a-z0-9])(2[0-9]h[12]|2004|1909|1903|1809|1607|1507)(?![a-z0-9])""")
+            .find(low)?.groupValues?.get(1)?.uppercase(Locale.US)
+            ?: when {
+                low.contains("26300") -> "26H2"
+                low.contains("26200") -> "25H2"
+                low.contains("26100") && low.contains("server") -> "Server 2025"
+                low.contains("26100") -> "24H2"
+                low.contains("22631") -> "23H2"
+                low.contains("22621") -> "22H2"
+                low.contains("22000") -> "21H2"
+                low.contains("19045") -> "22H2"
+                low.contains("19044") -> "21H2"
+                low.contains("17763") -> "LTSC 2019"
+                low.contains("20348") -> "Server 2022"
+                else -> pagePrefix.ifBlank { "RTM" }
+            }
+        val edition = when {
+            low.contains("iot_enterprise_ltsc") || low.contains("iot_ltsc") -> "IoT Enterprise LTSC"
+            low.contains("ltsc") -> "Enterprise LTSC"
+            low.contains("business") -> "Business"
+            low.contains("consumer") -> "Consumer"
+            low.contains("enterprise") -> "Enterprise"
+            low.contains("education") -> "Education"
+            low.contains("datacenter") -> "Datacenter"
+            low.contains("professional") || low.contains("_pro_") -> "Pro"
+            low.contains("ultimate") -> "Ultimate"
+            else -> "Standard"
+        }
+        return ver to edition
+    }
+
+    private fun versionSortScore(ver: String): Int {
+        val m = Regex("""(\d{2})H([12])""", RegexOption.IGNORE_CASE).find(ver)
+        if (m != null) return m.groupValues[1].toInt() * 10 + m.groupValues[2].toInt()
+        return Regex("""(20\d{2})""").find(ver)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+    }
+
+    private fun buildGroupedSectionsFromLooseEntries(
+        entries: List<NtriverIsoEntry>,
+        pagePrefix: String,
+        metaBuild: String,
+        metaNote: String,
+        previewText: String
+    ): List<NtriverReleaseSection> {
+        if (entries.isEmpty()) return emptyList()
+        val buckets = LinkedHashMap<Pair<String, String>, MutableList<NtriverIsoEntry>>()
+        for (e in entries) {
+            buckets.getOrPut(extractSectionBucketFromFileName(e.fileName, pagePrefix)) { mutableListOf() }.add(e)
+        }
+        val sortedKeys = buckets.keys.sortedWith(
+            compareByDescending<Pair<String, String>> { versionSortScore(it.first) }
+                .thenBy { (_, ed) ->
+                    when {
+                        ed.equals("Consumer", true) -> 0
+                        ed.contains("IoT", true) -> 1
+                        ed.contains("LTSC", true) -> 2
+                        ed.equals("Business", true) -> 3
+                        else -> 4
+                    }
+                }
+        )
+        return sortedKeys.mapIndexed { idx, (ver, ed) ->
+            val list = disambiguateEntries(buckets[ver to ed].orEmpty())
+            val firstFile = list.firstOrNull()?.fileName.orEmpty()
+            val formatted = formatBuildWithDate(if (idx == 0) metaBuild else "", previewText.take(400), firstFile)
+            val fullTitle = if (pagePrefix.isNotBlank() && !ver.contains(pagePrefix, true)) "$pagePrefix $ver · $ed" else "$ver · $ed"
+            NtriverReleaseSection(
+                id = "${pagePrefix}_${ver}_${ed}_$idx",
+                title = fullTitle,
+                shortChipLabel = if (ed == "Standard") ver else "$ver · $ed",
+                majorVersion = ver,
+                editionLabel = ed,
+                buildBadge = formatted,
+                note = if (idx == 0) metaNote else "",
+                isRecommended = ed.equals("Consumer", true) || ed.contains("LTSC", true) || ed == "Standard" || idx == 0,
+                entries = list
+            )
+        }
+    }
+
+    private fun looksLikeRealLanguageLabel(col: String): Boolean {
+        val c = col.trim()
+        if (c.isBlank() || c.length > 48) return false
+        val low = c.lowercase(Locale.US)
+        if (low.endsWith(".iso") || low.startsWith("http") || low.contains("download") ||
+            low == "x64" || low == "x86" || low == "arm64" || low == "64-bit" || low == "32-bit" ||
+            SHA256_RE.containsMatchIn(c)
+        ) return false
+        return true
     }
 
     internal fun disambiguateEntries(entries: List<NtriverIsoEntry>): List<NtriverIsoEntry> {
@@ -804,7 +916,7 @@ object NtriverCatalog {
                 val col0 = stripHtml(cells[0])
                 val col1 = stripHtml(cells[1])
                 if (rowIdx == 0 && (col0.equals("Language", true) || col1.equals("Arch", true))) continue
-                val detailsHtml = if (cells.size >= 3) cells.drop(2).joinToString(" ") else cells[1]
+                val detailsHtml = cells.joinToString(" ")
                 val detailsText = stripHtml(detailsHtml)
                 val textFileName = ISO_FILENAME_RE.find(detailsText)?.groupValues?.get(1)?.trim()
                 val sha = SHA256_RE.find(detailsText)?.groupValues?.get(1)?.lowercase(Locale.US).orEmpty()
@@ -836,9 +948,10 @@ object NtriverCatalog {
                 if (isExcludedSectionOrEntry(sectionTitle, archHint, fileName)) continue
                 if (directStatic == null && driveFile == null) continue
 
+                val langVal = if (looksLikeRealLanguageLabel(col0)) col0 else guessLanguageFromFileName(fileName)
                 entries.add(
                     NtriverIsoEntry(
-                        language = col0.ifBlank { guessLanguageFromFileName(fileName) },
+                        language = langVal,
                         arch = normalizeArch(archHint),
                         fileName = fileName,
                         sha256 = sha,
@@ -854,59 +967,60 @@ object NtriverCatalog {
     /**
      * Universal fallback sweep if a page wraps ISO links in non-table elements (`<details>`, React `<Tabs>`, `<li>`, cards).
      */
+    private fun sweepAnchorsFromHtmlBlock(blockHtml: String, filterTitle: String): List<NtriverIsoEntry> {
+        val entries = mutableListOf<NtriverIsoEntry>()
+        val hrefRe = Regex("""\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>`]+))""", RegexOption.IGNORE_CASE)
+        var cursor = 0
+        while (cursor < blockHtml.length) {
+            val open = findTagOpen(blockHtml, "a", cursor) ?: break
+            val openTag = blockHtml.substring(open.first, open.second)
+            val closeIdx = blockHtml.indexOf("</a>", open.second, ignoreCase = true)
+            if (closeIdx < 0) break
+            val hrefMatch = hrefRe.find(openTag)
+            val href = decodeHtmlEntities(
+                (hrefMatch?.groupValues?.getOrNull(1)?.ifEmpty {
+                    hrefMatch.groupValues.getOrNull(2)?.ifEmpty { hrefMatch.groupValues.getOrNull(3) }
+                }).orEmpty()
+            ).trim()
+            val lbl = stripHtml(blockHtml.substring(open.second, closeIdx))
+            cursor = closeIdx + 4
+            if (href.isBlank() || href.contains("rg-adguard", true) || lbl.contains("rg-adguard", true)) continue
+            val directStatic = if (isDirectMicrosoftIsoUrl(href)) href else null
+            val driveFile = extractDriveFilenameFromUrl(href)
+            val staticFile = directStatic?.substringBefore('?')?.substringAfterLast('/')
+                ?.takeIf { it.endsWith(".iso", ignoreCase = true) }
+            val lblFile = ISO_FILENAME_RE.find(lbl)?.groupValues?.get(1)?.trim()
+            val fileName = driveFile ?: staticFile ?: lblFile ?: continue
+            val effectiveDrive = driveFile ?: if (isNtriverDriveHref(href)) fileName else null
+            if (directStatic == null && effectiveDrive == null) continue
+            val arch = normalizeArch(WindowsCustomizationEngine.detectProcessorArchitecture(fileName))
+            if (isExcludedSectionOrEntry(filterTitle, arch, fileName)) continue
+            val nearbyWin = stripHtml(blockHtml.substring(maxOf(0, open.first - 140), minOf(blockHtml.length, closeIdx + 240)))
+            val sha = SHA256_RE.find(nearbyWin)?.groupValues?.get(1)?.lowercase(Locale.US).orEmpty()
+            entries.add(
+                NtriverIsoEntry(
+                    language = guessLanguageFromFileName(fileName),
+                    arch = arch,
+                    fileName = fileName,
+                    sha256 = sha,
+                    directStaticUrl = directStatic,
+                    ntriverDriveFilename = effectiveDrive
+                )
+            )
+        }
+        return entries
+    }
+
     internal fun parseLooseIsoLinksFallback(cleanedHtml: String, pagePrefix: String = ""): List<NtriverReleaseSection> {
         val entries = mutableListOf<NtriverIsoEntry>()
-        // First try all <tr> rows across the document regardless of heading hierarchy
-        val trEntries = parseHtmlTablesFromBlock("<table>$cleanedHtml</table>", pagePrefix)
-        entries.addAll(trEntries)
-
-        // If still empty, sweep every anchor on the page for drive/MS static `.iso` links
+        entries.addAll(parseHtmlTablesFromBlock(cleanedHtml, pagePrefix))
         if (entries.isEmpty()) {
-            for ((rawHref, rawLbl) in findAnchorsLinear(cleanedHtml)) {
-                val href = decodeHtmlEntities(rawHref).trim()
-                val lbl = stripHtml(rawLbl)
-                if (href.contains("rg-adguard", true) || lbl.contains("rg-adguard", true)) continue
-                val directStatic = if (isDirectMicrosoftIsoUrl(href)) href else null
-                val driveFile = extractDriveFilenameFromUrl(href)
-                val staticFile = directStatic?.substringBefore('?')?.substringAfterLast('/')
-                    ?.takeIf { it.endsWith(".iso", ignoreCase = true) }
-                val lblFile = ISO_FILENAME_RE.find(lbl)?.groupValues?.get(1)?.trim()
-                val fileName = driveFile ?: staticFile ?: lblFile ?: continue
-                val effectiveDrive = driveFile ?: if (isNtriverDriveHref(href)) fileName else null
-                if (directStatic == null && effectiveDrive == null) continue
-                val arch = normalizeArch(WindowsCustomizationEngine.detectProcessorArchitecture(fileName))
-                if (isExcludedSectionOrEntry(pagePrefix, arch, fileName)) continue
-                entries.add(
-                    NtriverIsoEntry(
-                        language = guessLanguageFromFileName(fileName),
-                        arch = arch,
-                        fileName = fileName,
-                        sha256 = "",
-                        directStaticUrl = directStatic,
-                        ntriverDriveFilename = effectiveDrive
-                    )
-                )
-            }
+            entries.addAll(sweepAnchorsFromHtmlBlock(cleanedHtml, pagePrefix))
         }
         if (entries.isEmpty()) return emptyList()
         val plainPreview = stripHtml(cleanedHtml.take(24_000))
         val (metaBuild, metaNote) = extractMetaFromIntro(plainPreview)
-        val firstFile = entries.firstOrNull()?.fileName.orEmpty()
-        val formattedBuild = formatBuildWithDate(metaBuild, plainPreview.take(400), firstFile)
-        val label = pagePrefix.ifBlank { formattedBuild.ifBlank { "Windows RTM" } }
-        return listOf(
-            NtriverReleaseSection(
-                id = "${pagePrefix}_fallback_0",
-                title = label,
-                shortChipLabel = formattedBuild.ifBlank { label },
-                majorVersion = label,
-                editionLabel = "All Editions",
-                buildBadge = formattedBuild,
-                note = metaNote,
-                isRecommended = true,
-                entries = disambiguateEntries(entries)
-            )
-        )
+        return buildGroupedSectionsFromLooseEntries(entries, pagePrefix, metaBuild, metaNote, plainPreview)
     }
 
     private fun parseHtmlRegion(cleanedHtml: String, pagePrefix: String): List<NtriverReleaseSection> {
@@ -950,7 +1064,8 @@ object NtriverCatalog {
             val combinedTitleForFilter = if (parentForHeading.isNotBlank() && !cleanTitle.contains(parentForHeading, true)) {
                 "$parentForHeading - $cleanTitle"
             } else cleanTitle
-            val entries = if (firstTableOpen != null) parseHtmlTablesFromBlock(block, combinedTitleForFilter) else emptyList()
+            val tableEntries = if (firstTableOpen != null) parseHtmlTablesFromBlock(block, combinedTitleForFilter) else emptyList()
+            val entries = if (tableEntries.isNotEmpty()) tableEntries else sweepAnchorsFromHtmlBlock(block, combinedTitleForFilter)
 
             if (entries.isNotEmpty()) {
                 val (majorVersion, editionLabel) = deriveVersionAndEdition(parentForHeading, cleanTitle, pagePrefix)
@@ -1189,22 +1304,7 @@ object NtriverCatalog {
         }
         if (looseEntries.isEmpty()) return emptyList()
         val (metaBuild, metaNote) = extractMetaFromIntro(markdown.take(12_000))
-        val firstFile = looseEntries.firstOrNull()?.fileName.orEmpty()
-        val formattedBuild = formatBuildWithDate(metaBuild, markdown.take(400), firstFile)
-        val label = pagePrefix.ifBlank { formattedBuild.ifBlank { "Windows RTM" } }
-        return listOf(
-            NtriverReleaseSection(
-                id = "${pagePrefix}_md_fallback_0",
-                title = label,
-                shortChipLabel = formattedBuild.ifBlank { label },
-                majorVersion = label,
-                editionLabel = "All Editions",
-                buildBadge = formattedBuild,
-                note = metaNote,
-                isRecommended = true,
-                entries = disambiguateEntries(looseEntries)
-            )
-        )
+        return buildGroupedSectionsFromLooseEntries(looseEntries, pagePrefix, metaBuild, metaNote, markdown.take(400))
     }
 
     /**

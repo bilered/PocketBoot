@@ -3,12 +3,10 @@ package com.pocketboot.app
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
@@ -51,14 +48,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -2456,47 +2451,39 @@ fun VentoyBuilderSheet(
     val finalImgName = if (trimmedName.endsWith(".img", ignoreCase = true)) trimmedName else "$trimmedName.img"
 
     var targetExists by remember(defaultDir) { mutableStateOf(false) }
+    var mbCustomExpanded by remember { mutableStateOf(false) }
     val resolvedOutName = remember(finalImgName) { UsbGadgetEngine.sanitizeOutputFileName(finalImgName, ".img", IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE) }
     LaunchedEffect(defaultDir, resolvedOutName) {
         targetExists = UsbGadgetEngine.fileExistsInDir(defaultDir, resolvedOutName)
     }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = { if (!building && !updatingAssets) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
             ) {
-                Box(
+                PocketScreenTopBar(
+                    title = "Create Multi-Boot Drive",
+                    subtitle = "Boot multiple Windows & Linux ISOs from one sparse drive",
+                    icon = Icons.Rounded.Layers,
+                    onBack = { if (!building && !updatingAssets) onDismiss() },
+                    backEnabled = !building && !updatingAssets
+                )
+                Column(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(PocketColors.violetBg),
-                    contentAlignment = Alignment.Center
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Rounded.Layers, null, tint = PocketColors.violet, modifier = Modifier.size(22.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Create Multi-Boot Drive", style = MaterialTheme.typography.titleLarge, color = PocketColors.textPrimary)
-                    Text(
-                        text = "Boot multiple Windows & Linux ISOs over 2.2 GB from one sparse drive",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            }
 
             // Multi-Boot Engine Version & In-App Update Bar
             Surface(
@@ -2823,107 +2810,32 @@ fun VentoyBuilderSheet(
                     }
                 }
 
-                // Partition Scheme
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Partition Style", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PartitionScheme.entries.forEach { s ->
-                            val selected = scheme == s
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .bounceClick { scheme = s },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (selected) 1.5.dp else 0.5.dp, if (selected) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(s.label, style = MaterialTheme.typography.labelLarge, color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary)
-                                    Text(if (s == PartitionScheme.GPT) "UEFI + BIOS hybrid" else "Legacy BIOS + UEFI", fontSize = 11.sp, color = PocketColors.textSecondary)
-                                }
-                            }
-                        }
-                    }
+                    PocketSectionHeader("Partition Scheme")
+                    PartitionSchemeSelector(selected = scheme, onSelect = { scheme = it })
                 }
 
-                // ISO Partition Filesystem: Symmetrical Full-Width Auto (Recommended) + 50/50 NTFS & exFAT
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("ISO Partition Filesystem", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-
-                    val autoSelected = filesystem == VentoyFilesystem.AUTO
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .bounceClick { filesystem = VentoyFilesystem.AUTO },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (autoSelected) PocketColors.accentBg else PocketColors.surfaceInput,
-                        border = BorderStroke(if (autoSelected) 1.5.dp else 0.5.dp, if (autoSelected) PocketColors.accent else PocketColors.border)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 13.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Auto Select",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (autoSelected) PocketColors.accentSoft else PocketColors.textPrimary
-                                    )
-                                    Surface(shape = RoundedCornerShape(6.dp), color = PocketColors.successBg) {
-                                        Text(
-                                            text = "Recommended",
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = PocketColors.success
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "Uses fast native exFAT when supported, else universal NTFS",
-                                    fontSize = 11.sp,
-                                    color = PocketColors.textSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(VentoyFilesystem.NTFS, VentoyFilesystem.EXFAT).forEach { fs ->
-                            val selected = filesystem == fs
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .bounceClick { filesystem = fs },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (selected) 1.5.dp else 0.5.dp, if (selected) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(11.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = fs.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) PocketColors.accentSoft else PocketColors.textPrimary
-                                    )
-                                    Text(
-                                        text = fs.subtitle,
-                                        fontSize = 11.sp,
-                                        color = PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("ISO Partition Filesystem")
+                    VentoyFilesystemSelector(selected = filesystem, onSelect = { filesystem = it })
                 }
 
+                val mbExpCnt = experience.activeCount()
+                val mbTwkCnt = winUtil.activeCount()
+                val mbDrvCnt = selectedDriverPackDirs.size + if (driversDir.isNotBlank()) 1 else 0
+                val mbCustSummary = buildList {
+                    if (mbExpCnt > 0) add("$mbExpCnt bypasses")
+                    if (mbTwkCnt > 0) add("$mbTwkCnt tweaks")
+                    if (mbDrvCnt > 0) add("$mbDrvCnt drivers")
+                }.joinToString(" · ").ifBlank { "Optional · Stock (no tweaks)" }
+
+                CollapsibleWindowsCustomizationCard(
+                    title = "Windows Auto-Tweaks & Drivers",
+                    summary = mbCustSummary,
+                    hasActiveCustomizations = mbExpCnt > 0 || mbTwkCnt > 0 || mbDrvCnt > 0,
+                    expanded = mbCustomExpanded,
+                    onToggleExpanded = { mbCustomExpanded = !mbCustomExpanded }
+                ) {
                 WindowsTwoPaneCustomizer(
                     osKind = WindowsOsKind.WIN11, arch = "amd64", experience = experience, winUtil = winUtil, presets = presets,
                     systemTweaksPresets = systemTweaksPresets,
@@ -2959,69 +2871,38 @@ fun VentoyBuilderSheet(
                         else Text("Browse", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                     }
                 }
+                }
 
-                // Optional initial ISO
                 if (initialIso != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = PocketColors.surfaceInput,
-                        border = BorderStroke(1.dp, PocketColors.accent)
-                    ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { includeInitial = !includeInitial }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Add ${initialIso.name} now", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(UsbGadgetEngine.formatBytes(initialIso.sizeBytes), style = PocketColors.monoStyle, color = PocketColors.textSecondary)
-                                }
-                                PocketSwitch(checked = includeInitial, onCheckedChange = { includeInitial = it }, activeColor = PocketColors.success)
-                            }
-                            if (includeInitial) {
-                                PocketHairlineDivider()
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { moveInitial = !moveInitial }
-                                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("Move instead of Copy (saves phone storage)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                        Text("Deletes source ISO after verified copy", fontSize = 11.sp, color = PocketColors.textSecondary)
-                                    }
-                                    PocketSwitch(checked = moveInitial, onCheckedChange = { moveInitial = it }, activeColor = PocketColors.warning)
-                                }
-                            }
+                    PocketGroupedCard(borderColor = PocketColors.accent.copy(alpha = 0.6f)) {
+                        PocketToggleRow(
+                            title = "Add ${initialIso.name} now",
+                            subtitle = UsbGadgetEngine.formatBytes(initialIso.sizeBytes),
+                            checked = includeInitial,
+                            onCheckedChange = { includeInitial = it },
+                            activeColor = PocketColors.success
+                        )
+                        if (includeInitial) {
+                            PocketHairlineDivider()
+                            PocketToggleRow(
+                                title = "Move instead of Copy",
+                                subtitle = "Deletes source ISO after verified copy",
+                                checked = moveInitial,
+                                onCheckedChange = { moveInitial = it },
+                                activeColor = PocketColors.warning
+                            )
                         }
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PocketColors.surfaceInput,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { autoMount = !autoMount }
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Mount as USB Drive when done", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                            Text("Auto-mount as Writable USB when ready (recommended for NTFS/exFAT)", fontSize = 11.sp, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(checked = autoMount, onCheckedChange = { autoMount = it }, activeColor = PocketColors.success)
-                    }
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Mount as USB Drive when done",
+                        subtitle = "Auto-mount as Writable USB when ready",
+                        checked = autoMount,
+                        onCheckedChange = { autoMount = it },
+                        activeColor = PocketColors.success
+                    )
                 }
 
                 if (capacityInsufficient) {
@@ -3065,41 +2946,52 @@ fun VentoyBuilderSheet(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        onStartBuild(
-                            VentoyBuildConfig(
-                                outputDir = defaultDir,
-                                outputName = finalImgName,
-                                sizeMb = effectiveSizeMb,
-                                scheme = scheme,
-                                filesystem = filesystem,
-                                win11BypassCheck = experience.bypassRequirements,
-                                win11BypassNro = experience.bypassMicrosoftAccount,
-                                experience = experience,
-                                winUtil = winUtil,
-                                driversDir = driversDir,
-                                extraDriverPackDirs = selectedDriverPackDirs.toList(),
-                                initialIsoToAdd = if (includeInitial) initialIso else null,
-                                moveInitialIso = moveInitial,
-                                autoMountAfterBuild = autoMount,
-                                volumeLabel = if (volumeLabelEdited) volumeLabel.trim() else ""
-                            )
-                        )
-                    },
-                    enabled = assetInfo.ready && trimmedName.isNotBlank() && customValid && !updatingAssets && !capacityInsufficient,
-                    modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                ) {
-                    Text(
-                        text = if (capacityInsufficient) "Increase Drive Size (Need $minRequiredGb GB+)" else "Create $displaySize Multi-Boot Drive",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
             }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (!building) {
+                    PocketStickyBottomBar(
+                        summaryText = if (capacityInsufficient) "Drive too small · need at least $minRequiredGb GB" else "$displaySize sparse · ${scheme.label} · ${filesystem.label}",
+                        summaryTint = if (capacityInsufficient) PocketColors.danger else PocketColors.textSecondary,
+                        summaryIcon = if (capacityInsufficient) Icons.Rounded.ErrorOutline else Icons.Rounded.Layers
+                    ) {
+                        Button(
+                            onClick = {
+                                onStartBuild(
+                                    VentoyBuildConfig(
+                                        outputDir = defaultDir,
+                                        outputName = finalImgName,
+                                        sizeMb = effectiveSizeMb,
+                                        scheme = scheme,
+                                        filesystem = filesystem,
+                                        win11BypassCheck = experience.bypassRequirements,
+                                        win11BypassNro = experience.bypassMicrosoftAccount,
+                                        experience = experience,
+                                        winUtil = winUtil,
+                                        driversDir = driversDir,
+                                        extraDriverPackDirs = selectedDriverPackDirs.toList(),
+                                        initialIsoToAdd = if (includeInitial) initialIso else null,
+                                        moveInitialIso = moveInitial,
+                                        autoMountAfterBuild = autoMount,
+                                        volumeLabel = if (volumeLabelEdited) volumeLabel.trim() else ""
+                                    )
+                                )
+                            },
+                            enabled = assetInfo.ready && trimmedName.isNotBlank() && customValid && !updatingAssets && !capacityInsufficient,
+                            modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                        ) {
+                            Text(
+                                text = if (capacityInsufficient) "Increase Drive Size (Need $minRequiredGb GB+)" else "Create $displaySize Multi-Boot Drive",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -3156,7 +3048,8 @@ fun VentoyManagerSheet(
     var pendingRemoveIso by remember { mutableStateOf<VentoyIsoItem?>(null) }
     var moveOnAdd by remember { mutableStateOf(false) }
     var assetInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
-    var showMenuAppearancePanel by remember { mutableStateOf(false) }
+    var showMenuAppearancePanel by remember { mutableStateOf(true) }
+    var mgrActiveTab by remember { mutableIntStateOf(0) }
     var mgrThemeId by remember { mutableStateOf(MultiBootThemePreset.STOCK.id) }
     var mgrMenuTimeout by remember { mutableIntStateOf(0) }
     var aliasEditTarget by remember { mutableStateOf<VentoyIsoItem?>(null) }
@@ -3212,40 +3105,20 @@ fun VentoyManagerSheet(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                Surface(
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        IconButton(onClick = { if (!opBusy) onDismiss() }, enabled = !opBusy) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (opBusy) PocketColors.textMuted else PocketColors.textPrimary)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(PocketColors.accentBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Layers, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Multi-Boot Manager", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(ventoyFile.name, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (!isMountedToPc && !opBusy) {
+                PocketScreenTopBar(
+                    title = "Multi-Boot Manager",
+                    subtitle = ventoyFile.name,
+                    icon = Icons.Rounded.Layers,
+                    onBack = { if (!opBusy) onDismiss() },
+                    backEnabled = !opBusy,
+                    trailing = if (!isMountedToPc && !opBusy) {
+                        {
                             IconButton(onClick = { reloadContents() }) {
                                 Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary)
                             }
                         }
-                    }
-                }
+                    } else null
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -3374,78 +3247,91 @@ fun VentoyManagerSheet(
                     }
                 }
 
-                // Add ISO + Non-destructive Bootloader Upgrade buttons
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { showAddIsoPicker = true },
-                        modifier = Modifier.weight(1.2f).height(PocketTokens.PrimaryButtonHeight),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                    ) {
-                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add ISO", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                opBusy = true
-                                opProgress = WindowsBuildProgress("Updating Multi-Boot bootloader...", "Writing Engine v${assetInfo.version} (ISOs kept)", 0.5f, true)
-                                val res = VentoyImageBuilder.upgradeVentoyBootloader(context, ventoyFile.path)
-                                opBusy = false
-                                onMessage(res.userMessage, !res.success)
+                PocketSegmentedControl(
+                    options = listOf(0, 1, 2),
+                    selected = mgrActiveTab,
+                    labelFor = { idx ->
+                        when (idx) {
+                            0 -> "ISOs (${c.files.size})"
+                            1 -> "Boot & Tweaks"
+                            else -> "Tools"
+                        }
+                    },
+                    onSelect = { mgrActiveTab = it }
+                )
+
+                if (mgrActiveTab == 2) {
+                    PocketSectionHeader("Maintenance & Engine")
+                    PocketGroupedCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().bounceClick(enabled = assetInfo.ready) {
+                                scope.launch {
+                                    opBusy = true
+                                    opProgress = WindowsBuildProgress("Updating Multi-Boot bootloader...", "Writing Engine v${assetInfo.version} (ISOs kept)", 0.5f, true)
+                                    val res = VentoyImageBuilder.upgradeVentoyBootloader(context, ventoyFile.path)
+                                    opBusy = false
+                                    onMessage(res.userMessage, !res.success)
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PocketColors.accentSoft, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Sync Bootloader v${assetInfo.version}", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                                Text("Non-destructively updates Ventoy boot files while keeping all ISOs", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                             }
-                        },
-                        enabled = assetInfo.ready,
-                        modifier = Modifier.weight(1f).height(PocketTokens.PrimaryButtonHeight),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Icon(Icons.Rounded.SystemUpdateAlt, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Sync v${assetInfo.version}", fontSize = 12.sp, color = PocketColors.textPrimary, maxLines = 1)
+                        }
+                        PocketHairlineDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().bounceClick {
+                                scope.launch {
+                                    opBusy = true
+                                    opProgress = WindowsBuildProgress("Reclaiming free space...", "Zeroing deleted blocks & punching sparse holes", 0.3f, true)
+                                    val res = VentoyImageBuilder.reclaimSparseSpace(context, ventoyFile.path) { opProgress = it }
+                                    opBusy = false
+                                    onMessage(res.userMessage, !res.success)
+                                    if (res.success) onLibraryChanged()
+                                    reloadContents()
+                                }
+                            }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.CleaningServices, null, tint = PocketColors.success, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Reclaim Sparse Space", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                                Text("Shrinks phone disk usage after removing ISOs", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                            }
+                        }
+                        PocketHairlineDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth().bounceClick { showResizeDialog = true }.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.AspectRatio, null, tint = PocketColors.accentSoft, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Resize Drive Capacity", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                                Text("Non-destructively expand virtual drive size up to 128 GB", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                            }
+                        }
                     }
                 }
 
-                // Reclaim Sparse Free Space + Non-Destructive Resize row
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                opBusy = true
-                                opProgress = WindowsBuildProgress("Reclaiming free space...", "Zeroing deleted blocks & punching sparse holes", 0.3f, true)
-                                val res = VentoyImageBuilder.reclaimSparseSpace(context, ventoyFile.path) { opProgress = it }
-                                opBusy = false
-                                onMessage(res.userMessage, !res.success)
-                                if (res.success) onLibraryChanged()
-                                reloadContents()
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Icon(Icons.Rounded.CleaningServices, null, tint = PocketColors.success, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Reclaim Space", fontSize = 12.sp, color = PocketColors.textPrimary, maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = { showResizeDialog = true },
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp),
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Icon(Icons.Rounded.AspectRatio, null, tint = PocketColors.infoBlue, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text("Resize Drive", fontSize = 12.sp, color = PocketColors.textPrimary, maxLines = 1)
-                    }
+                if (mgrActiveTab == 0) {
+                Button(
+                    onClick = { showAddIsoPicker = true },
+                    modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                ) {
+                    Icon(Icons.Rounded.Add, null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Add ISO to Drive", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
 
-                // ISOs inside Ventoy drive
-                Text("ISOs Inside This Drive", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                PocketSectionHeader("ISOs Inside This Drive", trailing = "${c.files.size}")
                 if (c.files.isEmpty()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -3583,67 +3469,44 @@ fun VentoyManagerSheet(
                     }
                 }
 
-                // Win 11 Bypass toggles inside ventoy.json
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PocketColors.surfaceInput,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Win 11 TPM / Secure Boot Bypass", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Skips Win 11 TPM, Secure Boot & RAM checks", fontSize = 11.sp, color = PocketColors.textSecondary)
+                }
+
+                if (mgrActiveTab == 1) {
+                PocketSectionHeader("Windows 11 Quick Bypasses")
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Win 11 TPM / Secure Boot Bypass",
+                        subtitle = "Skips Win 11 TPM, Secure Boot & RAM checks",
+                        checked = c.win11BypassCheck,
+                        onCheckedChange = { newVal ->
+                            scope.launch {
+                                opBusy = true
+                                opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
+                                val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, newVal, c.win11BypassNro)
+                                opBusy = false
+                                onMessage(res.userMessage, !res.success)
+                                reloadContents()
                             }
-                            PocketSwitch(
-                                checked = c.win11BypassCheck,
-                                onCheckedChange = { newVal ->
-                                    scope.launch {
-                                        opBusy = true
-                                        opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
-                                        val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, newVal, c.win11BypassNro)
-                                        opBusy = false
-                                        onMessage(res.userMessage, !res.success)
-                                        reloadContents()
-                                    }
-                                },
-                                activeColor = PocketColors.success
-                            )
-                        }
-                        PocketHairlineDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Win 11 Offline Account Bypass (NRO)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Enables offline local account during Win 11 OOBE", fontSize = 11.sp, color = PocketColors.textSecondary)
+                        },
+                        activeColor = PocketColors.success
+                    )
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Win 11 Offline Account Bypass (NRO)",
+                        subtitle = "Enables offline local account during Win 11 OOBE",
+                        checked = c.win11BypassNro,
+                        onCheckedChange = { newVal ->
+                            scope.launch {
+                                opBusy = true
+                                opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
+                                val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, c.win11BypassCheck, newVal)
+                                opBusy = false
+                                onMessage(res.userMessage, !res.success)
+                                reloadContents()
                             }
-                            PocketSwitch(
-                                checked = c.win11BypassNro,
-                                onCheckedChange = { newVal ->
-                                    scope.launch {
-                                        opBusy = true
-                                        opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
-                                        val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, c.win11BypassCheck, newVal)
-                                        opBusy = false
-                                        onMessage(res.userMessage, !res.success)
-                                        reloadContents()
-                                    }
-                                },
-                                activeColor = PocketColors.success
-                            )
-                        }
-                    }
+                        },
+                        activeColor = PocketColors.success
+                    )
                 }
 
                 // Boot Menu Theme & Timeout Card (Feature 2.2)
@@ -3815,6 +3678,7 @@ fun VentoyManagerSheet(
                     ) { Text("Apply Tweaks & Drivers to Multi-Boot", fontWeight = FontWeight.SemiBold) }
                 }
                 }
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -3875,25 +3739,14 @@ fun VentoyManagerSheet(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = PocketColors.surfaceInput,
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { moveOnAdd = !moveOnAdd }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Move ISO (instead of Copy)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                                Text("Avoids keeping 2 copies on phone", fontSize = 11.sp, color = PocketColors.textSecondary)
-                            }
-                            PocketSwitch(checked = moveOnAdd, onCheckedChange = { moveOnAdd = it }, activeColor = PocketColors.warning)
-                        }
+                    PocketGroupedCard {
+                        PocketToggleRow(
+                            title = "Move ISO (instead of Copy)",
+                            subtitle = "Avoids keeping 2 copies on phone",
+                            checked = moveOnAdd,
+                            onCheckedChange = { moveOnAdd = it },
+                            activeColor = PocketColors.warning
+                        )
                     }
 
                     contents?.let { cNow ->

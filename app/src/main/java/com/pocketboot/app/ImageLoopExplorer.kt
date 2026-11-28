@@ -2,7 +2,6 @@ package com.pocketboot.app
 
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +60,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -530,29 +528,21 @@ fun ImageExplorerSheet(
                 .padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(PocketColors.infoBlueBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.infoBlue, modifier = Modifier.size(21.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Image File Explorer", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                    Text(
-                        text = session?.let { "${imgFile.name} · ${it.schemeLabel} (${it.fsLabel})" } ?: imgFile.name,
-                        style = PocketColors.monoStyle,
-                        color = PocketColors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (session != null && !opBusy) {
-                    IconButton(onClick = { reloadNonce++ }) {
-                        Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary, modifier = Modifier.size(19.dp))
+            PocketSheetHeader(
+                icon = Icons.Rounded.FolderOpen,
+                tint = PocketColors.accentSoft,
+                iconBg = PocketColors.surfaceSubtle,
+                title = "Image File Explorer",
+                subtitle = session?.let { "${imgFile.name} · ${it.schemeLabel} (${it.fsLabel})" } ?: imgFile.name,
+                subtitleMono = true,
+                trailing = if (session != null && !opBusy) {
+                    {
+                        IconButton(onClick = { reloadNonce++ }) {
+                            Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary, modifier = Modifier.size(19.dp))
+                        }
                     }
-                }
-            }
+                } else null
+            )
 
             val currentSess = session
             if (isMountedToPc) {

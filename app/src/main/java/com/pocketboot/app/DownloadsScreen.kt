@@ -40,7 +40,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
@@ -191,57 +190,32 @@ fun DownloadsScreen(
                 .navigationBarsPadding()
                 .imePadding()
         ) {
-            // ===== TOP BAR =====
-            Surface(
-                color = PocketColors.surfaceCard,
-                border = BorderStroke(0.5.dp, PocketColors.border)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = PocketColors.textPrimary)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(PocketColors.accentBg),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Download, null, tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
-                    }
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("Downloads", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                        val sub = when {
-                            turboState != null -> turboState?.statusText.orEmpty().ifBlank { "Active transfer" }
-                            pendingResumables.isNotEmpty() -> "${pendingResumables.size} paused · Resumable"
-                            lastCompletion != null -> "Last download ready"
-                            else -> "Turbo ${settings.downloadConnections}x · Direct URL & Transfers"
-                        }
-                        Text(sub, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            val headerSub = when {
+                turboState != null -> turboState?.statusText.orEmpty().ifBlank { "Active transfer" }
+                pendingResumables.isNotEmpty() -> "${pendingResumables.size} paused · Resumable"
+                lastCompletion != null -> "Last download ready"
+                freeBytes > 0L -> "${UsbGadgetEngine.friendlyFolderName(defaultDir)} · ${UsbGadgetEngine.formatBytes(freeBytes)} free"
+                else -> "Direct URL & Transfers"
+            }
+            PocketScreenTopBar(
+                title = "Downloads",
+                subtitle = headerSub,
+                icon = Icons.Rounded.Download,
+                onBack = onClose,
+                trailing = {
                     Surface(
                         modifier = Modifier.padding(end = 6.dp).bounceClick { showSpeedSettingsDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        color = PocketColors.warningBg,
-                        border = BorderStroke(0.75.dp, PocketColors.warning.copy(alpha = 0.7f))
+                        shape = RoundedCornerShape(9.dp),
+                        color = PocketColors.surfaceSubtle,
+                        border = BorderStroke(0.75.dp, PocketColors.border)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Icon(Icons.Rounded.Bolt, "Turbo Speed", tint = PocketColors.warning, modifier = Modifier.size(15.dp))
-                            Text("${settings.downloadConnections}x", style = PocketColors.monoStyle, color = PocketColors.warning)
+                        Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Icon(Icons.Rounded.Bolt, "Turbo Speed", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                            Text("${settings.downloadConnections}x", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
                         }
                     }
                 }
-            }
+            )
 
             // ===== SCROLLABLE BODY =====
             Column(
@@ -392,20 +366,15 @@ fun DownloadsScreen(
                                     Text("${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} · ${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)}", style = PocketColors.monoStyle, color = PocketColors.accentSoft)
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("Auto-mount when finished", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                                    PocketSwitch(
-                                        checked = autoMountAfterDownload,
-                                        onCheckedChange = {
-                                            onAutoMountChanged(it)
-                                            FastIsoDownloader.updateAutoMount(it)
-                                        }
-                                    )
-                                }
+                                PocketToggleRow(
+                                    title = "Auto-mount when finished",
+                                    checked = autoMountAfterDownload,
+                                    onCheckedChange = {
+                                        onAutoMountChanged(it)
+                                        FastIsoDownloader.updateAutoMount(it)
+                                    },
+                                    padding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                                )
                             }
                         }
                     }
@@ -874,20 +843,16 @@ fun DownloadsScreen(
                                 }
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Auto-mount downloaded ISO/IMG", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                                PocketSwitch(
-                                    checked = autoMountAfterDownload,
-                                    onCheckedChange = {
-                                        onAutoMountChanged(it)
-                                        FastIsoDownloader.updateAutoMount(it)
-                                    }
-                                )
-                            }
+                            PocketHairlineDivider()
+                            PocketToggleRow(
+                                title = "Auto-mount downloaded ISO/IMG",
+                                checked = autoMountAfterDownload,
+                                onCheckedChange = {
+                                    onAutoMountChanged(it)
+                                    FastIsoDownloader.updateAutoMount(it)
+                                },
+                                padding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                            )
                         }
                     }
                 }
@@ -937,56 +902,32 @@ fun DownloadsScreen(
         AlertDialog(
             onDismissRequest = { showSpeedSettingsDialog = false },
             containerColor = PocketColors.surfaceCard,
-            title = { Text("Turbo Downloader Settings", color = PocketColors.textPrimary) },
+            title = { Text("Turbo Settings", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Runs in a dedicated background Foreground Service with automatic pause/resume across restarts and single-stream fallback.",
+                        text = "Background Foreground Service with automatic pause/resume and single-stream fallback.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PocketColors.textSecondary
                     )
-
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Parallel Connections", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text(if (settings.downloadConnections == 8) "8x (Recommended)" else "${settings.downloadConnections}x", style = PocketColors.monoStyle, color = PocketColors.accentSoft)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            listOf(4, 8, 12, 16).forEach { n ->
-                                val isSel = settings.downloadConnections == n
-                                Surface(
-                                    modifier = Modifier.weight(1f).bounceClick { onUpdateSettings(settings.copy(downloadConnections = n)) },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(if (isSel) 1.5.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
-                                ) {
-                                    Column(modifier = Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("${n}x", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                        if (n == 8) Text("Rec", fontSize = 11.sp, color = PocketColors.success)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    PocketHairlineDivider()
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-Verify SHA-256", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Check integrity right after download finishes", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        PocketSwitch(
-                            checked = settings.autoVerifySha256,
-                            onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
-                            activeColor = PocketColors.success
+                        PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
+                        PocketSegmentedControl(
+                            options = listOf(4, 8, 12, 16),
+                            selected = settings.downloadConnections,
+                            labelFor = { "${it}x" },
+                            onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
                         )
                     }
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-Verify SHA-256",
+                        subtitle = "Verify integrity right after download finishes",
+                        checked = settings.autoVerifySha256,
+                        onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
+                        activeColor = PocketColors.success,
+                        padding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                    )
                 }
             },
             confirmButton = {

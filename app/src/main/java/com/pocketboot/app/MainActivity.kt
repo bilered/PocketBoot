@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
@@ -82,6 +83,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Source
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -221,6 +223,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     var showDownloadsScreen by rememberSaveable { mutableStateOf(false) }
     var autoMountDownload by rememberSaveable { mutableStateOf(true) }
     var pendingResumablesCount by remember { mutableIntStateOf(0) }
+    var catalogSyncNonce by remember { mutableIntStateOf(0) }
+    var catalogReposNonce by remember { mutableIntStateOf(0) }
     BackHandler(enabled = activeTab != NavTab.HOME && !showDownloadsScreen) { activeTab = NavTab.HOME }
     var settings by remember { mutableStateOf(prefs.load()) }
     var status by remember { mutableStateOf(GadgetStatus()) }
@@ -724,68 +728,81 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                         titleContentColor = PocketColors.textPrimary
                     ),
                     title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            // Branded USB Icon Badge (restored from v3.6.3 & elevated with accent gradient)
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = if (status.isAnyMounted) PocketColors.successBg else PocketColors.accentBg,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (status.isAnyMounted) PocketColors.success.copy(alpha = 0.6f) else PocketColors.accent.copy(alpha = 0.45f)
-                                )
+                        if (activeTab == NavTab.HOME) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 Box(
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (status.isAnyMounted) PocketColors.successBg else PocketColors.surfaceSubtle),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Usb,
                                         contentDescription = null,
                                         tint = if (status.isAnyMounted) PocketColors.success else PocketColors.accentSoft,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    text = activeTab.title,
+                                    text = "PocketBoot",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontSize = 18.sp,
                                     color = PocketColors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = when {
+                                        !status.hasRoot -> PocketColors.warningBg
+                                        status.isAnyMounted -> PocketColors.successBg
+                                        else -> PocketColors.surfaceSubtle
+                                    }
                                 ) {
-                                    PulsingStatusDot(
-                                        color = when {
-                                            !status.hasRoot -> PocketColors.warning
-                                            status.isAnyMounted -> PocketColors.success
-                                            else -> PocketColors.accentSoft
-                                        },
-                                        pulsing = status.isAnyMounted,
-                                        dotSize = 6.dp
-                                    )
-                                    Text(
-                                        text = when {
-                                            !status.hasRoot -> "Root access needed"
-                                            status.isMounted && status.isSecondaryMounted -> "Dual-LUN active"
-                                            status.isMounted -> "Mounted · ${status.activeModeLabel}"
-                                            status.isSecondaryMounted -> "LUN 1 · ${status.activeSecondaryModeLabel}"
-                                            else -> "Ready · Hot-plug active"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (status.isAnyMounted) PocketColors.success else PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        PulsingStatusDot(
+                                            color = when {
+                                                !status.hasRoot -> PocketColors.warning
+                                                status.isAnyMounted -> PocketColors.success
+                                                else -> PocketColors.accentSoft
+                                            },
+                                            pulsing = status.isAnyMounted,
+                                            dotSize = 5.dp
+                                        )
+                                        Text(
+                                            text = when {
+                                                !status.hasRoot -> "No Root"
+                                                status.isMounted && status.isSecondaryMounted -> "Dual-LUN"
+                                                status.isAnyMounted -> "Mounted"
+                                                else -> "Ready"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = when {
+                                                !status.hasRoot -> PocketColors.warning
+                                                status.isAnyMounted -> PocketColors.success
+                                                else -> PocketColors.textSecondary
+                                            }
+                                        )
+                                    }
                                 }
                             }
+                        } else {
+                            Text(
+                                text = activeTab.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontSize = 19.sp,
+                                color = PocketColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     },
                     actions = {
@@ -866,30 +883,24 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                                 )
                             }
                         }
-                        if (activeTab == NavTab.HOME) {
-                            IconButton(onClick = { showQuickDiagnostics = true }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.HealthAndSafety,
-                                    contentDescription = "Pre-Flight Diagnostics",
-                                    tint = PocketColors.accentSoft,
-                                    modifier = Modifier.size(21.dp)
-                                )
+                        if (activeTab == NavTab.DOWNLOAD) {
+                            IconButton(onClick = { catalogSyncNonce++ }) {
+                                Icon(Icons.Rounded.Sync, "Sync Catalog", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { catalogReposNonce++ }) {
+                                Icon(Icons.Rounded.Source, "Repositories", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
                             }
                         }
-                        IconButton(onClick = { refreshAll() }, enabled = !busy) {
-                            if (busy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = PocketColors.accent
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "Refresh",
-                                    tint = PocketColors.textSecondary,
-                                    modifier = Modifier.size(21.dp)
-                                )
+                        if (activeTab == NavTab.HOME) {
+                            IconButton(onClick = { showQuickDiagnostics = true }) {
+                                Icon(Icons.Rounded.HealthAndSafety, "Pre-Flight Diagnostics", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { refreshAll() }, enabled = !busy) {
+                                if (busy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = PocketColors.accent)
+                                } else {
+                                    Icon(Icons.Rounded.Refresh, "Refresh", tint = PocketColors.textSecondary, modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
                     }
@@ -1017,12 +1028,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                         DownloadScreen(
                             settings = settings,
                             existingFileNames = images.map { it.name.lowercase() }.toSet(),
-                            multiBootDrives = multiBootDrives,
+                            externalSyncNonce = catalogSyncNonce,
+                            externalReposNonce = catalogReposNonce,
                             onUpdateSettings = { updated -> updateSettings(updated, rescan = false) },
                             onStartTurboDownload = { title, url, fileName, approxBytes, sha, refreshKey ->
                                 startManagedTurboDownload(title, url, fileName, approxBytes, sha, refreshKey)
                             },
-                            onOpenDownloadsScreen = { showDownloadsScreen = true },
                             onAppendLog = { entry -> logs.add(entry) },
                             onMessage = { msg, isErr -> showFeedback(msg, isErr) }
                         )
@@ -1037,7 +1048,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             isOperationActive = anyBuildActive || activeTurboDl != null,
                             onUpdateSettings = { updated -> updateSettings(updated, rescan = true) },
                             onResetNormalUsb = { unmountSlot(null) },
-                            onClearLogs = { logs.clear() }
+                            onClearLogs = { logs.clear() },
+                            onMessage = { msg, isErr -> showFeedback(msg, isErr) }
                         )
                     }
                 }
@@ -1968,24 +1980,11 @@ private fun MountProtocolSheet(
                 }
             } else if (isWindows) {
                 if (exceedsKernelCdLimit) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = PocketColors.warningBg,
-                        border = BorderStroke(0.5.dp, PocketColors.warning)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "Over 2.2 GB — Android truncates Virtual CD here. Use NTFS or Multi-Boot USB.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PocketColors.textPrimary
-                            )
-                        }
-                    }
+                    Text(
+                        text = "Over 2.2 GB — use Windows USB Builder or Multi-Boot (Android caps raw Virtual CD at 2.2 GB).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PocketColors.warning
+                    )
                 }
 
                 MountActionCard(
@@ -2099,26 +2098,13 @@ private fun MountProtocolSheet(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(11.dp),
-                color = PocketColors.surfaceInput,
-                border = BorderStroke(0.5.dp, PocketColors.border)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { rememberForQuickMount = !rememberForQuickMount }
-                        .padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Remember mode for 1-tap mount", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                        Text("Next time, tap Mount on Drives to mount instantly", fontSize = 11.sp, color = PocketColors.textSecondary)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    PocketSwitch(checked = rememberForQuickMount, onCheckedChange = { rememberForQuickMount = it }, activeColor = PocketColors.accent)
-                }
+            PocketGroupedCard {
+                PocketToggleRow(
+                    title = "Remember mode for 1-tap mount",
+                    subtitle = "Tap Mount on Drives to reuse this mode next time",
+                    checked = rememberForQuickMount,
+                    onCheckedChange = { rememberForQuickMount = it }
+                )
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -2544,18 +2530,31 @@ private fun FileInfoBottomSheet(
             // Checksum Row
             val resolvedSha = sha256
             if (resolvedSha != null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = PocketColors.surfaceInput,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
+                var expectedShaInput by remember(file.path) { mutableStateOf("") }
+                val shaCompareResult = remember(resolvedSha, expectedShaInput) {
+                    IsoInspector.compareSha256(resolvedSha, expectedShaInput)
+                }
+                PocketGroupedCard(
+                    borderColor = when (shaCompareResult) {
+                        true -> PocketColors.success
+                        false -> PocketColors.danger
+                        null -> PocketColors.border
+                    }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("SHA-256", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("SHA-256", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                                when (shaCompareResult) {
+                                    true -> PocketStatusBadge("MATCH", PocketColors.success, PocketColors.successBg)
+                                    false -> PocketStatusBadge("MISMATCH", PocketColors.danger, PocketColors.dangerBg)
+                                    null -> Unit
+                                }
+                            }
                             Text(resolvedSha, style = PocketColors.monoStyle, color = PocketColors.textPrimary)
                         }
                         IconButton(
@@ -2568,6 +2567,32 @@ private fun FileInfoBottomSheet(
                             Icon(Icons.Rounded.ContentCopy, "Copy", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
                         }
                     }
+                    PocketHairlineDivider()
+                    OutlinedTextField(
+                        value = expectedShaInput,
+                        onValueChange = { expectedShaInput = it },
+                        placeholder = { Text("Paste expected SHA-256 to compare...", fontSize = 12.sp, color = PocketColors.textMuted) },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(ClipboardManager::class.java)
+                                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+                                    if (clip.isNotBlank()) expectedShaInput = clip
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ContentPaste, "Paste hash", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PocketColors.accent,
+                            unfocusedBorderColor = PocketColors.border,
+                            focusedContainerColor = PocketColors.surfaceInput,
+                            unfocusedContainerColor = PocketColors.surfaceInput
+                        )
+                    )
                 }
             } else {
                 OutlinedButton(
@@ -2868,143 +2893,40 @@ private fun HomeScreen(
             onForceReconnect = onForceReconnect
         )
 
-        // Elevated 2x2 Quick Action Tiles (spacious tap targets, zero text clipping on 360dp screens)
+        // Compact 1-row 4-action dock
         if (status.hasRoot) {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    CommandActionTile(
-                        icon = Icons.Rounded.Layers,
-                        label = "Multi-Boot",
-                        subtitle = "ISO hub",
-                        tint = PocketColors.violet,
-                        iconBg = PocketColors.violetBg,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCreateVentoy
-                    )
-                    CommandActionTile(
-                        icon = Icons.Rounded.AddCircleOutline,
-                        label = "Blank USB",
-                        subtitle = "New .img",
-                        tint = PocketColors.infoBlue,
-                        iconBg = PocketColors.infoBlueBg,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenCreateBlank
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    CommandActionTile(
-                        icon = Icons.Rounded.Usb,
-                        label = "OTG Flash",
-                        subtitle = "Pen drive",
-                        tint = PocketColors.warning,
-                        iconBg = PocketColors.warningBg,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenOtgFlasher
-                    )
-                    CommandActionTile(
-                        icon = Icons.Rounded.FolderOpen,
-                        label = "Import",
-                        subtitle = "Browse files",
-                        tint = PocketColors.success,
-                        iconBg = PocketColors.successBg,
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                        onClick = onOpenBrowse
-                    )
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CommandActionTile(Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenCreateVentoy)
+                CommandActionTile(Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenCreateBlank)
+                CommandActionTile(Icons.Rounded.Usb, "OTG Flash", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenOtgFlasher)
+                CommandActionTile(Icons.Rounded.FolderOpen, "Import", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenBrowse)
             }
 
-            // Dual-LUN Quick-Mount Combos Bar (Wave 3)
-            Surface(
-                modifier = Modifier.fillMaxWidth().bounceClick { onOpenDualLunCombos() },
-                shape = RoundedCornerShape(13.dp),
-                color = PocketColors.surfaceCard,
-                border = BorderStroke(0.5.dp, PocketColors.border)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(PocketColors.accentBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.SwapHoriz, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Dual-LUN Combos", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text(
-                                text = when {
-                                    !status.multiLunSupported -> "Kernel lacks LUN 1 support · tap for details"
-                                    dualLunCombos.isEmpty() -> "Pair LUN 0 + LUN 1 for 1-tap atomic mount"
-                                    else -> "${dualLunCombos.size} saved combo(s) · single USB rebind"
-                                },
-                                fontSize = 11.sp,
-                                color = PocketColors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = if (dualLunCombos.isEmpty()) "Create" else "Manage",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = PocketColors.accentSoft
-                        )
+            if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
+                val availablePaths = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        PocketSectionHeader("Dual-LUN Combos", modifier = Modifier.weight(1f))
+                        Text("Manage", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft, modifier = Modifier.bounceClick { onOpenDualLunCombos() }.padding(horizontal = 4.dp, vertical = 2.dp))
                     }
-                    if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
-                        val availablePaths = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            items(dualLunCombos, key = { it.id }) { combo ->
-                                val hasBoth = UsbGadgetEngine.resolveDirectPath(combo.lun0Path) in availablePaths &&
-                                    UsbGadgetEngine.resolveDirectPath(combo.lun1Path) in availablePaths
-                                val canQuickMount = !busy && activeUsbBuild == null && hasBoth
-                                Surface(
-                                    modifier = Modifier.bounceClick(enabled = !busy && activeUsbBuild == null) {
-                                        if (hasBoth) onMountDualLunCombo(combo) else onOpenDualLunCombos()
-                                    },
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = if (hasBoth) PocketColors.accentBg else PocketColors.warningBg,
-                                    border = BorderStroke(
-                                        0.75.dp,
-                                        if (canQuickMount) PocketColors.accent.copy(alpha = 0.6f)
-                                        else if (!hasBoth) PocketColors.warning
-                                        else PocketColors.border
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (hasBoth) Icons.Rounded.Bolt else Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = if (hasBoth) PocketColors.accentSoft else PocketColors.warning,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = if (hasBoth) combo.name else "${combo.name} (missing)",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (hasBoth) PocketColors.accentSoft else PocketColors.warning,
-                                            maxLines = 1
-                                        )
-                                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(dualLunCombos, key = { it.id }) { combo ->
+                            val hasBoth = UsbGadgetEngine.resolveDirectPath(combo.lun0Path) in availablePaths &&
+                                UsbGadgetEngine.resolveDirectPath(combo.lun1Path) in availablePaths
+                            Surface(
+                                modifier = Modifier.bounceClick(enabled = !busy && activeUsbBuild == null) {
+                                    if (hasBoth) onMountDualLunCombo(combo) else onOpenDualLunCombos()
+                                },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (hasBoth) PocketColors.accentBg else PocketColors.warningBg,
+                                border = BorderStroke(0.75.dp, if (hasBoth) PocketColors.accent.copy(alpha = 0.6f) else PocketColors.warning)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(if (hasBoth) Icons.Rounded.Bolt else Icons.Rounded.WarningAmber, null, tint = if (hasBoth) PocketColors.accentSoft else PocketColors.warning, modifier = Modifier.size(14.dp))
+                                    Text(if (hasBoth) combo.name else "${combo.name} (missing)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (hasBoth) PocketColors.accentSoft else PocketColors.warning, maxLines = 1)
                                 }
                             }
                         }
@@ -3013,20 +2935,21 @@ private fun HomeScreen(
             }
         }
 
-        // Drives Section
         Column(
             modifier = Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PocketSectionHeader(
-                    title = "Your Drives · ${filteredImages.size}",
-                    modifier = Modifier.weight(1f)
-                )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val freeTag = if (status.hasRoot && freeSpaceBytes > 0L) " · ${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else ""
+                PocketSectionHeader(title = "Drives (${filteredImages.size})$freeTag", modifier = Modifier.weight(1f))
+                if (status.hasRoot && dualLunCombos.isEmpty()) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, PocketColors.border), modifier = Modifier.bounceClick { onOpenDualLunCombos() }) {
+                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Rounded.SwapHoriz, null, tint = PocketColors.textSecondary, modifier = Modifier.size(13.dp))
+                            Text("Dual-LUN", style = MaterialTheme.typography.labelSmall, color = PocketColors.textSecondary)
+                        }
+                    }
+                }
                 if (images.size >= 2) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -3037,12 +2960,7 @@ private fun HomeScreen(
                             sortBy = SortBy.entries[nextIdx]
                         }
                     ) {
-                        Text(
-                            text = "Sort: ${sortBy.label}",
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PocketColors.accentSoft
-                        )
+                        Text("Sort: ${sortBy.label}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                     }
                 }
             }
@@ -3346,27 +3264,18 @@ private fun HomeScreen(
                                             if (savedMode != null) onQuickMount(img, savedMode) else onRequestMount(img)
                                         },
                                         shape = RoundedCornerShape(999.dp),
-                                        color = if (!busy && status.hasRoot) PocketColors.accent else PocketColors.surfaceSubtle
+                                        color = if (!busy && status.hasRoot) PocketColors.accentBg else PocketColors.surfaceSubtle,
+                                        border = BorderStroke(0.75.dp, if (!busy && status.hasRoot) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = if (savedMode != null) 11.dp else 14.dp, vertical = 7.dp),
+                                            modifier = Modifier.padding(horizontal = if (savedMode != null) 10.dp else 13.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             if (savedMode != null) {
-                                                Icon(
-                                                    Icons.Rounded.Bolt,
-                                                    "1-Tap Quick Mount",
-                                                    tint = if (!busy && status.hasRoot) PocketColors.onAccent else PocketColors.textMuted,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
+                                                Icon(Icons.Rounded.Bolt, "1-Tap Quick Mount", tint = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(13.dp))
                                             }
-                                            Text(
-                                                text = "Mount",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (!busy && status.hasRoot) PocketColors.onAccent else PocketColors.textMuted
-                                            )
+                                            Text("Mount", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted)
                                         }
                                     }
                                 }
@@ -3375,32 +3284,7 @@ private fun HomeScreen(
             }
         }
 
-        if (status.hasRoot && freeSpaceBytes > 0L) {
-            item(key = "home_storage_footer") {
-                val drivesUsedBytes = remember(images) { images.sumOf { it.actualDiskBytes } }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Rounded.Storage, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
-                        Text(
-                            text = "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free · ${UsbGadgetEngine.formatBytes(drivesUsedBytes)} in ${images.size} drive(s)",
-                            style = PocketColors.monoStyle,
-                            color = PocketColors.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-        }
+
 
         item(key = "home_bottom_spacer") {
             Spacer(modifier = Modifier.height(16.dp))
@@ -3443,20 +3327,10 @@ private fun CommandActionTile(
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = PocketColors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = PocketColors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotBlank()) {
+                    Text(subtitle, fontSize = 11.sp, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -3681,54 +3555,7 @@ private fun ConnectionStatusCard(
                             }
                         }
 
-                        // Compact 2-Pill Status Strip (full hardware telemetry tucked cleanly under Details)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                color = PocketColors.surfaceInput,
-                                border = BorderStroke(0.5.dp, PocketColors.border)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Usb, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
-                                    Text(
-                                        text = if (status.udcName.isNotBlank()) "USB-C Ready" else "No UDC",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PocketColors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                color = PocketColors.surfaceInput,
-                                border = BorderStroke(0.5.dp, PocketColors.border)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Bolt, null, tint = if (isLinked) PocketColors.success else PocketColors.accentSoft, modifier = Modifier.size(14.dp))
-                                    Text(
-                                        text = if (isLinked) status.friendlySpeedLabel else "Hot-Plug Ready",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLinked) PocketColors.success else PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
+
 
                         AnimatedVisibility(
                             visible = techExpanded,
