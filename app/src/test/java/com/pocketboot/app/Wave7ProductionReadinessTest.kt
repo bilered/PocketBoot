@@ -87,6 +87,13 @@ class Wave7ProductionReadinessTest {
             "gparted-1.8.1-6-Persist",
             IsoInspector.cleanDefaultUsbImageName("gparted-live-1.8.1-6-amd64.iso", "Persist")
         )
+        assertEquals(
+            "ubuntu-24.04-server-USB",
+            IsoInspector.cleanDefaultUsbImageName("ubuntu-24.04-live-server-amd64.iso", "USB")
+        )
+        assertEquals(WindowsOsKind.UNKNOWN, WindowsCustomizationEngine.detectWindowsOsKind("gparted-live-1.8.1-6-amd64.iso"))
+        assertEquals(WindowsOsKind.UNKNOWN, WindowsCustomizationEngine.detectWindowsOsKind("ubuntu-24.04-live-server-amd64.iso"))
+        assertEquals(WindowsOsKind.WIN81, WindowsCustomizationEngine.detectWindowsOsKind("en_windows_8.1_with_update_x64_dvd.iso"))
         val h1 = "0123456789abcdef".repeat(4)
         val h2 = "fedcba9876543210".repeat(4)
         assertEquals(true, IsoInspector.compareSha256(h1, "  $h1  en-us_win11.iso "))

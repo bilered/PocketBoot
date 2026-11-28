@@ -563,11 +563,12 @@ object WindowsCustomizationEngine {
     fun xmlEscape(value: String): String = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
     fun detectWindowsOsKind(nameOrLabel: String): WindowsOsKind {
         val low = nameOrLabel.lowercase()
+        val isLinuxDistro = listOf("ubuntu", "debian", "fedora", "centos", "alma", "rocky", "alpine", "opensuse", "arch", "kali", "mint", "gparted", "linux").any { low.contains(it) }
         return when {
-            low.contains("server") -> WindowsOsKind.SERVER
+            !isLinuxDistro && low.contains("server") -> WindowsOsKind.SERVER
             low.contains("win11") || low.contains("win 11") || low.contains("windows 11") || low.contains("windows_11") || low.contains("26h2") || low.contains("26h1") || low.contains("25h2") || low.contains("24h2") || low.contains("23h2") || low.contains("22621") || low.contains("22631") || low.contains("26100") || low.contains("26200") || low.contains("26300") || low.contains("28000") || low.contains("tiny11") -> WindowsOsKind.WIN11
             low.contains("win10") || low.contains("win 10") || low.contains("windows 10") || low.contains("windows_10") || low.contains("19045") || low.contains("19044") || low.contains("19043") || low.contains("18363") || low.contains("tiny10") -> WindowsOsKind.WIN10
-            low.contains("win8") || low.contains("win 8") || low.contains("win_8") || low.contains("windows 8") || low.contains("windows_8") || low.contains("8.1") || low.contains("9600") -> WindowsOsKind.WIN81
+            low.contains("win8") || low.contains("win 8") || low.contains("win_8") || low.contains("windows 8") || low.contains("windows_8") || (!isLinuxDistro && Regex("""(?<![0-9.])8\.1(?![0-9])""").containsMatchIn(low)) || low.contains("9600") -> WindowsOsKind.WIN81
             low.contains("win7") || low.contains("win 7") || low.contains("win_7") || low.contains("windows 7") || low.contains("windows_7") || low.contains("7601") || low.contains("7600") -> WindowsOsKind.WIN7
             else -> WindowsOsKind.UNKNOWN
         }

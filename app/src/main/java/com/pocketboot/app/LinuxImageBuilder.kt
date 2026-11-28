@@ -655,8 +655,10 @@ fun LinuxBuilderSheet(
     }
 
     val defaultOutName = remember(isoFile.name, usbMode) {
-        val stem = isoFile.name.substringBeforeLast('.').take(32)
-        if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "$stem-Persist.img" else "$stem-USB.img"
+        IsoInspector.cleanDefaultUsbImageName(
+            isoFile.name,
+            if (usbMode == LinuxUsbMode.WITH_PERSISTENCE) "Persist" else "USB"
+        )
     }
     var outputName by remember(defaultOutName) { mutableStateOf(defaultOutName) }
     val fat32Blocked = maxIsoFileBytes > 4_294_967_295L

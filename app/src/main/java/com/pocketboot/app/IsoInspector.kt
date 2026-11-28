@@ -364,7 +364,9 @@ object IsoInspector {
         val rawStem = isoName.trim().substringBeforeLast('.')
         val low = rawStem.lowercase(Locale.US)
         val cleanSfx = suffix.trim().ifBlank { "USB" }
-        val osKind = WindowsCustomizationEngine.detectWindowsOsKind(isoName)
+        val osKind = if (quickGuessByName(isoName) == IsoOsType.WINDOWS) {
+            WindowsCustomizationEngine.detectWindowsOsKind(isoName)
+        } else WindowsOsKind.UNKNOWN
         if (osKind != WindowsOsKind.UNKNOWN) {
             val basePrefix = when (osKind) {
                 WindowsOsKind.WIN11 -> "Win11"
