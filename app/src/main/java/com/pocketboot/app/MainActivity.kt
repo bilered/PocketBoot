@@ -404,94 +404,6 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
     }
 
-    fun handleDownloadCompleted(evt: DownloadCompletionEvent) {
-        val targetPath = evt.injectedMultiBootPath ?: evt.savedPath
-        val newVerified = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH && evt.injectedMultiBootPath == null) {
-            (settings.verifiedIsoPaths + evt.savedPath).distinct()
-        } else {
-            settings.verifiedIsoPaths
-        }
-        val updated = settings.copy(
-            pinnedFiles = (settings.pinnedFiles + targetPath).distinct(),
-            hiddenFiles = settings.hiddenFiles - targetPath,
-            verifiedIsoPaths = newVerified
-        )
-        updateSettings(updated, rescan = true)
-
-        if (evt.checksumStatus == ChecksumVerifyStatus.MISMATCH) {
-            showFeedback("Warning: SHA-256 mismatch on ${evt.fileName}!", true)
-        } else if (evt.autoMount && status.hasRoot) {
-            showDownloadsScreen = false
-            activeTab = NavTab.HOME
-            val mode = if (evt.injectedMultiBootPath != null) MountMode.USB_RW else MountMode.AUTO
-            mountPath(targetPath, mode, lunIndex = 0)
-        } else if (evt.injectedMultiBootPath != null) {
-            showFeedback("Added ${evt.fileName} directly into ${evt.injectedMultiBootPath.substringAfterLast('/')}.")
-        } else {
-            val vTag = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH) " (Verified SHA-256)" else ""
-            showFeedback("Downloaded ${evt.fileName}$vTag.", actionLabel = "View") { showDownloadsScreen = true }
-        }
-    }
-
-    fun startManagedTurboDownload(
-        title: String,
-        url: String,
-        fileName: String,
-        approxBytes: Long = 0L,
-        expectedSha256: String = "",
-        refreshSourceKey: String = ""
-    ) {
-        val existingDl = FastIsoDownloader.state.value
-        if (existingDl != null && !existingDl.isPaused) {
-            showDownloadsScreen = true
-            showFeedback("A download is already in progress (${existingDl.fileName}). Pause or cancel it first.", true)
-            return
-        }
-        val cleanUrl = url.trim()
-        if (!ShellSafety.isValidHttpUrl(cleanUrl)) {
-            showFeedback("Please enter a valid http:// or https:// download link.", true)
-            return
-        }
-        val cleanName = fileName.trim().ifBlank { "downloaded-image.iso" }
-            .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val activeMb = settings.downloadTargetMultiBootPath.takeIf { it.isNotBlank() }?.let { t ->
-            multiBootDrives.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(t) }
-        }
-        FastIsoDownloader.start(
-            context = context,
-            title = title,
-            url = cleanUrl,
-            fileName = cleanName,
-            targetDir = settings.defaultDir,
-            targetMultiBootPath = activeMb?.path.orEmpty(),
-            approxBytes = approxBytes,
-            expectedSha256 = expectedSha256,
-            refreshSourceKey = refreshSourceKey,
-            connections = settings.downloadConnections,
-            autoMount = autoMountDownload,
-            autoVerifySha256 = settings.autoVerifySha256,
-            onComplete = { evt -> scope.launch { handleDownloadCompleted(evt) } },
-            onError = { err ->
-                scope.launch {
-                    pendingResumablesCount = withContext(Dispatchers.IO) {
-                        FastIsoDownloader.scanPendingResumableDownloads(context).size
-                    }
-                    showFeedback(err, true)
-                }
-            },
-            onLog = { entry -> scope.launch { logs.add(entry) } }
-        )
-        val destLabel = if (activeMb != null) " → ${activeMb.name}" else ""
-        if (showDownloadsScreen) {
-            showFeedback("Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel")
-        } else {
-            showFeedback(
-                "Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel",
-                actionLabel = "View"
-            ) { showDownloadsScreen = true }
-        }
-    }
-
     fun addBrowsedFiles(paths: List<String>) {
         val valid = paths.filter {
             val n = it.substringAfterLast('/')
@@ -705,6 +617,94 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
             }
         } else {
             showFeedback(res.userMessage, true)
+        }
+    }
+
+    fun handleDownloadCompleted(evt: DownloadCompletionEvent) {
+        val targetPath = evt.injectedMultiBootPath ?: evt.savedPath
+        val newVerified = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH && evt.injectedMultiBootPath == null) {
+            (settings.verifiedIsoPaths + evt.savedPath).distinct()
+        } else {
+            settings.verifiedIsoPaths
+        }
+        val updated = settings.copy(
+            pinnedFiles = (settings.pinnedFiles + targetPath).distinct(),
+            hiddenFiles = settings.hiddenFiles - targetPath,
+            verifiedIsoPaths = newVerified
+        )
+        updateSettings(updated, rescan = true)
+
+        if (evt.checksumStatus == ChecksumVerifyStatus.MISMATCH) {
+            showFeedback("Warning: SHA-256 mismatch on ${evt.fileName}!", true)
+        } else if (evt.autoMount && status.hasRoot) {
+            showDownloadsScreen = false
+            activeTab = NavTab.HOME
+            val mode = if (evt.injectedMultiBootPath != null) MountMode.USB_RW else MountMode.AUTO
+            mountPath(targetPath, mode, lunIndex = 0)
+        } else if (evt.injectedMultiBootPath != null) {
+            showFeedback("Added ${evt.fileName} directly into ${evt.injectedMultiBootPath.substringAfterLast('/')}.")
+        } else {
+            val vTag = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH) " (Verified SHA-256)" else ""
+            showFeedback("Downloaded ${evt.fileName}$vTag.", actionLabel = "View") { showDownloadsScreen = true }
+        }
+    }
+
+    fun startManagedTurboDownload(
+        title: String,
+        url: String,
+        fileName: String,
+        approxBytes: Long = 0L,
+        expectedSha256: String = "",
+        refreshSourceKey: String = ""
+    ) {
+        val existingDl = FastIsoDownloader.state.value
+        if (existingDl != null && !existingDl.isPaused) {
+            showDownloadsScreen = true
+            showFeedback("A download is already in progress (${existingDl.fileName}). Pause or cancel it first.", true)
+            return
+        }
+        val cleanUrl = url.trim()
+        if (!ShellSafety.isValidHttpUrl(cleanUrl)) {
+            showFeedback("Please enter a valid http:// or https:// download link.", true)
+            return
+        }
+        val cleanName = fileName.trim().ifBlank { "downloaded-image.iso" }
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val activeMb = settings.downloadTargetMultiBootPath.takeIf { it.isNotBlank() }?.let { t ->
+            multiBootDrives.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(t) }
+        }
+        FastIsoDownloader.start(
+            context = context,
+            title = title,
+            url = cleanUrl,
+            fileName = cleanName,
+            targetDir = settings.defaultDir,
+            targetMultiBootPath = activeMb?.path.orEmpty(),
+            approxBytes = approxBytes,
+            expectedSha256 = expectedSha256,
+            refreshSourceKey = refreshSourceKey,
+            connections = settings.downloadConnections,
+            autoMount = autoMountDownload,
+            autoVerifySha256 = settings.autoVerifySha256,
+            onComplete = { evt -> scope.launch { handleDownloadCompleted(evt) } },
+            onError = { err ->
+                scope.launch {
+                    pendingResumablesCount = withContext(Dispatchers.IO) {
+                        FastIsoDownloader.scanPendingResumableDownloads(context).size
+                    }
+                    showFeedback(err, true)
+                }
+            },
+            onLog = { entry -> scope.launch { logs.add(entry) } }
+        )
+        val destLabel = if (activeMb != null) " → ${activeMb.name}" else ""
+        if (showDownloadsScreen) {
+            showFeedback("Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel")
+        } else {
+            showFeedback(
+                "Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel",
+                actionLabel = "View"
+            ) { showDownloadsScreen = true }
         }
     }
 

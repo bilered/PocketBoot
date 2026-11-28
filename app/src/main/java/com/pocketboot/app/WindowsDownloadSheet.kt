@@ -130,15 +130,16 @@ fun WindowsDownloadSheet(
 
     // ─── Microsoft Direct CDN State (lazy-loaded only when tab selected) ─
     var directLoadingReleases by remember(family.id) { mutableStateOf(false) }
-    var directReleaseGroups by remember(family.id) { mutableStateOf<List<WindowsDirectRelease>>(emptyList()) }
-    var selectedDirectRelease by remember(family.id) { mutableStateOf<WindowsDirectRelease?>(null) }
+    var directReleaseGroups by remember(family.id) { mutableStateOf<List<DirectReleaseGroup>>(emptyList()) }
+    var selectedDirectGroup by remember(family.id) { mutableStateOf<DirectReleaseGroup?>(null) }
+    var directWantArm64 by remember(family.id) { mutableStateOf(false) }
     var directWin10Arch by remember(family.id) { mutableStateOf("x64") }
     var directSessionId by remember(family.id) { mutableStateOf("") }
-    var directSkus by remember(family.id) { mutableStateOf<List<WindowsDirectSku>>(emptyList()) }
-    var selectedDirectSku by remember(family.id) { mutableStateOf<WindowsDirectSku?>(null) }
+    var directSkus by remember(family.id) { mutableStateOf<List<DirectLanguageSku>>(emptyList()) }
+    var selectedDirectSku by remember(family.id) { mutableStateOf<DirectLanguageSku?>(null) }
     var directSkuLoading by remember(family.id) { mutableStateOf(false) }
-    var directLinks by remember(family.id) { mutableStateOf<List<WindowsDirectLink>>(emptyList()) }
-    var selectedDirectLink by remember(family.id) { mutableStateOf<WindowsDirectLink?>(null) }
+    var directLinks by remember(family.id) { mutableStateOf<List<DirectIsoLink>>(emptyList()) }
+    var selectedDirectLink by remember(family.id) { mutableStateOf<DirectIsoLink?>(null) }
     var directLinkLoading by remember(family.id) { mutableStateOf(false) }
     var directError by remember(family.id) { mutableStateOf<String?>(null) }
     var retryNonce by remember(family.id) { mutableIntStateOf(0) }
@@ -260,19 +261,23 @@ fun WindowsDownloadSheet(
     }
 
     // ─── Microsoft Direct CDN Lazy-Load Effects ──────────────────────────
+    val activeDirectRelease: DirectWindowsRelease? = remember(selectedDirectGroup, directWantArm64) {
+        val grp = selectedDirectGroup ?: return@remember null
+        if (directWantArm64 && grp.arm64Release != null) grp.arm64Release else grp.defaultRelease
+    }
+
     LaunchedEffect(activeSource, family.id, directRefreshNonce) {
         if (activeSource != WindowsDownloadSource.MICROSOFT_CDN || !family.supportsMicrosoftCdn) return@LaunchedEffect
         if (directRefreshNonce == 0 && directReleaseGroups.isNotEmpty()) return@LaunchedEffect
         directLoadingReleases = true
         directError = null
-        val loaded = WindowsDirectCatalog.fetchReleases(family, forceRefresh = directRefreshNonce > 0)
-        directReleaseGroups = loaded
-        selectedDirectRelease = loaded.firstOrNull { !it.isArm64Only } ?: loaded.firstOrNull()
-        directWin10Arch = if (selectedDirectRelease?.isArm64Only == true) "ARM64" else "x64"
+        val raw = WindowsDirectCatalog.fetchReleases(family, forceRefresh = directRefreshNonce > 0)
+        val groups = WindowsDirectCatalog.groupReleases(raw)
+        directReleaseGroups = groups
+        selectedDirectGroup = groups.firstOrNull()
+        directWantArm64 = false
         directLoadingReleases = false
     }
-
-    val activeDirectRelease = selectedDirectRelease ?: directReleaseGroups.firstOrNull()
 
     LaunchedEffect(activeSource, directLoadingReleases, activeDirectRelease?.editionId, retryNonce) {
         if (activeSource != WindowsDownloadSource.MICROSOFT_CDN || directLoadingReleases) return@LaunchedEffect
@@ -796,36 +801,89 @@ fun WindowsDownloadSheet(
                         } else {
                             if (directReleaseGroups.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PocketSectionHeader("Edition / Release", trailing = "${directReleaseGroups.size} available")
+                                    PocketSectionHeader("Release Version", trailing = "${directReleaseGroups.size} available")
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
-                                        directReleaseGroups.forEach { rel ->
-                                            val isSel = rel.editionId == activeDirectRelease?.editionId
+                                        directReleaseGroups.forEachIndexed { idx, grp ->
+                                            val isSel = grp.shortChipLabel == selectedDirectGroup?.shortChipLabel
                                             Surface(
                                                 modifier = Modifier.bounceClick {
-                                                    selectedDirectRelease = rel
-                                                    directWin10Arch = if (rel.isArm64Only) "ARM64" else "x64"
+                                                    selectedDirectGroup = grp
+                                                    if (directWantArm64 && grp.arm64Release == null) directWantArm64 = false
                                                 },
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
                                                 border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                             ) {
-                                                Text(
-                                                    text = rel.releaseLabel,
+                                                Row(
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                                    color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
-                                                )
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Text(
+                                                        text = grp.shortChipLabel,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                                        color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
+                                                    )
+                                                    if (idx == 0) {
+                                                        Text("Latest", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PocketColors.success)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            if (activeDirectRelease != null) {
+                            selectedDirectGroup?.let { grp ->
+                                val hasWin11Pair = grp.x64Release != null && grp.arm64Release != null
+                                val isWin10Dual = grp.osFamily == "win10" || grp.osFamily == "win81"
+                                if (hasWin11Pair || isWin10Dual) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        PocketSectionHeader("Architecture")
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (hasWin11Pair) {
+                                                listOf(false to "x64 (PC / Laptop)", true to "ARM64 (Snapdragon)").forEach { (isArm, lbl) ->
+                                                    val isSel = directWantArm64 == isArm
+                                                    Surface(
+                                                        modifier = Modifier.weight(1f).bounceClick { directWantArm64 = isArm },
+                                                        shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
+                                                        color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
+                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
+                                                    ) {
+                                                        Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                                            Spacer(modifier = Modifier.width(5.dp))
+                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                listOf("x64" to "x64 (64-bit)", "x86" to "x86 (32-bit)").forEach { (archCode, lbl) ->
+                                                    val isSel = directWin10Arch.equals(archCode, true)
+                                                    Surface(
+                                                        modifier = Modifier.weight(1f).bounceClick { directWin10Arch = archCode },
+                                                        shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
+                                                        color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
+                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
+                                                    ) {
+                                                        Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                                            Spacer(modifier = Modifier.width(5.dp))
+                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            activeDirectRelease?.let { rel ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Surface(
                                         modifier = Modifier.weight(1f),
@@ -834,10 +892,11 @@ fun WindowsDownloadSheet(
                                         border = BorderStroke(0.75.dp, PocketColors.border)
                                     ) {
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.infoBlue, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.Tag, null, tint = PocketColors.infoBlue, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("RELEASE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
-                                                Text(activeDirectRelease.releaseLabel, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Text("EDITION ID", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                val badgeArch = if (rel.osFamily == "win10" || rel.osFamily == "win81") directWin10Arch else if (rel.isArm64Only) "ARM64" else "x64"
+                                                Text("#${rel.editionId} · $badgeArch", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
                                             }
                                         }
                                     }
@@ -848,33 +907,10 @@ fun WindowsDownloadSheet(
                                         border = BorderStroke(0.75.dp, PocketColors.border)
                                     ) {
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Rounded.VerifiedUser, null, tint = PocketColors.success, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.success, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("SOURCE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
-                                                Text("Microsoft CDN", style = PocketColors.monoStyle, color = PocketColors.success, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (directLinks.size > 1) {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PocketSectionHeader("Architecture")
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        directLinks.map { it.arch }.distinct().forEach { arch ->
-                                            val isSel = directWin10Arch.equals(arch, true)
-                                            Surface(
-                                                modifier = Modifier.weight(1f).bounceClick { directWin10Arch = arch },
-                                                shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                color = if (isSel) PocketColors.infoBlueBg else PocketColors.surfaceCard,
-                                                border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.infoBlue else PocketColors.border)
-                                            ) {
-                                                Row(modifier = Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.infoBlue else PocketColors.textMuted, modifier = Modifier.size(15.dp))
-                                                    Spacer(modifier = Modifier.width(5.dp))
-                                                    Text(arch, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.infoBlue else PocketColors.textPrimary)
-                                                }
+                                                Text("RELEASE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                Text(rel.releaseLabel, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }

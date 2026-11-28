@@ -3153,7 +3153,7 @@ fun VentoyManagerSheet(
     var opProgress by remember { mutableStateOf(WindowsBuildProgress()) }
     var showAddIsoPicker by remember { mutableStateOf(false) }
     var showResizeDialog by remember { mutableStateOf(false) }
-    var pendingRemoveIso by remember { mutableStateOf<VentoyIsoEntry?>(null) }
+    var pendingRemoveIso by remember { mutableStateOf<VentoyIsoItem?>(null) }
     var moveOnAdd by remember { mutableStateOf(false) }
     var assetInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
     var showMenuAppearancePanel by remember { mutableStateOf(false) }
