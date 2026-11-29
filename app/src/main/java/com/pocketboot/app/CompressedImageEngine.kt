@@ -445,7 +445,7 @@ object CompressedImageEngine {
         val entries = mutableListOf<LogEntry>()
         val srcPath = UsbGadgetEngine.resolveDirectPath(config.sourceFile.path)
         val leaf = srcPath.substringAfterLast('/')
-        if (isCompressedImageName(leaf) || leaf.endsWith(".zst", ignoreCase = true)) {
+        if (IsoInspector.isCompressedImageName(leaf) || leaf.endsWith(".zst", ignoreCase = true)) {
             return@withContext ActionResult(false, "$leaf is already compressed.", entries = entries)
         }
         if (UsbGadgetEngine.getStatus().mountedLunFor(srcPath) != null) {

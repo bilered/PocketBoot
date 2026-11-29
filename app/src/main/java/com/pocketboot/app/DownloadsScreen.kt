@@ -119,6 +119,7 @@ import kotlinx.coroutines.withContext
  * Dedicated full-screen Transfer Manager: Active Turbo Download telemetry, Direct URL downloader,
  * destination & speed settings, resumable `.part` downloads, and completed SHA-256 actions.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadsScreen(
     settings: AppSettings,

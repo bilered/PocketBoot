@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.ui.draw.clip
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedVisibility

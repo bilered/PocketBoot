@@ -493,7 +493,7 @@ object FastIsoDownloader {
         else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
-    private fun stagingDir(context: Context): File {
+    internal fun stagingDir(context: Context): File {
         val baseDir = context.applicationContext.getExternalFilesDir(null) ?: context.applicationContext.cacheDir
         return File(baseDir, "turbo_dl").apply { mkdirs() }
     }

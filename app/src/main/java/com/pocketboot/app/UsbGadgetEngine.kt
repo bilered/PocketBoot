@@ -295,6 +295,16 @@ object UsbGadgetEngine {
         }
     }
 
+    fun queryFileSizeBytes(path: String): Long {
+        val resolved = resolveDirectPath(path)
+        val direct = runCatching { File(resolved).takeIf { it.isFile }?.length() }.getOrNull()
+        if (direct != null && direct > 0L) return direct
+        return runCatching {
+            Shell.cmd("stat -c '%s' ${shellQuote(resolved)} 2>/dev/null")
+                .exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+        }.getOrDefault(0L)
+    }
+
     fun getFreeSpaceBytes(dirPath: String): Long {
         val publicPath = dirPath.replaceFirst("/data/media/0", "/storage/emulated/0")
         return runCatching {

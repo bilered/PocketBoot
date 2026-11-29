@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import android.net.Uri
 import androidx.compose.material.icons.rounded.Link
@@ -427,7 +428,7 @@ fun PocketBootApp(
             if (resolved != null && IsoInspector.isSupportedDriveFileName(resolved.substringAfterLast('/'))) {
                 addBrowsedFile(resolved)
                 val leaf = resolved.substringAfterLast('/')
-                val sz = withContext(Dispatchers.IO) { UsbGadgetEngine.querySize(resolved) }
+                val sz = withContext(Dispatchers.IO) { UsbGadgetEngine.queryFileSizeBytes(resolved) }
                 selectedInfoFile = ImageFile(
                     path = resolved,
                     name = leaf,
