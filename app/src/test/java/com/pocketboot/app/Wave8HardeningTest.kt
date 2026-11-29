@@ -149,7 +149,7 @@ class Wave8HardeningTest {
             ImageFile("/a/backup.img.zst", "backup.img.zst", 1_500_000_000L, "ISOs", actualDiskBytes = 1_500_000_000L)
         )
         val packs = listOf(
-            DriverPackItem("p1", "Intel VMD", "/a/PocketBoot_Drivers/p1", 4, 12, 50_000_000L, DriverPackCategory.STORAGE)
+            DriverPackItem("p1", "Intel VMD", "/a/PocketBoot_Drivers/p1", 4, 12, 50_000_000L, DriverPackCategory.INTEL_STORAGE)
         )
         val temp = TempStorageStats(workTempBytes = 10_000_000L, resumableBytes = 20_000_000L, rootTmpBytes = 5_000_000L)
         val summary = StorageHygieneCalculator.summarize(imgs, packs, temp, phoneFreeBytes = 30_000_000_000L)
