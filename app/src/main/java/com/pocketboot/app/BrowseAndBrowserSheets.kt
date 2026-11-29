@@ -325,6 +325,8 @@ fun RootFileBrowserSheet(
                         val isAlreadyAdded = isImageFile && normalizedAdded.contains(UsbGadgetEngine.resolveDirectPath(item.path))
                         val isChecked = selectedPaths.contains(item.path)
                         val guessedOs = if (isImageFile) IsoInspector.quickGuessByName(item.name) else IsoOsType.DISK_IMAGE
+                        val isWindows = guessedOs == IsoOsType.WINDOWS
+                        val isLinux = guessedOs == IsoOsType.LINUX
                         val smartRowIcon = if (isImageFile) PocketSmartIcons.forFile(guessedOs, item.name, isActive = isAlreadyAdded) else null
                         var menuOpen by remember(item.path) { mutableStateOf(false) }
 

@@ -121,9 +121,9 @@ class Wave7ProductionReadinessTest {
         val sec = NtriverReleaseSection(
             id = "s", title = "Win11", shortChipLabel = "26H2",
             entries = listOf(
-                NtriverIsoEntry("English", "ARM64", "a.iso"),
-                NtriverIsoEntry("English", "x86", "b.iso"),
-                NtriverIsoEntry("English", "x64", "c.iso")
+                NtriverIsoEntry("English", "ARM64", "a.iso", ""),
+                NtriverIsoEntry("English", "x86", "b.iso", ""),
+                NtriverIsoEntry("English", "x64", "c.iso", "")
             )
         )
         assertEquals(listOf("x64", "x86", "ARM64"), sec.distinctArches)
