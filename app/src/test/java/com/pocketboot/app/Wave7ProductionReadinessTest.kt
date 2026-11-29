@@ -103,6 +103,55 @@ class Wave7ProductionReadinessTest {
     }
 
     @Test
+    fun v412r5_stockDefaults_archOrder_andTailChunkSplitMath_areExact() {
+        assertFalse(WindowsExperienceConfig().hasAnyActive())
+        assertEquals(0, WindowsExperienceConfig().activeCount())
+        WindowsOsKind.entries.forEach { os ->
+            assertFalse("defaultForOs($os) must be stock", WindowsExperienceConfig.defaultForOs(os).hasAnyActive())
+        }
+        assertTrue(WindowsExperienceConfig.win11BypassesPreset().bypassRequirements)
+        assertTrue(WindowsExperienceConfig.privacyAndLocalPreset().disableDataCollection)
+
+        assertFalse(VentoyBuildConfig("/a", "m.img", 8192).autoMountAfterBuild)
+        assertFalse(VentoyBuildConfig("/a", "m.img", 8192).win11BypassCheck)
+        assertFalse(VentoyBuildConfig("/a", "m.img", 8192).win11BypassNro)
+
+        assertTrue(AppSettings().scanDirs.isEmpty())
+
+        val sec = NtriverReleaseSection(
+            id = "s", title = "Win11", shortChipLabel = "26H2",
+            entries = listOf(
+                NtriverIsoEntry("English", "ARM64", "a.iso"),
+                NtriverIsoEntry("English", "x86", "b.iso"),
+                NtriverIsoEntry("English", "x64", "c.iso")
+            )
+        )
+        assertEquals(listOf("x64", "x86", "ARM64"), sec.distinctArches)
+
+        val small = FastIsoDownloader.computeTailSplitRange(0L, 10L * 1024L * 1024L)
+        assertEquals(null, small)
+        val split = FastIsoDownloader.computeTailSplitRange(0L, 64L * 1024L * 1024L - 1L)
+        assertNotNull(split)
+        val (newVictimEnd, stolenStart, stolenEnd) = split!!
+        assertEquals(stolenStart, newVictimEnd + 1L)
+        assertEquals(0L, stolenStart % 4096L)
+        assertEquals(64L * 1024L * 1024L - 1L, stolenEnd)
+
+        // 6) PB-GUARD-07: Sidecar chunk parser accepts up to MAX_WORK_STEAL_CHUNKS (24), not stale cap 16
+        val starts20 = JSONArray(); val ends20 = JSONArray(); val cursors20 = JSONArray()
+        for (i in 0 until 20) {
+            val s = i * 1024L * 1024L
+            starts20.put(s); ends20.put(s + 1024L * 1024L - 1L); cursors20.put(s + 4096L)
+        }
+        val sidecar20 = JSONObject().apply {
+            put("chunkStarts", starts20); put("chunkEnds", ends20); put("chunkCursors", cursors20)
+        }
+        val parsed20 = FastIsoDownloader.parseValidatedSidecarChunks(sidecar20)
+        assertNotNull("20-chunk work-stolen sidecar must validate cleanly", parsed20)
+        assertEquals(20, parsed20!!.first.size)
+    }
+
+    @Test
     fun backupImportAndUpdateChecker_rejectMaliciousPathsAndUntrustedHosts() {
         val current = AppSettings(defaultDir = "/data/media/0/Download")
         val tampered = JSONObject().apply {

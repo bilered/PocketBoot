@@ -1,5 +1,10 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -35,7 +40,6 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -97,6 +101,9 @@ fun WindowsDownloadSheet(
     turboConnections: Int,
     defaultDir: String = "/data/media/0/Download",
     existingFileNames: Set<String> = emptySet(),
+    preferredSourceName: String = "NTRIVER_ARCHIVE",
+    preferredArch: String = "x64",
+    onSaveWinPrefs: (sourceName: String, arch: String) -> Unit = { _, _ -> },
     onAppendLog: (LogEntry) -> Unit = {},
     onDismiss: () -> Unit,
     onStartDirectDownload: (title: String, url: String, fileName: String, expectedSha256: String, refreshSourceKey: String) -> Unit
@@ -106,7 +113,12 @@ fun WindowsDownloadSheet(
     val currentActiveDl by FastIsoDownloader.state.collectAsState()
     val anotherDownloadRunning = currentActiveDl != null && currentActiveDl?.isPaused != true
 
-    var activeSource by remember(family.id) { mutableStateOf(WindowsDownloadSource.NTRIVER_ARCHIVE) }
+    val initSrc = remember(family.id, preferredSourceName) {
+        if (family.supportsMicrosoftCdn && preferredSourceName == WindowsDownloadSource.MICROSOFT_CDN.name) {
+            WindowsDownloadSource.MICROSOFT_CDN
+        } else WindowsDownloadSource.NTRIVER_ARCHIVE
+    }
+    var activeSource by remember(family.id) { mutableStateOf(initSrc) }
     var freeBytes by remember(defaultDir) { mutableStateOf(0L) }
     LaunchedEffect(defaultDir) {
         freeBytes = withContext(Dispatchers.IO) { UsbGadgetEngine.getFreeSpaceBytes(defaultDir) }
@@ -118,7 +130,7 @@ fun WindowsDownloadSheet(
     var ntShowAllEditions by remember(family.id) { mutableStateOf(false) }
     var selectedNtMajorVersion by remember(family.id) { mutableStateOf("") }
     var selectedNtSection by remember(family.id) { mutableStateOf<NtriverReleaseSection?>(null) }
-    var selectedNtArch by remember(family.id) { mutableStateOf("x64") }
+    var selectedNtArch by remember(family.id) { mutableStateOf(preferredArch.ifBlank { "x64" }) }
     var selectedNtFileName by remember(family.id) { mutableStateOf("") }
     var ntError by remember(family.id) { mutableStateOf<String?>(null) }
     var ntResolving by remember(family.id) { mutableStateOf(false) }
@@ -129,8 +141,8 @@ fun WindowsDownloadSheet(
     var directLoadingReleases by remember(family.id) { mutableStateOf(false) }
     var directReleaseGroups by remember(family.id) { mutableStateOf<List<DirectReleaseGroup>>(emptyList()) }
     var selectedDirectGroup by remember(family.id) { mutableStateOf<DirectReleaseGroup?>(null) }
-    var directWantArm64 by remember(family.id) { mutableStateOf(false) }
-    var directWin10Arch by remember(family.id) { mutableStateOf("x64") }
+    var directWantArm64 by remember(family.id) { mutableStateOf(preferredArch.equals("ARM64", true)) }
+    var directWin10Arch by remember(family.id) { mutableStateOf(if (preferredArch.equals("x86", true)) "x86" else "x64") }
     var directSessionId by remember(family.id) { mutableStateOf("") }
     var directSkus by remember(family.id) { mutableStateOf<List<DirectLanguageSku>>(emptyList()) }
     var selectedDirectSku by remember(family.id) { mutableStateOf<DirectLanguageSku?>(null) }
@@ -208,7 +220,7 @@ fun WindowsDownloadSheet(
         if (sec != null) {
             selectedNtMajorVersion = sec.effectiveMajorVersion
             val arches = sec.distinctArches
-            val prefArch = arches.firstOrNull { it.equals("x64", true) } ?: arches.firstOrNull() ?: "x64"
+            val prefArch = arches.firstOrNull { it.equals(preferredArch, true) } ?: arches.firstOrNull { it.equals("x64", true) } ?: arches.firstOrNull() ?: "x64"
             selectedNtArch = prefArch
             val entries = sec.entries.filter { it.arch.equals(prefArch, true) }.ifEmpty { sec.entries }
             val pref = entries.firstOrNull {
@@ -335,6 +347,7 @@ fun WindowsDownloadSheet(
             modifier = Modifier.fillMaxSize(),
             color = PocketColors.bgCanvas
         ) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -346,6 +359,8 @@ fun WindowsDownloadSheet(
                     title = family.title,
                     subtitle = if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) "Monthly MVS & RTM Archive · SHA-256" else "Official Retail ISO · Microsoft CDN",
                     icon = Icons.Rounded.Window,
+                    iconTint = PocketColors.infoBlue,
+                    iconBg = PocketColors.infoBlueBg,
                     onBack = onDismiss,
                     trailing = {
                         IconButton(onClick = {
@@ -373,6 +388,9 @@ fun WindowsDownloadSheet(
                                 Surface(
                                     modifier = Modifier.weight(1f).bounceClick {
                                         activeSource = src
+                                        val archToSave = if (src == WindowsDownloadSource.NTRIVER_ARCHIVE) selectedNtArch
+                                            else if (directWantArm64) "ARM64" else directWin10Arch
+                                        onSaveWinPrefs(src.name, archToSave)
                                         ntResolveGen++
                                         ntResolving = false
                                         langPickerOpen = false
@@ -407,7 +425,13 @@ fun WindowsDownloadSheet(
                         }
                     }
 
-                    if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) {
+                    AnimatedContent(
+                        targetState = activeSource,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "winSourceSwitch"
+                    ) { currentSource ->
+                    Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    if (currentSource == WindowsDownloadSource.NTRIVER_ARCHIVE) {
                         if (ntLoading) {
                             Box(modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -589,15 +613,15 @@ fun WindowsDownloadSheet(
                                     }
                                 }
 
-                                if (ntArchesForSection.size > 1) {
+                                if (ntArchesForSection.isNotEmpty()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         PocketSectionHeader("Architecture")
-                                        PocketSegmentedControl(
-                                            options = ntArchesForSection,
-                                            selected = ntArchesForSection.firstOrNull { it.equals(selectedNtArch, true) } ?: ntArchesForSection.first(),
-                                            labelFor = { it },
+                                        WindowsArchitectureSelector(
+                                            arches = ntArchesForSection,
+                                            selectedArch = ntArchesForSection.firstOrNull { it.equals(selectedNtArch, true) } ?: ntArchesForSection.first(),
                                             onSelect = { arch ->
                                                 selectedNtArch = arch
+                                                onSaveWinPrefs(activeSource.name, arch)
                                                 ntResolveGen++
                                                 ntResolving = false
                                                 ntError = null
@@ -784,45 +808,28 @@ fun WindowsDownloadSheet(
                             selectedDirectGroup?.let { grp ->
                                 val hasWin11Pair = grp.x64Release != null && grp.arm64Release != null
                                 val isWin10Dual = grp.osFamily == "win10" || grp.osFamily == "win81"
-                                if (hasWin11Pair || isWin10Dual) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        PocketSectionHeader("Architecture")
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            if (hasWin11Pair) {
-                                                listOf(false to "x64 (PC / Laptop)", true to "ARM64 (Snapdragon)").forEach { (isArm, lbl) ->
-                                                    val isSel = directWantArm64 == isArm
-                                                    Surface(
-                                                        modifier = Modifier.weight(1f).bounceClick { directWantArm64 = isArm },
-                                                        shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
-                                                    ) {
-                                                        Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(15.dp))
-                                                            Spacer(modifier = Modifier.width(5.dp))
-                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        }
-                                                    }
-                                                }
-                                            } else {
-                                                listOf("x64" to "x64 (64-bit)", "x86" to "x86 (32-bit)").forEach { (archCode, lbl) ->
-                                                    val isSel = directWin10Arch.equals(archCode, true)
-                                                    Surface(
-                                                        modifier = Modifier.weight(1f).bounceClick { directWin10Arch = archCode },
-                                                        shape = RoundedCornerShape(PocketTokens.CompactButtonRadius),
-                                                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                                                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
-                                                    ) {
-                                                        Row(modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                                            Icon(Icons.Rounded.Memory, null, tint = if (isSel) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(15.dp))
-                                                            Spacer(modifier = Modifier.width(5.dp))
-                                                            Text(lbl, style = MaterialTheme.typography.labelMedium, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        }
-                                                    }
-                                                }
-                                            }
+                                val directArches = when {
+                                    hasWin11Pair -> listOf("x64", "ARM64")
+                                    isWin10Dual -> listOf("x64", "x86")
+                                    grp.arm64Release != null && grp.x64Release == null -> listOf("ARM64")
+                                    else -> listOf("x64")
+                                }
+                                val currentDirectArch = when {
+                                    hasWin11Pair -> if (directWantArm64) "ARM64" else "x64"
+                                    isWin10Dual -> directWin10Arch
+                                    else -> directArches.first()
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    PocketSectionHeader("Architecture")
+                                    WindowsArchitectureSelector(
+                                        arches = directArches,
+                                        selectedArch = currentDirectArch,
+                                        onSelect = { arch ->
+                                            if (hasWin11Pair) directWantArm64 = arch.equals("ARM64", true)
+                                            else if (isWin10Dual) directWin10Arch = arch
+                                            onSaveWinPrefs(activeSource.name, arch)
                                         }
-                                    }
+                                    )
                                 }
                             }
 
@@ -917,6 +924,8 @@ fun WindowsDownloadSheet(
                             }
                         }
                     }
+                    }
+                    }
 
                     Spacer(modifier = Modifier.height(8.dp))
                 }
@@ -940,9 +949,9 @@ fun WindowsDownloadSheet(
                             ) {
                                 Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = "Download active (${currentActiveDl?.fileName.orEmpty()}). Pause or cancel in Downloads first.",
+                                    text = "Active: ${currentActiveDl?.fileName.orEmpty()} · Tapping below adds to Download Queue.",
                                     style = PocketColors.monoStyle,
-                                    color = PocketColors.warning,
+                                    color = PocketColors.infoBlue,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1031,7 +1040,7 @@ fun WindowsDownloadSheet(
                                             }
                                         }
                                     },
-                                    enabled = activeNtEntry != null && !ntResolving && !ntLoading && !anotherDownloadRunning,
+                                    enabled = activeNtEntry != null && !ntResolving && !ntLoading,
                                     modifier = Modifier.weight(1.35f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
@@ -1043,7 +1052,7 @@ fun WindowsDownloadSheet(
                                     } else {
                                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(17.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -1074,7 +1083,7 @@ fun WindowsDownloadSheet(
                                         onDismiss()
                                         onStartDirectDownload("$relName (${selectedDirectSku?.localizedLanguage ?: link.arch})", link.url, link.fileName, "", "")
                                     },
-                                    enabled = selectedDirectLink != null && !directLinkLoading && !directLoadingReleases && !anotherDownloadRunning,
+                                    enabled = selectedDirectLink != null && !directLinkLoading && !directLoadingReleases,
                                     modifier = Modifier.weight(1.35f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
@@ -1086,13 +1095,14 @@ fun WindowsDownloadSheet(
                                     } else {
                                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(17.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
             }
         }
     }

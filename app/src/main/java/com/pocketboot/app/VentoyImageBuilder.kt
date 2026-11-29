@@ -1,5 +1,10 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -171,15 +176,15 @@ data class VentoyBuildConfig(
     val sizeMb: Int = 8192,
     val scheme: PartitionScheme = PartitionScheme.GPT,
     val filesystem: VentoyFilesystem = VentoyFilesystem.AUTO,
-    val win11BypassCheck: Boolean = true,
-    val win11BypassNro: Boolean = true,
+    val win11BypassCheck: Boolean = false,
+    val win11BypassNro: Boolean = false,
     val experience: WindowsExperienceConfig = WindowsExperienceConfig(bypassRequirements = win11BypassCheck, bypassMicrosoftAccount = win11BypassNro),
     val winUtil: WinUtilTweaksConfig = WinUtilTweaksConfig(),
     val driversDir: String = "",
     val extraDriverPackDirs: List<String> = emptyList(),
     val initialIsoToAdd: ImageFile? = null,
     val moveInitialIso: Boolean = false,
-    val autoMountAfterBuild: Boolean = true,
+    val autoMountAfterBuild: Boolean = false,
     val volumeLabel: String = "",
     val directBlockTarget: OtgUsbDevice? = null
 )
@@ -2405,7 +2410,8 @@ fun VentoyBuilderSheet(
     var showDriversPicker by remember { mutableStateOf(false) }
     var includeInitial by remember(initialIso?.path) { mutableStateOf(initialIso != null) }
     var moveInitial by remember { mutableStateOf(false) }
-    var autoMount by remember { mutableStateOf(true) }
+    var autoMount by remember { mutableStateOf(false) }
+    var customizeVolumeLabel by remember { mutableStateOf(false) }
 
     LaunchedEffect(defaultDir, builderPackReloadNonce) {
         val loaded = DriverPackManager.listPacks(defaultDir)
@@ -2462,6 +2468,7 @@ fun VentoyBuilderSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2473,6 +2480,8 @@ fun VentoyBuilderSheet(
                     title = "Create Multi-Boot Drive",
                     subtitle = "Boot multiple Windows & Linux ISOs from one sparse drive",
                     icon = Icons.Rounded.Layers,
+                    iconTint = PocketColors.violet,
+                    iconBg = PocketColors.violetBg,
                     onBack = { if (!building && !updatingAssets) onDismiss() },
                     backEnabled = !building && !updatingAssets
                 )
@@ -2583,77 +2592,52 @@ fun VentoyBuilderSheet(
                     Text("Cancel", color = PocketColors.danger, fontWeight = FontWeight.SemiBold)
                 }
             } else {
-                // Drive Name (default: "Pocket Multi Boot" + .img suffix like Blank Drive)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Drive Name", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    OutlinedTextField(
-                        value = outputName,
-                        onValueChange = { outputName = it },
-                        placeholder = { Text(IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE) },
-                        singleLine = true,
-                        suffix = { Text(".img", style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PocketColors.accent,
-                            unfocusedBorderColor = PocketColors.border,
-                            focusedContainerColor = PocketColors.surfaceInput,
-                            unfocusedContainerColor = PocketColors.surfaceInput,
-                            focusedTextColor = PocketColors.textPrimary,
-                            unfocusedTextColor = PocketColors.textPrimary
-                        )
-                    )
-                }
-
-                // USB Volume Label (NTFS default: "POCKETBOOT Multi ISO", exFAT default: "PB MultiISO", editable)
                 val isExfatSelected = filesystem == VentoyFilesystem.EXFAT
                 val maxLabelLen = if (isExfatSelected) 11 else 32
-                LaunchedEffect(filesystem) {
-                    if (!volumeLabelEdited) {
-                        volumeLabel = IsoInspector.defaultMultiBootLabel(useExfat = isExfatSelected)
-                    } else if (isExfatSelected && volumeLabel.length > 11) {
-                        volumeLabel = volumeLabel.take(11)
+                val syncedMbLabel = remember(outputName, volumeLabel, customizeVolumeLabel, isExfatSelected) {
+                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
+                    if (isExfatSelected) {
+                        IsoInspector.sanitizeFatLabel(raw, fallback = IsoInspector.DEFAULT_MULTIBOOT_EXFAT_LABEL, uppercase = false)
+                    } else {
+                        IsoInspector.sanitizeNtfsLabel(raw, fallback = IsoInspector.DEFAULT_MULTIBOOT_NTFS_LABEL)
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = if (isExfatSelected) "USB Volume Label (exFAT, max 11 chars)" else "USB Volume Label (Explorer Name)",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = PocketColors.textPrimary
-                    )
-                    OutlinedTextField(
-                        value = volumeLabel,
-                        onValueChange = {
-                            volumeLabelEdited = true
-                            volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(maxLabelLen)
-                        },
-                        placeholder = { Text(IsoInspector.defaultMultiBootLabel(useExfat = isExfatSelected)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PocketColors.accent,
-                            unfocusedBorderColor = PocketColors.border,
-                            focusedContainerColor = PocketColors.surfaceInput,
-                            unfocusedContainerColor = PocketColors.surfaceInput,
-                            focusedTextColor = PocketColors.textPrimary,
-                            unfocusedTextColor = PocketColors.textPrimary
-                        )
-                    )
-                    if (!isExfatSelected && volumeLabel.trim().length > IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX) {
-                        Text(
-                            text = "Over ${IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX} chars may wrap in Windows Explorer Tiles view and hide free/total space.",
-                            fontSize = 11.sp,
-                            color = PocketColors.warning
-                        )
-                    } else if (filesystem == VentoyFilesystem.AUTO && volumeLabel.trim().length > 11) {
-                        Text(
-                            text = "Auto Select uses exFAT when supported (clamps label to 11 chars) or full label on NTFS.",
-                            fontSize = 11.sp,
-                            color = PocketColors.textSecondary
-                        )
-                    }
-                }
+                UnifiedDriveNameField(
+                    driveName = outputName.removeSuffix(".img"),
+                    onDriveNameChange = { next ->
+                        val cleanDrive = next.removeSuffix(".img")
+                        outputName = cleanDrive
+                        if (!customizeVolumeLabel) {
+                            volumeLabel = if (isExfatSelected) {
+                                IsoInspector.sanitizeFatLabel(cleanDrive, fallback = IsoInspector.DEFAULT_MULTIBOOT_EXFAT_LABEL, uppercase = false)
+                            } else {
+                                IsoInspector.sanitizeNtfsLabel(cleanDrive, fallback = IsoInspector.DEFAULT_MULTIBOOT_NTFS_LABEL)
+                            }
+                        }
+                    },
+                    placeholder = IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE,
+                    effectiveVolumeLabel = syncedMbLabel,
+                    fsLabel = when (filesystem) {
+                        VentoyFilesystem.EXFAT -> "exFAT"
+                        VentoyFilesystem.NTFS -> "NTFS"
+                        VentoyFilesystem.AUTO -> "Auto"
+                    },
+                    maxVolumeChars = maxLabelLen,
+                    customizeVolumeLabel = customizeVolumeLabel,
+                    onToggleCustomizeVolumeLabel = {
+                        customizeVolumeLabel = !customizeVolumeLabel
+                        volumeLabelEdited = customizeVolumeLabel
+                        if (!customizeVolumeLabel) volumeLabel = syncedMbLabel
+                    },
+                    customVolumeLabel = volumeLabel,
+                    onCustomVolumeLabelChange = {
+                        volumeLabelEdited = true
+                        volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(maxLabelLen)
+                    },
+                    extraHint = if (filesystem == VentoyFilesystem.AUTO && syncedMbLabel.length > 11) {
+                        "Auto Select clamps to 11 chars on exFAT or keeps full label on NTFS."
+                    } else ""
+                )
 
                 // Drive Capacity Selector (matching Blank USB Drive layout: 2x3 presets + Custom MB/GB switch)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2975,7 +2959,7 @@ fun VentoyBuilderSheet(
                                         initialIsoToAdd = if (includeInitial) initialIso else null,
                                         moveInitialIso = moveInitial,
                                         autoMountAfterBuild = autoMount,
-                                        volumeLabel = if (volumeLabelEdited) volumeLabel.trim() else ""
+                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else outputName.removeSuffix(".img").trim()
                                     )
                                 )
                             },
@@ -2991,6 +2975,7 @@ fun VentoyBuilderSheet(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -3098,6 +3083,7 @@ fun VentoyManagerSheet(
             modifier = Modifier.fillMaxSize(),
             color = PocketColors.bgCanvas
         ) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -3109,6 +3095,8 @@ fun VentoyManagerSheet(
                     title = "Multi-Boot Manager",
                     subtitle = ventoyFile.name,
                     icon = Icons.Rounded.Layers,
+                    iconTint = PocketColors.violet,
+                    iconBg = PocketColors.violetBg,
                     onBack = { if (!opBusy) onDismiss() },
                     backEnabled = !opBusy,
                     trailing = if (!isMountedToPc && !opBusy) {
@@ -3260,7 +3248,13 @@ fun VentoyManagerSheet(
                     onSelect = { mgrActiveTab = it }
                 )
 
-                if (mgrActiveTab == 2) {
+                AnimatedContent(
+                    targetState = mgrActiveTab,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "ventoyMgrTab"
+                ) { activeMgrTab ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (activeMgrTab == 2) {
                     PocketSectionHeader("Maintenance & Engine")
                     PocketGroupedCard {
                         Row(
@@ -3319,7 +3313,7 @@ fun VentoyManagerSheet(
                     }
                 }
 
-                if (mgrActiveTab == 0) {
+                if (activeMgrTab == 0) {
                 Button(
                     onClick = { showAddIsoPicker = true },
                     modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
@@ -3471,7 +3465,7 @@ fun VentoyManagerSheet(
 
                 }
 
-                if (mgrActiveTab == 1) {
+                if (activeMgrTab == 1) {
                 PocketSectionHeader("Windows 11 Quick Bypasses")
                 PocketGroupedCard {
                     PocketToggleRow(
@@ -3679,10 +3673,13 @@ fun VentoyManagerSheet(
                 }
                 }
                 }
+                }
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
                 }
+            }
             }
         }
     }

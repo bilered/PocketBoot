@@ -274,8 +274,8 @@ fun DiagnosticsSheet(
         ) {
             PocketSheetHeader(
                 icon = Icons.Rounded.HealthAndSafety,
-                tint = PocketColors.accentSoft,
-                iconBg = PocketColors.surfaceSubtle,
+                tint = PocketColors.success,
+                iconBg = PocketColors.successBg,
                 title = "Pre-Flight Diagnostics",
                 subtitle = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
             )

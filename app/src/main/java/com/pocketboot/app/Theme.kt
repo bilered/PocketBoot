@@ -1,5 +1,24 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.BuildCircle
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Window
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
@@ -688,6 +707,8 @@ fun PocketToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    leadingIconTint: Color = Color.Unspecified,
+    leadingIconBg: Color = Color.Unspecified,
     activeColor: Color = PocketColors.accent,
     enabled: Boolean = true,
     padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
@@ -707,17 +728,23 @@ fun PocketToggleRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (leadingIcon != null) {
+            val resolvedBg = if (leadingIconBg != Color.Unspecified) leadingIconBg else PocketColors.surfaceSubtle
+            val resolvedTint = when {
+                leadingIconTint != Color.Unspecified -> leadingIconTint
+                checked -> PocketColors.accentSoft
+                else -> PocketColors.textSecondary
+            }
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(PocketColors.surfaceSubtle),
+                    .background(resolvedBg),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (checked) PocketColors.accentSoft else PocketColors.textSecondary,
+                    tint = resolvedTint,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -751,6 +778,8 @@ fun PocketScreenTopBar(
     subtitle: String = "",
     subtitleMono: Boolean = false,
     icon: ImageVector? = null,
+    iconTint: Color = Color.Unspecified,
+    iconBg: Color = Color.Unspecified,
     onBack: () -> Unit,
     backEnabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null
@@ -775,17 +804,19 @@ fun PocketScreenTopBar(
                 )
             }
             if (icon != null) {
+                val resolvedBg = if (iconBg != Color.Unspecified) iconBg else PocketColors.accentBg
+                val resolvedTint = if (iconTint != Color.Unspecified) iconTint else PocketColors.accentSoft
                 Box(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(PocketColors.surfaceSubtle),
+                        .background(resolvedBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = PocketColors.accentSoft,
+                        tint = resolvedTint,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -898,6 +929,7 @@ fun <T> PocketSegmentedControl(
                             text = labelFor(opt),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
                             color = when {
                                 !isEnabled -> PocketColors.textMuted
                                 isSel -> PocketColors.accentSoft
@@ -931,6 +963,82 @@ fun PocketGroupedCard(
     }
 }
 
+data class SmartIconSpec(
+    val icon: ImageVector,
+    val tint: Color,
+    val bg: Color
+)
+
+object PocketSmartIcons {
+    @Composable
+    fun forFile(osType: IsoOsType, fileName: String, isActive: Boolean = false): SmartIconSpec {
+        val isIso = fileName.endsWith(".iso", ignoreCase = true)
+        val low = fileName.lowercase()
+        val isSecurity = low.contains("kali") || low.contains("parrot") || low.contains("tails") || low.contains("blackarch")
+        val isRescue = low.contains("gparted") || low.contains("clonezilla") || low.contains("rescue") || low.contains("hiren") || low.contains("memtest")
+        val isServer = low.contains("proxmox") || low.contains("truenas") || low.contains("server")
+        val baseIcon = when {
+            osType == IsoOsType.WINDOWS -> Icons.Rounded.Window
+            osType == IsoOsType.VENTOY_IMAGE -> Icons.Rounded.Layers
+            osType == IsoOsType.COMPRESSED_IMAGE -> Icons.Rounded.FolderOpen
+            isSecurity -> Icons.Rounded.Security
+            isRescue -> Icons.Rounded.BuildCircle
+            isServer -> Icons.Rounded.Dns
+            osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
+            isIso -> Icons.Rounded.Album
+            else -> Icons.Rounded.Storage
+        }
+        if (isActive) {
+            return SmartIconSpec(baseIcon, PocketColors.success, PocketColors.successBg)
+        }
+        return when {
+            osType == IsoOsType.WINDOWS -> SmartIconSpec(baseIcon, PocketColors.infoBlue, PocketColors.infoBlueBg)
+            osType == IsoOsType.VENTOY_IMAGE -> SmartIconSpec(baseIcon, PocketColors.violet, PocketColors.violetBg)
+            osType == IsoOsType.COMPRESSED_IMAGE -> SmartIconSpec(baseIcon, PocketColors.infoBlue, PocketColors.infoBlueBg)
+            isSecurity -> SmartIconSpec(baseIcon, PocketColors.danger, PocketColors.dangerBg)
+            isRescue -> SmartIconSpec(baseIcon, PocketColors.warning, PocketColors.warningBg)
+            isServer -> SmartIconSpec(baseIcon, PocketColors.violet, PocketColors.violetBg)
+            osType == IsoOsType.LINUX -> SmartIconSpec(baseIcon, PocketColors.success, PocketColors.successBg)
+            isIso -> SmartIconSpec(baseIcon, PocketColors.accentSoft, PocketColors.accentBg)
+            else -> SmartIconSpec(baseIcon, PocketColors.warning, PocketColors.warningBg)
+        }
+    }
+
+    @Composable
+    fun forCategory(category: String): SmartIconSpec = when (category.lowercase()) {
+        "windows" -> SmartIconSpec(Icons.Rounded.Window, PocketColors.infoBlue, PocketColors.infoBlueBg)
+        "linux" -> SmartIconSpec(Icons.Rounded.Terminal, PocketColors.success, PocketColors.successBg)
+        "server" -> SmartIconSpec(Icons.Rounded.Dns, PocketColors.violet, PocketColors.violetBg)
+        "security" -> SmartIconSpec(Icons.Rounded.Security, PocketColors.danger, PocketColors.dangerBg)
+        "rescue" -> SmartIconSpec(Icons.Rounded.BuildCircle, PocketColors.warning, PocketColors.warningBg)
+        "lightweight", "utility" -> SmartIconSpec(Icons.Rounded.Memory, PocketColors.infoBlue, PocketColors.infoBlueBg)
+        else -> SmartIconSpec(Icons.Rounded.Album, PocketColors.accentSoft, PocketColors.accentBg)
+    }
+}
+
+@Composable
+fun PocketAnimatedScreenContent(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val reducedMotion = LocalReducedMotion.current
+    var visible by remember { mutableStateOf(reducedMotion) }
+    LaunchedEffect(Unit) { visible = true }
+    if (reducedMotion) {
+        Box(modifier = modifier) { content() }
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            modifier = modifier,
+            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 14 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 16 }
+        ) {
+            content()
+        }
+    }
+}
+
 @Composable
 fun PocketSourcePickerRow(
     icon: ImageVector,
@@ -939,6 +1047,8 @@ fun PocketSourcePickerRow(
     actionLabel: String = "Change",
     subtitleMono: Boolean = true,
     accentBorder: Boolean = false,
+    iconTint: Color = Color.Unspecified,
+    iconBg: Color = Color.Unspecified,
     onClick: () -> Unit
 ) {
     Surface(
@@ -957,14 +1067,16 @@ fun PocketSourcePickerRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val resolvedBg = if (iconBg != Color.Unspecified) iconBg else PocketColors.accentBg
+            val resolvedTint = if (iconTint != Color.Unspecified) iconTint else PocketColors.accentSoft
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(PocketColors.surfaceSubtle),
+                    .background(resolvedBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = resolvedTint, modifier = Modifier.size(18.dp))
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(

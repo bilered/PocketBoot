@@ -487,8 +487,8 @@ fun CompressedImageSheet(
         ) {
             PocketSheetHeader(
                 icon = Icons.Rounded.FolderOpen,
-                tint = PocketColors.accentSoft,
-                iconBg = PocketColors.surfaceSubtle,
+                tint = PocketColors.infoBlue,
+                iconBg = PocketColors.infoBlueBg,
                 title = "Decompress Image",
                 subtitle = "${sourceFile.name} (${UsbGadgetEngine.formatBytes(sourceFile.sizeBytes)})",
                 subtitleMono = true

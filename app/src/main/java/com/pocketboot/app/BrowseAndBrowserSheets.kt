@@ -41,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -57,8 +56,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -187,6 +184,7 @@ fun RootFileBrowserSheet(
     ) {
         BackHandler(enabled = !fileOpBusy) { handleBrowserBack() }
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -326,9 +324,8 @@ fun RootFileBrowserSheet(
                         val isSelectable = item.isDirectory || isImageFile
                         val isAlreadyAdded = isImageFile && normalizedAdded.contains(UsbGadgetEngine.resolveDirectPath(item.path))
                         val isChecked = selectedPaths.contains(item.path)
-                        val guessedOs = if (isIso) IsoInspector.quickGuessByName(item.name) else IsoOsType.DISK_IMAGE
-                        val isWindows = guessedOs == IsoOsType.WINDOWS
-                        val isLinux = guessedOs == IsoOsType.LINUX
+                        val guessedOs = if (isImageFile) IsoInspector.quickGuessByName(item.name) else IsoOsType.DISK_IMAGE
+                        val smartRowIcon = if (isImageFile) PocketSmartIcons.forFile(guessedOs, item.name, isActive = isAlreadyAdded) else null
                         var menuOpen by remember(item.path) { mutableStateOf(false) }
 
                         Surface(
@@ -384,11 +381,7 @@ fun RootFileBrowserSheet(
                                             .background(
                                                 when {
                                                     item.isDirectory -> PocketColors.warningBg
-                                                    isAlreadyAdded -> PocketColors.successBg
-                                                    isWindows -> PocketColors.infoBlueBg
-                                                    isLinux -> PocketColors.successBg
-                                                    isCompressed -> PocketColors.infoBlueBg
-                                                    isImageFile -> PocketColors.accentBg
+                                                    smartRowIcon != null -> smartRowIcon.bg
                                                     else -> PocketColors.surfaceCard
                                                 }
                                             ),
@@ -397,21 +390,13 @@ fun RootFileBrowserSheet(
                                         Icon(
                                             imageVector = when {
                                                 item.isDirectory -> Icons.Rounded.Folder
-                                                isWindows -> Icons.Rounded.Window
-                                                isLinux -> Icons.Rounded.Terminal
-                                                isIso -> Icons.Rounded.Album
-                                                isImg -> Icons.Rounded.Storage
-                                                isCompressed -> Icons.Rounded.FolderOpen
+                                                smartRowIcon != null -> smartRowIcon.icon
                                                 else -> Icons.AutoMirrored.Rounded.InsertDriveFile
                                             },
                                             contentDescription = null,
                                             tint = when {
                                                 item.isDirectory -> PocketColors.warning
-                                                isAlreadyAdded -> PocketColors.success
-                                                isWindows -> PocketColors.infoBlue
-                                                isLinux -> PocketColors.success
-                                                isCompressed -> PocketColors.infoBlue
-                                                isImageFile -> PocketColors.accentSoft
+                                                smartRowIcon != null -> smartRowIcon.tint
                                                 else -> PocketColors.textMuted
                                             },
                                             modifier = Modifier.size(20.dp)
@@ -603,6 +588,7 @@ fun RootFileBrowserSheet(
                         }
                     }
                 }
+            }
             }
         }
     }

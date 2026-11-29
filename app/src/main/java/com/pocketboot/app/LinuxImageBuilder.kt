@@ -1,7 +1,6 @@
 package com.pocketboot.app
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,8 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,7 +80,7 @@ data class LinuxBuildConfig(
     val scheme: PartitionScheme = PartitionScheme.MBR,
     val persistenceGb: Int = 2,
     val style: LinuxPersistenceStyle = LinuxPersistenceStyle.UBUNTU_WRITABLE,
-    val autoMountAfterBuild: Boolean = true,
+    val autoMountAfterBuild: Boolean = false,
     val volumeLabel: String = "",
     val directBlockTarget: OtgUsbDevice? = null
 )
@@ -642,18 +639,9 @@ fun LinuxBuilderSheet(
     var writeMethod by remember(isoFile.path) { mutableStateOf(LinuxWriteMethod.HYBRID_DD) }
     var style by remember(isoFile.path) { mutableStateOf(defaultStyle) }
     var persistGb by remember { mutableIntStateOf(2) }
-    var autoMount by remember { mutableStateOf(true) }
+    var autoMount by remember { mutableStateOf(false) }
+    var customizeVolumeLabel by remember(isoFile.path) { mutableStateOf(false) }
     var maxIsoFileBytes by remember(isoFile.path) { mutableStateOf(0L) }
-    var detectedFatLabel by remember(isoFile.path) { mutableStateOf(IsoInspector.sanitizeFatLabel(isoFile.name.substringBeforeLast('.'), "POCKETBOOT", uppercase = true)) }
-    var volumeLabel by remember(isoFile.path) { mutableStateOf(detectedFatLabel) }
-    var volumeLabelEdited by remember(isoFile.path) { mutableStateOf(false) }
-    LaunchedEffect(isoFile.path) {
-        maxIsoFileBytes = LinuxImageBuilder.inspectMaxFileBytesInIso(context, isoFile.path)
-        val probed = withContext(Dispatchers.IO) { IsoInspector.defaultLinuxFat32Label(isoFile.path, isoFile.name) }
-        detectedFatLabel = probed
-        if (!volumeLabelEdited) volumeLabel = probed
-    }
-
     val defaultOutName = remember(isoFile.name, usbMode) {
         IsoInspector.cleanDefaultUsbImageName(
             isoFile.name,
@@ -661,6 +649,14 @@ fun LinuxBuilderSheet(
         )
     }
     var outputName by remember(defaultOutName) { mutableStateOf(defaultOutName) }
+    var detectedFatLabel by remember(defaultOutName) { mutableStateOf(IsoInspector.sanitizeFatLabel(defaultOutName, "POCKETBOOT", uppercase = true)) }
+    var volumeLabel by remember(defaultOutName) { mutableStateOf(IsoInspector.sanitizeFatLabel(defaultOutName, "POCKETBOOT", uppercase = true)) }
+    var volumeLabelEdited by remember(isoFile.path) { mutableStateOf(false) }
+    LaunchedEffect(isoFile.path) {
+        maxIsoFileBytes = LinuxImageBuilder.inspectMaxFileBytesInIso(context, isoFile.path)
+        val probed = withContext(Dispatchers.IO) { IsoInspector.defaultLinuxFat32Label(isoFile.path, isoFile.name) }
+        detectedFatLabel = probed
+    }
     val fat32Blocked = maxIsoFileBytes > 4_294_967_295L
     var targetExists by remember(isoFile.path) { mutableStateOf(false) }
     var existingTargetAllocBytes by remember(isoFile.path) { mutableStateOf(0L) }
@@ -684,12 +680,15 @@ fun LinuxBuilderSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 PocketScreenTopBar(
                     title = "Linux & Tool USB Builder",
                     subtitle = "${isoFile.name} · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}",
                     subtitleMono = true,
                     icon = Icons.Rounded.Terminal,
+                    iconTint = PocketColors.success,
+                    iconBg = PocketColors.successBg,
                     onBack = { if (!building) onDismiss() },
                     backEnabled = !building
                 )
@@ -721,31 +720,32 @@ fun LinuxBuilderSheet(
                     onStyleChange = { style = it }
                 )
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PocketSectionHeader("Output Image")
-                    OutlinedTextField(
-                        value = outputName.removeSuffix(".img"),
-                        onValueChange = { outputName = it.removeSuffix(".img") },
-                        label = { Text("Image Filename") },
-                        suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
-                    )
-                    AnimatedVisibility(visible = writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
-                        OutlinedTextField(
-                            value = volumeLabel,
-                            onValueChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }.uppercase(Locale.US).take(11) },
-                            label = { Text("FAT32 Volume Label (max 11 chars)") },
-                            placeholder = { Text(detectedFatLabel) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
-                        )
-                    }
+                val syncedLinuxLabel = remember(outputName, volumeLabel, customizeVolumeLabel, detectedFatLabel) {
+                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
+                    IsoInspector.sanitizeFatLabel(raw, fallback = detectedFatLabel, uppercase = true)
                 }
+                UnifiedDriveNameField(
+                    driveName = outputName.removeSuffix(".img"),
+                    onDriveNameChange = { next ->
+                        val cleanDrive = next.removeSuffix(".img")
+                        outputName = cleanDrive
+                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeFatLabel(cleanDrive, fallback = detectedFatLabel, uppercase = true)
+                    },
+                    placeholder = defaultOutName,
+                    effectiveVolumeLabel = syncedLinuxLabel,
+                    fsLabel = if (writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) "FAT32" else "ISO Hybrid",
+                    maxVolumeChars = 11,
+                    customizeVolumeLabel = customizeVolumeLabel && writeMethod == LinuxWriteMethod.EXTRACTED_FAT32,
+                    onToggleCustomizeVolumeLabel = {
+                        if (writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
+                            customizeVolumeLabel = !customizeVolumeLabel
+                            volumeLabelEdited = customizeVolumeLabel
+                            if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
+                        }
+                    },
+                    customVolumeLabel = volumeLabel,
+                    onCustomVolumeLabelChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }.uppercase(Locale.US).take(11) }
+                )
 
                 PocketGroupedCard {
                     PocketToggleRow(
@@ -782,7 +782,7 @@ fun LinuxBuilderSheet(
                                     LinuxBuildConfig(
                                         isoFile, defaultDir, resolvedOutName,
                                         usbMode, writeMethod, PartitionScheme.MBR, persistGb, style, autoMount,
-                                        volumeLabel = volumeLabel.trim().ifBlank { detectedFatLabel }
+                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
                                     )
                                 )
                             },
@@ -795,6 +795,7 @@ fun LinuxBuilderSheet(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -71,10 +71,10 @@ enum class WindowsOsKind(val label: String, val isModernWin11: Boolean, val supp
 }
 
 data class WindowsExperienceConfig(
-    val bypassRequirements: Boolean = true, val bypassMicrosoftAccount: Boolean = true,
-    val disableDataCollection: Boolean = true, val disableBitLocker: Boolean = true,
+    val bypassRequirements: Boolean = false, val bypassMicrosoftAccount: Boolean = false,
+    val disableDataCollection: Boolean = false, val disableBitLocker: Boolean = false,
     val qolImprovements: Boolean = false, val disableSponsoredApps: Boolean = false,
-    val classicContextMenu: Boolean = false, val skipWifiSetup: Boolean = true,
+    val classicContextMenu: Boolean = false, val skipWifiSetup: Boolean = false,
     val createLocalUser: Boolean = false, val localUsername: String = "", val localPassword: String = "",
     val skipOobe: Boolean = false, val useCa2023Bootloaders: Boolean = false,
     val applySkuSiPolicy: Boolean = false, val customPostInstallScriptPath: String = ""
@@ -98,12 +98,24 @@ data class WindowsExperienceConfig(
             bypassRequirements = false, bypassMicrosoftAccount = false, disableDataCollection = false,
             disableBitLocker = false, qolImprovements = false, skipWifiSetup = false
         )
-        fun defaultForOs(osKind: WindowsOsKind): WindowsExperienceConfig = when (osKind) {
-            WindowsOsKind.WIN11, WindowsOsKind.UNKNOWN -> WindowsExperienceConfig()
-            WindowsOsKind.WIN10 -> WindowsExperienceConfig(bypassRequirements = false, bypassMicrosoftAccount = true, disableDataCollection = true, disableBitLocker = true, qolImprovements = false, skipWifiSetup = true)
-            WindowsOsKind.SERVER -> WindowsExperienceConfig(bypassRequirements = false, bypassMicrosoftAccount = false, disableDataCollection = true, disableBitLocker = false, qolImprovements = false, skipWifiSetup = false)
-            WindowsOsKind.WIN81, WindowsOsKind.WIN7 -> stock()
-        }
+        fun defaultForOs(osKind: WindowsOsKind): WindowsExperienceConfig = stock()
+
+        fun win11BypassesPreset(): WindowsExperienceConfig = WindowsExperienceConfig(
+            bypassRequirements = true,
+            bypassMicrosoftAccount = true,
+            disableBitLocker = true,
+            skipWifiSetup = true
+        )
+
+        fun privacyAndLocalPreset(): WindowsExperienceConfig = WindowsExperienceConfig(
+            bypassRequirements = true,
+            bypassMicrosoftAccount = true,
+            disableDataCollection = true,
+            disableBitLocker = true,
+            qolImprovements = true,
+            disableSponsoredApps = true,
+            skipWifiSetup = true
+        )
     }
 }
 
@@ -1509,6 +1521,10 @@ fun WindowsTwoPaneCustomizer(
                 }
             }
             val isStock = expCount == 0 && winUtilCount == 0
+            val bypassPreset = remember { WindowsExperienceConfig.win11BypassesPreset() }
+            val privacyPreset = remember { WindowsExperienceConfig.privacyAndLocalPreset() }
+            val isBypassPreset = experience == bypassPreset && winUtilCount == 0
+            val isPrivacyPreset = experience == privacyPreset && winUtilCount == 0
             Surface(
                 modifier = Modifier.bounceClick { onExperienceChange(WindowsExperienceConfig.stock()); onWinUtilChange(WinUtilTweaksConfig()) },
                 shape = RoundedCornerShape(9.dp),
@@ -1516,11 +1532,39 @@ fun WindowsTwoPaneCustomizer(
                 border = BorderStroke(0.75.dp, if (isStock) PocketColors.success else PocketColors.border)
             ) {
                 Text(
-                    text = "Stock (No Tweaks)",
+                    text = "Stock (Default)",
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isStock) PocketColors.success else PocketColors.textSecondary
                 )
+            }
+            if (osKind == WindowsOsKind.WIN11 || osKind == WindowsOsKind.WIN10 || osKind == WindowsOsKind.UNKNOWN) {
+                Surface(
+                    modifier = Modifier.bounceClick { onExperienceChange(bypassPreset); onWinUtilChange(WinUtilTweaksConfig()) },
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isBypassPreset) PocketColors.accentBg else PocketColors.surfaceInput,
+                    border = BorderStroke(0.75.dp, if (isBypassPreset) PocketColors.accent else PocketColors.border)
+                ) {
+                    Text(
+                        text = "Win 11 Bypasses",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isBypassPreset) PocketColors.accentSoft else PocketColors.textSecondary
+                    )
+                }
+                Surface(
+                    modifier = Modifier.bounceClick { onExperienceChange(privacyPreset); onWinUtilChange(WinUtilTweaksConfig()) },
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (isPrivacyPreset) PocketColors.infoBlueBg else PocketColors.surfaceInput,
+                    border = BorderStroke(0.75.dp, if (isPrivacyPreset) PocketColors.infoBlue else PocketColors.border)
+                ) {
+                    Text(
+                        text = "Privacy + Local",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPrivacyPreset) PocketColors.infoBlue else PocketColors.textSecondary
+                    )
+                }
             }
             presets.forEach { preset ->
                 Surface(shape = RoundedCornerShape(9.dp), color = PocketColors.surfaceSubtle, border = BorderStroke(0.75.dp, PocketColors.border)) {

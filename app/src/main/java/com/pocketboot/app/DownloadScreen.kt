@@ -606,6 +606,8 @@ fun DownloadScreen(
     existingFileNames: Set<String>,
     externalSyncNonce: Int = 0,
     externalReposNonce: Int = 0,
+    onConsumeSyncNonce: () -> Unit = {},
+    onConsumeReposNonce: () -> Unit = {},
     onUpdateSettings: (AppSettings) -> Unit,
     onStartTurboDownload: (title: String, url: String, fileName: String, approxBytes: Long, expectedSha256: String, refreshSourceKey: String) -> Unit,
     onAppendLog: (LogEntry) -> Unit,
@@ -678,10 +680,16 @@ fun DownloadScreen(
         }
     }
     LaunchedEffect(externalSyncNonce) {
-        if (externalSyncNonce > 0 && !syncing) syncCatalogs(showToast = true)
+        if (externalSyncNonce > 0) {
+            onConsumeSyncNonce()
+            if (!syncing) syncCatalogs(showToast = true)
+        }
     }
     LaunchedEffect(externalReposNonce) {
-        if (externalReposNonce > 0) showReposDialog = true
+        if (externalReposNonce > 0) {
+            onConsumeReposNonce()
+            showReposDialog = true
+        }
     }
 
     val dynamicCategories = remember(distroList) {
@@ -1057,6 +1065,13 @@ fun DownloadScreen(
             turboConnections = settings.downloadConnections,
             defaultDir = defaultDir,
             existingFileNames = existingFileNames,
+            preferredSourceName = settings.preferredWindowsSource,
+            preferredArch = settings.preferredWindowsArch,
+            onSaveWinPrefs = { srcName, arch ->
+                if (settings.preferredWindowsSource != srcName || settings.preferredWindowsArch != arch) {
+                    onUpdateSettings(settings.copy(preferredWindowsSource = srcName, preferredWindowsArch = arch))
+                }
+            },
             onAppendLog = onAppendLog,
             onDismiss = { selectedWindowsFamily = null },
             onStartDirectDownload = { title, url, fileName, sha, refreshKey ->
@@ -1119,15 +1134,15 @@ fun DownloadScreen(
                                 PocketStatusBadge("Saved", PocketColors.success, PocketColors.successBg)
                             } else {
                                 Surface(
-                                    modifier = Modifier.bounceClick(enabled = !anyDownloadActive) {
+                                    modifier = Modifier.bounceClick {
                                         selectedDistroForVersion = null
                                         onStartTurboDownload("${iso.title} (${ver.label})", ver.url, ver.fileName, ver.approxBytes, ver.sha256, "")
                                     },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (!anyDownloadActive) PocketColors.accentBg else PocketColors.surfaceSubtle,
-                                    border = BorderStroke(0.75.dp, if (!anyDownloadActive) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)
+                                    color = if (anyDownloadActive) PocketColors.infoBlueBg else PocketColors.accentBg,
+                                    border = BorderStroke(0.75.dp, if (anyDownloadActive) PocketColors.infoBlue else PocketColors.accent.copy(alpha = 0.55f))
                                 ) {
-                                    Text("Download", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (!anyDownloadActive) PocketColors.accentSoft else PocketColors.textMuted)
+                                    Text(if (anyDownloadActive) "Queue" else "Download", modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (anyDownloadActive) PocketColors.infoBlue else PocketColors.accentSoft)
                                 }
                             }
                         }
@@ -1392,14 +1407,10 @@ private fun DistroCatalogCard(
 ) {
     val versions = iso.effectiveVersions
     val anyInLibrary = versions.any { existingFileNames.contains(it.fileName.lowercase()) }
-    val (icon, tint, iconBg) = when (iso.category.lowercase()) {
-        "linux" -> Triple(Icons.Rounded.Terminal, PocketColors.success, PocketColors.successBg)
-        "server" -> Triple(Icons.Rounded.Dns, PocketColors.violet, PocketColors.violetBg)
-        "security" -> Triple(Icons.Rounded.Security, PocketColors.danger, PocketColors.dangerBg)
-        "rescue" -> Triple(Icons.Rounded.BuildCircle, PocketColors.warning, PocketColors.warningBg)
-        "lightweight", "utility" -> Triple(Icons.Rounded.Memory, PocketColors.infoBlue, PocketColors.infoBlueBg)
-        else -> Triple(Icons.Rounded.Album, PocketColors.accentSoft, PocketColors.accentBg)
-    }
+    val catSpec = PocketSmartIcons.forCategory(iso.category)
+    val icon = catSpec.icon
+    val tint = catSpec.tint
+    val iconBg = catSpec.bg
 
     Surface(
         modifier = Modifier

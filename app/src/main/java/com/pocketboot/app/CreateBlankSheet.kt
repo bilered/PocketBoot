@@ -64,7 +64,7 @@ fun CreateBlankSheetContent(
     var isCustomSize by remember { mutableStateOf(false) }
     var customSizeText by remember { mutableStateOf("2") }
     var customUnit by remember { mutableStateOf(SizeUnit.GB) }
-    var mountImmediately by remember { mutableStateOf(true) }
+    var mountImmediately by remember { mutableStateOf(false) }
 
     val trimmedName = fileName.trim()
     val isNameValid = trimmedName.isNotEmpty() && !trimmedName.contains('/') && !trimmedName.contains('\\')

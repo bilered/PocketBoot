@@ -30,7 +30,9 @@ class AppPrefsBackupTest {
             autoVerifySha256 = false,
             buildThermalProfile = BuildThermalProfile.COOL,
             autoThermalCooldown = false,
-            keepScreenAwakeDuringBuilds = true
+            keepScreenAwakeDuringBuilds = true,
+            preferredWindowsSource = "MICROSOFT_CDN",
+            preferredWindowsArch = "ARM64"
         )
 
         val json = AppPrefs.exportBackupJson(original)
@@ -49,6 +51,8 @@ class AppPrefsBackupTest {
         assertEquals("Workstation", restored.autounattendPresets.first().name)
         assertEquals(1, restored.systemTweaksPresets.size)
         assertEquals(listOf("telemetry", "edge"), restored.systemTweaksSearchHistory)
+        assertEquals("MICROSOFT_CDN", restored.preferredWindowsSource)
+        assertEquals("ARM64", restored.preferredWindowsArch)
     }
 
     @Test

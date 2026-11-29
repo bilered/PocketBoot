@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import java.util.concurrent.CopyOnWriteArrayList
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -78,6 +79,34 @@ data class PendingResumableDownload(
         get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+data class DownloadChunkInfo(
+    val index: Int,
+    val startByte: Long,
+    val endByte: Long,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speedBytesPerSec: Long,
+    val status: String
+) {
+    val progress: Float
+        get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+data class QueuedDownloadRequest(
+    val id: String,
+    val title: String,
+    val url: String,
+    val fileName: String,
+    val targetDir: String,
+    val targetMultiBootPath: String = "",
+    val approxBytes: Long = 0L,
+    val expectedSha256: String = "",
+    val refreshSourceKey: String = "",
+    val connections: Int = 8,
+    val autoMount: Boolean = false,
+    val autoVerifySha256: Boolean = true
+)
+
 data class TurboDownloadState(
     val title: String,
     val fileName: String,
@@ -87,6 +116,9 @@ data class TurboDownloadState(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
+    val peakSpeedBytesPerSec: Long = 0L,
+    val avgSpeedBytesPerSec: Long = 0L,
+    val elapsedSeconds: Long = 0L,
     val etaSeconds: Long = -1L,
     val activeThreads: Int = 1,
     val supportsRange: Boolean = false,
@@ -94,7 +126,11 @@ data class TurboDownloadState(
     val isVerifying: Boolean = false,
     val isInjectingMultiBoot: Boolean = false,
     val statusText: String = "Connecting...",
-    val refreshSourceKey: String = ""
+    val refreshSourceKey: String = "",
+    val finalHost: String = "",
+    val expectedSha256: String = "",
+    val speedHistory: List<Long> = emptyList(),
+    val chunks: List<DownloadChunkInfo> = emptyList()
 ) {
     val progress: Float
         get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
@@ -210,6 +246,24 @@ object FastIsoDownloader {
     private val _lastCompletion = MutableStateFlow<DownloadCompletionEvent?>(null)
     val lastCompletion: StateFlow<DownloadCompletionEvent?> = _lastCompletion.asStateFlow()
 
+    private val _queue = MutableStateFlow<List<QueuedDownloadRequest>>(emptyList())
+    val queue: StateFlow<List<QueuedDownloadRequest>> = _queue.asStateFlow()
+
+    private class MutableChunkRange(
+        val index: Int,
+        val start: Long,
+        val end: AtomicLong,
+        val cursor: AtomicLong,
+        @Volatile var status: String = "Active",
+        @Volatile var speedBps: Long = 0L
+    )
+
+    private val chunkLock = Any()
+    private val activeChunkRanges = CopyOnWriteArrayList<MutableChunkRange>()
+    private var downloadStartedAtMs: Long = 0L
+    private val MAX_WORK_STEAL_CHUNKS = 24
+    private val MIN_STEAL_REMAINING_BYTES = 16L * 1024L * 1024L
+
     private var currentJob: Job? = null
     private val pausedFlag = AtomicBoolean(false)
     private val cancelledFlag = AtomicBoolean(false)
@@ -222,7 +276,7 @@ object FastIsoDownloader {
     @Volatile private var cachedFinalUrl: String = ""
     private var cachedTotalBytes: Long = 0L
     private var cachedThreads: Int = 8
-    private var cachedAutoMount: Boolean = true
+    private var cachedAutoMount: Boolean = false
     private var cachedAutoVerifySha256: Boolean = true
     private var cachedExpectedSha256: String = ""
     private var cachedTargetMultiBootPath: String = ""
@@ -338,11 +392,81 @@ object FastIsoDownloader {
         }.getOrDefault(false)
     }
 
+    fun enqueue(req: QueuedDownloadRequest): Boolean {
+        val cur = _queue.value
+        if (cur.any { it.fileName.equals(req.fileName, ignoreCase = true) || it.url == req.url }) return false
+        _queue.value = cur + req
+        return true
+    }
+
+    fun removeFromQueue(id: String) {
+        _queue.value = _queue.value.filterNot { it.id == id }
+    }
+
+    fun clearQueue() {
+        _queue.value = emptyList()
+    }
+
+    fun refreshLinkNow(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
+        val cur = _state.value
+        if (cur == null || cachedRefreshSourceKey.isBlank()) {
+            onResult(false, "This download does not support automatic URL refresh.")
+            return
+        }
+        scope.launch {
+            val ok = tryRefreshExpiredUrl(cachedFinalUrl.ifBlank { cur.url }, System.currentTimeMillis() + 1000L)
+            onResult(ok, if (ok) "Refreshed signed download URL cleanly." else "Could not refresh download link right now.")
+        }
+    }
+
+    internal fun computeTailSplitRange(cursor: Long, end: Long, minRemainingBytes: Long = MIN_STEAL_REMAINING_BYTES): Triple<Long, Long, Long>? {
+        val rem = end - cursor + 1L
+        if (rem < minRemainingBytes) return null
+        val mid = ((cursor + rem / 2L) / 4096L) * 4096L
+        if (mid <= cursor + 4096L || mid >= end - 4096L) return null
+        return Triple(mid - 1L, mid, end)
+    }
+
+    private fun extractHostLabel(urlStr: String): String = runCatching {
+        URL(urlStr).host.orEmpty()
+    }.getOrDefault("")
+
+    private fun syncLegacyArraysFromRanges() {
+        synchronized(chunkLock) {
+            if (activeChunkRanges.isEmpty()) return
+            val snap = activeChunkRanges.toList()
+            chunkStarts = LongArray(snap.size) { snap[it].start }
+            chunkEnds = LongArray(snap.size) { snap[it].end.get() }
+            chunkCursors = AtomicLongArray(LongArray(snap.size) { snap[it].cursor.get() })
+        }
+    }
+
+    private fun initActiveChunkRangesFromArrays() {
+        synchronized(chunkLock) {
+            activeChunkRanges.clear()
+            for (i in chunkStarts.indices) {
+                val s = chunkStarts[i]
+                val e = chunkEnds[i]
+                val c = if (i < chunkCursors.length()) chunkCursors.get(i) else s
+                activeChunkRanges.add(
+                    MutableChunkRange(
+                        index = i,
+                        start = s,
+                        end = AtomicLong(e),
+                        cursor = AtomicLong(c),
+                        status = if (c > e) "Done" else "Active"
+                    )
+                )
+            }
+        }
+    }
+
     @Synchronized
     private fun saveSidecarMeta() {
         val cur = _state.value ?: return
         val part = stagingFile ?: return
         val meta = sidecarFile ?: return
+        syncLegacyArraysFromRanges()
         val cursors = chunkCursors
         if (!cur.supportsRange || chunkStarts.isEmpty() || cursors.length() < chunkStarts.size) return
         runCatching {
@@ -551,7 +675,7 @@ object FastIsoDownloader {
         expectedSha256: String = "",
         refreshSourceKey: String = "",
         connections: Int = 8,
-        autoMount: Boolean = true,
+        autoMount: Boolean = false,
         autoVerifySha256: Boolean = true,
         onComplete: (DownloadCompletionEvent) -> Unit,
         onError: (String) -> Unit,
@@ -636,6 +760,7 @@ object FastIsoDownloader {
                 stagingFile = tmpFile
                 sidecarFile = metaFile
 
+                synchronized(chunkLock) { activeChunkRanges.clear() }
                 if (useThreads > 1 && probe.totalBytes > 0L) {
                     RandomAccessFile(tmpFile, "rw").use { it.setLength(probe.totalBytes) }
                     chunkStarts = LongArray(useThreads)
@@ -650,6 +775,7 @@ object FastIsoDownloader {
                         initCursors.set(i, s)
                     }
                     chunkCursors = initCursors
+                    initActiveChunkRangesFromArrays()
                 } else {
                     chunkStarts = longArrayOf(0L)
                     chunkEnds = longArrayOf(if (probe.totalBytes > 0L) probe.totalBytes - 1L else -1L)
@@ -686,7 +812,7 @@ object FastIsoDownloader {
         val eArr = obj.optJSONArray("chunkEnds") ?: return null
         val cArr = obj.optJSONArray("chunkCursors") ?: return null
         val n = sArr.length()
-        if (n !in 1..16 || eArr.length() != n || cArr.length() != n) return null
+        if (n !in 1..MAX_WORK_STEAL_CHUNKS || eArr.length() != n || cArr.length() != n) return null
         val starts = LongArray(n)
         val ends = LongArray(n)
         val cursors = LongArray(n)
@@ -813,7 +939,16 @@ object FastIsoDownloader {
         currentJob?.cancel()
         currentJob = null
         saveSidecarMeta()
-        val pausedState = cur.copy(isPaused = true, speedBytesPerSec = 0L, etaSeconds = -1L, statusText = "Paused")
+        val pausedChunks = cur.chunks.map { ch ->
+            if (ch.status == "Done") ch else ch.copy(status = "Paused", speedBytesPerSec = 0L)
+        }
+        val pausedState = cur.copy(
+            isPaused = true,
+            speedBytesPerSec = 0L,
+            etaSeconds = -1L,
+            statusText = "Paused",
+            chunks = pausedChunks
+        )
         _state.value = pausedState
         cachedContext?.let {
             TurboDownloadService.pauseLocks(it)
@@ -871,6 +1006,7 @@ object FastIsoDownloader {
         pausedFlag.set(false)
         currentJob?.cancel()
         currentJob = null
+        synchronized(chunkLock) { activeChunkRanges.clear() }
         if (deleteTemp) {
             runCatching { stagingFile?.delete() }
             runCatching { sidecarFile?.delete() }
@@ -884,13 +1020,24 @@ object FastIsoDownloader {
 
     private suspend fun runDownloadWorkers(threadCount: Int, useRanges: Boolean) {
         val tmpFile = stagingFile ?: throw IllegalStateException("Missing staging file")
-        val initialDone = (0 until threadCount).sumOf { i -> (chunkCursors.get(i) - chunkStarts[i]).coerceAtLeast(0L) }
+        if (useRanges && cachedTotalBytes > 0L) {
+            initActiveChunkRangesFromArrays()
+        } else {
+            synchronized(chunkLock) { activeChunkRanges.clear() }
+        }
+        val initialDone = if (activeChunkRanges.isNotEmpty()) {
+            activeChunkRanges.sumOf { (it.cursor.get() - it.start).coerceAtLeast(0L) }
+        } else 0L
         val totalDownloaded = AtomicLong(initialDone)
+        downloadStartedAtMs = System.currentTimeMillis()
 
         val meterJob = scope.launch {
             var lastBytes = totalDownloaded.get()
             var lastTime = System.currentTimeMillis()
             var smoothedSpeed = 0.0
+            var peakSpeed = 0L
+            val speedBuf = ArrayDeque<Long>(26)
+            val prevChunkCursors = HashMap<Int, Long>()
             var tickCounter = 0
             while (isActive && !pausedFlag.get() && !cancelledFlag.get()) {
                 delay(400L)
@@ -899,18 +1046,55 @@ object FastIsoDownloader {
                 val curBytes = totalDownloaded.get()
                 val dt = (now - lastTime).coerceAtLeast(1L)
                 val instant = ((curBytes - lastBytes).coerceAtLeast(0L) * 1000.0) / dt.toDouble()
-                smoothedSpeed = if (smoothedSpeed == 0.0) instant else (smoothedSpeed * 0.65 + instant * 0.35)
+                smoothedSpeed = if (smoothedSpeed == 0.0) instant else (smoothedSpeed * 0.72 + instant * 0.28)
                 lastBytes = curBytes
                 lastTime = now
 
                 val curState = _state.value ?: break
                 val speed = smoothedSpeed.toLong()
+                if (speed > peakSpeed) peakSpeed = speed
+                if (speedBuf.size >= 24) speedBuf.removeFirst()
+                speedBuf.addLast(speed)
+
+                val elapsedSec = ((now - downloadStartedAtMs) / 1000L).coerceAtLeast(1L)
+                val sessionBytes = (curBytes - initialDone).coerceAtLeast(0L)
+                val avgSpeed = sessionBytes / elapsedSec
+                val etaBasis = if (speed > 1024L) speed else avgSpeed
                 val remaining = (curState.totalBytes - curBytes).coerceAtLeast(0L)
-                val eta = if (speed > 1024L && curState.totalBytes > 0L) remaining / speed else -1L
+                val eta = if (etaBasis > 1024L && curState.totalBytes > 0L) remaining / etaBasis else -1L
+
+                val chunkSnaps = activeChunkRanges.sortedBy { it.start }.map { r ->
+                    val endVal = r.end.get()
+                    val curVal = r.cursor.get().coerceAtMost(endVal + 1L)
+                    val prevC = prevChunkCursors.put(r.index, curVal) ?: curVal
+                    val cSpd = ((curVal - prevC).coerceAtLeast(0L) * 1000L) / dt
+                    r.speedBps = cSpd
+                    val cTotal = (endVal - r.start + 1L).coerceAtLeast(0L)
+                    val cDone = (curVal - r.start).coerceIn(0L, cTotal)
+                    DownloadChunkInfo(
+                        index = r.index,
+                        startByte = r.start,
+                        endByte = endVal,
+                        downloadedBytes = cDone,
+                        totalBytes = cTotal,
+                        speedBytesPerSec = cSpd,
+                        status = if (cDone >= cTotal && cTotal > 0L) "Done" else r.status
+                    )
+                }
+                val liveActiveCount = chunkSnaps.count { it.status == "Active" || it.status == "Retrying" }.coerceAtLeast(if (curState.isPaused) 0 else 1)
+
                 val updated = curState.copy(
                     downloadedBytes = curBytes,
                     speedBytesPerSec = speed,
-                    etaSeconds = eta
+                    peakSpeedBytesPerSec = peakSpeed,
+                    avgSpeedBytesPerSec = avgSpeed,
+                    elapsedSeconds = elapsedSec,
+                    etaSeconds = eta,
+                    activeThreads = if (chunkSnaps.isNotEmpty()) liveActiveCount else curState.activeThreads,
+                    finalHost = extractHostLabel(cachedFinalUrl.ifBlank { curState.url }),
+                    expectedSha256 = cachedExpectedSha256,
+                    speedHistory = speedBuf.toList(),
+                    chunks = chunkSnaps
                 )
                 _state.value = updated
                 if (tickCounter % 2 == 0) {
@@ -923,11 +1107,18 @@ object FastIsoDownloader {
         }
 
         try {
-            if (useRanges && threadCount >= 1 && cachedTotalBytes > 0L && chunkStarts.size >= threadCount) {
+            if (useRanges && activeChunkRanges.isNotEmpty() && cachedTotalBytes > 0L) {
+                val initialSnapshot = activeChunkRanges.toList()
                 coroutineScope {
-                    (0 until threadCount).map { idx ->
+                    initialSnapshot.map { range ->
                         async(Dispatchers.IO) {
-                            downloadChunkWithRetries(tmpFile, idx, totalDownloaded)
+                            var currentRange: MutableChunkRange? = range
+                            while (currentRange != null && !pausedFlag.get() && !cancelledFlag.get()) {
+                                downloadChunkRangeWithRetries(tmpFile, currentRange, totalDownloaded)
+                                if (pausedFlag.get() || cancelledFlag.get()) break
+                                currentRange.status = "Done"
+                                currentRange = tryStealTailChunk()
+                            }
                         }
                     }.awaitAll()
                 }
@@ -1075,9 +1266,12 @@ object FastIsoDownloader {
             checksumStatus = checksumStatus,
             autoMount = cachedAutoMount
         )
+        synchronized(chunkLock) { activeChunkRanges.clear() }
         _lastCompletion.value = completion
         _state.value = null
-        TurboDownloadService.stop(ctx)
+        if (_queue.value.isEmpty()) {
+            TurboDownloadService.stop(ctx)
+        }
 
         val notifSub = when {
             injectedMultiBoot != null -> "Added to ${injectedMultiBoot.substringAfterLast('/')}"
@@ -1087,6 +1281,34 @@ object FastIsoDownloader {
         }
         NotificationHelper.showDownloadComplete(ctx, finalState.title, notifSub)
         cachedOnComplete?.invoke(completion)
+
+        val nextQueued = _queue.value.firstOrNull()
+        if (nextQueued != null && !cancelledFlag.get()) {
+            _queue.value = _queue.value.drop(1)
+            val onComp = cachedOnComplete
+            val onErr = cachedOnError
+            val onLg = cachedOnLog
+            currentJob = null
+            if (onComp != null && onErr != null && onLg != null) {
+                start(
+                    context = ctx,
+                    title = nextQueued.title,
+                    url = nextQueued.url,
+                    fileName = nextQueued.fileName,
+                    targetDir = nextQueued.targetDir,
+                    targetMultiBootPath = nextQueued.targetMultiBootPath,
+                    approxBytes = nextQueued.approxBytes,
+                    expectedSha256 = nextQueued.expectedSha256,
+                    refreshSourceKey = nextQueued.refreshSourceKey,
+                    connections = nextQueued.connections,
+                    autoMount = nextQueued.autoMount,
+                    autoVerifySha256 = nextQueued.autoVerifySha256,
+                    onComplete = onComp,
+                    onError = onErr,
+                    onLog = onLg
+                )
+            }
+        }
     }
 
     private fun extractImageFromZipArchive(context: Context, zipPath: String, targetDir: String): String? = runCatching {
@@ -1203,18 +1425,43 @@ object FastIsoDownloader {
         }
     }
 
-    private suspend fun downloadChunkWithRetries(file: File, idx: Int, totalCounter: AtomicLong) {
-        val end = chunkEnds[idx]
+    private fun tryStealTailChunk(): MutableChunkRange? {
+        synchronized(chunkLock) {
+            if (activeChunkRanges.size >= MAX_WORK_STEAL_CHUNKS) return null
+            val victim = activeChunkRanges
+                .filter { it.status == "Active" || it.status == "Retrying" }
+                .maxByOrNull { it.end.get() - it.cursor.get() + 1L }
+                ?: return null
+            val split = computeTailSplitRange(victim.cursor.get(), victim.end.get()) ?: return null
+            victim.end.set(split.first)
+            val stolen = MutableChunkRange(
+                index = activeChunkRanges.size,
+                start = split.second,
+                end = AtomicLong(split.third),
+                cursor = AtomicLong(split.second),
+                status = "Active"
+            )
+            activeChunkRanges.add(stolen)
+            logDl("Split tail of chunk #${victim.index + 1} -> spawned helper #${stolen.index + 1}")
+            return stolen
+        }
+    }
+
+    private suspend fun downloadChunkRangeWithRetries(file: File, range: MutableChunkRange, totalCounter: AtomicLong) {
+        val idx = range.index
         var attempt = 0
         var refreshCount = 0
         val buf = ByteArray(262_144)
-        while (chunkCursors.get(idx) <= end && !pausedFlag.get() && !cancelledFlag.get()) {
+        while (range.cursor.get() <= range.end.get() && !pausedFlag.get() && !cancelledFlag.get()) {
+            range.status = if (attempt > 0) "Retrying" else "Active"
             val usedUrl = cachedFinalUrl
             val reqStartedMs = System.currentTimeMillis()
             var needRefresh = false
             try {
-                val startPos = chunkCursors.get(idx)
-                val conn = openFollowingRedirects(usedUrl, "GET", rangeHeader = "bytes=$startPos-$end")
+                val startPos = range.cursor.get()
+                val reqEnd = range.end.get()
+                if (startPos > reqEnd) break
+                val conn = openFollowingRedirects(usedUrl, "GET", rangeHeader = "bytes=$startPos-$reqEnd")
                 try {
                     val code = conn.responseCode
                     if (startPos > 0L && code == 200) {
@@ -1222,27 +1469,27 @@ object FastIsoDownloader {
                     }
                     if (code in listOf(401, 403, 404, 410) && cachedRefreshSourceKey.isNotBlank() && refreshCount < 3) {
                         needRefresh = true
-                    } else {
-                        if (code != 206 && code != 200) {
-                            throw IllegalStateException("HTTP $code on chunk $idx")
-                        }
+                    } else if (code != 206 && code != 200) {
+                        throw IllegalStateException("HTTP $code on chunk $idx")
                     }
                     if (!needRefresh) {
-                    RandomAccessFile(file, "rw").use { raf ->
-                        raf.seek(startPos)
-                        conn.inputStream.use { input ->
-                            while (!pausedFlag.get() && !cancelledFlag.get()) {
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                val remainingInChunk = (end - chunkCursors.get(idx) + 1L).coerceAtLeast(0L)
-                                val toWrite = minOf(read.toLong(), remainingInChunk).toInt()
-                                if (toWrite <= 0) break
-                                raf.write(buf, 0, toWrite)
-                                chunkCursors.addAndGet(idx, toWrite.toLong())
-                                totalCounter.addAndGet(toWrite.toLong())
+                        RandomAccessFile(file, "rw").use { raf ->
+                            raf.seek(startPos)
+                            conn.inputStream.use { input ->
+                                while (!pausedFlag.get() && !cancelledFlag.get()) {
+                                    val dynamicEnd = range.end.get()
+                                    val remainingInChunk = (dynamicEnd - range.cursor.get() + 1L).coerceAtLeast(0L)
+                                    if (remainingInChunk <= 0L) break
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    val toWrite = minOf(read.toLong(), remainingInChunk).toInt()
+                                    if (toWrite <= 0) break
+                                    raf.write(buf, 0, toWrite)
+                                    range.cursor.addAndGet(toWrite.toLong())
+                                    totalCounter.addAndGet(toWrite.toLong())
+                                }
                             }
                         }
-                    }
                     }
                 } finally {
                     conn.disconnect()
@@ -1255,7 +1502,7 @@ object FastIsoDownloader {
                     }
                     throw IllegalStateException("Signed download link expired and could not be refreshed on chunk $idx")
                 }
-                if (chunkCursors.get(idx) <= startPos && !pausedFlag.get() && !cancelledFlag.get()) {
+                if (range.cursor.get() <= startPos && range.cursor.get() <= range.end.get() && !pausedFlag.get() && !cancelledFlag.get()) {
                     throw IllegalStateException("Server closed stream with 0 bytes read on chunk $idx")
                 }
                 attempt = 0
@@ -1264,10 +1511,12 @@ object FastIsoDownloader {
             } catch (e: Exception) {
                 if (pausedFlag.get() || cancelledFlag.get()) return
                 attempt++
+                range.status = "Retrying"
                 if (attempt > 5) throw e
                 delay(700L * attempt)
             }
         }
+        range.status = if (range.cursor.get() > range.end.get()) "Done" else "Paused"
     }
 
     private fun downloadSingleStream(file: File, totalCounter: AtomicLong) {

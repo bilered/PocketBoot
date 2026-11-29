@@ -33,8 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,7 +84,7 @@ data class WindowsBuildConfig(
     val experience: WindowsExperienceConfig = WindowsExperienceConfig(),
     val winUtil: WinUtilTweaksConfig = WinUtilTweaksConfig(),
     val eiCfgUnlock: Boolean = false,
-    val extraDriversDir: String = "", val extraDriverPackDirs: List<String> = emptyList(), val autoMountAfterBuild: Boolean = true,
+    val extraDriversDir: String = "", val extraDriverPackDirs: List<String> = emptyList(), val autoMountAfterBuild: Boolean = false,
     val volumeLabel: String = "",
     val directBlockTarget: OtgUsbDevice? = null
 )
@@ -1187,8 +1185,8 @@ fun WindowsBuilderSheet(
     var customizerExpanded by remember(isoFile.path) { mutableStateOf(false) }
     var showEditionPickerDialog by remember(isoFile.path) { mutableStateOf(false) }
     var effectiveOs by remember(isoFile.path, detectedOs) { mutableStateOf(detectedOs) }
-    val defaultVolLabel = remember(effectiveOs) { IsoInspector.defaultWindowsVolumeLabel(effectiveOs, isFat32 = false) }
-    var volumeLabel by remember(isoFile.path) { mutableStateOf(IsoInspector.defaultWindowsVolumeLabel(detectedOs, isFat32 = false)) }
+    val defaultVolLabel = remember(baseName) { IsoInspector.sanitizeNtfsLabel(baseName, "POCKETBOOT") }
+    var volumeLabel by remember(isoFile.path) { mutableStateOf(defaultVolLabel) }
     var volumeLabelEdited by remember(isoFile.path) { mutableStateOf(false) }
     var scheme by remember(isoFile.path) { mutableStateOf(defaultScheme) }
     var editions by remember(isoFile.path) { mutableStateOf<List<WindowsEditionItem>>(emptyList()) }
@@ -1203,7 +1201,8 @@ fun WindowsBuilderSheet(
     var showDriverPackManager by remember { mutableStateOf(false) }
     var driverPackReloadNonce by remember { mutableIntStateOf(0) }
     var showDriversFolderPicker by remember { mutableStateOf(false) }
-    var autoMount by remember { mutableStateOf(true) }
+    var autoMount by remember { mutableStateOf(false) }
+    var customizeVolumeLabel by remember(isoFile.path) { mutableStateOf(false) }
 
     var driversBytes by remember(isoFile.path) { mutableStateOf(0L) }
     var targetExists by remember(isoFile.path) { mutableStateOf(false) }
@@ -1217,9 +1216,6 @@ fun WindowsBuilderSheet(
             val inferred = WindowsCustomizationEngine.detectWindowsOsKind(foundEditions.first().name)
             if (inferred != WindowsOsKind.UNKNOWN) {
                 effectiveOs = inferred
-                if (!volumeLabelEdited) {
-                    volumeLabel = IsoInspector.defaultWindowsVolumeLabel(inferred, isFat32 = false)
-                }
             }
         }
         inspectingEditions = false
@@ -1256,12 +1252,15 @@ fun WindowsBuilderSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = PocketColors.bgCanvas) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 PocketScreenTopBar(
                     title = "Windows USB Builder",
                     subtitle = "${effectiveOs.label} ($detectedArch) · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}",
                     subtitleMono = true,
                     icon = Icons.Rounded.Window,
+                    iconTint = PocketColors.infoBlue,
+                    iconBg = PocketColors.infoBlueBg,
                     onBack = { if (!building) onDismiss() },
                     backEnabled = !building
                 )
@@ -1377,32 +1376,30 @@ fun WindowsBuilderSheet(
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PocketSectionHeader("Output Image")
-                    OutlinedTextField(
-                        value = outputName.removeSuffix(".img"),
-                        onValueChange = { outputName = it.removeSuffix(".img") },
-                        label = { Text("Image Filename") },
-                        suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
-                    )
-                    OutlinedTextField(
-                        value = volumeLabel,
-                        onValueChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(32) },
-                        label = { Text("USB Volume Label") },
-                        placeholder = { Text(defaultVolLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedContainerColor = PocketColors.surfaceCard, unfocusedContainerColor = PocketColors.surfaceCard, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary)
-                    )
-                    if (volumeLabel.trim().length > IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX) {
-                        Text("Over ${IsoInspector.EXPLORER_SINGLE_LINE_SAFE_MAX} chars may wrap in Explorer Tiles view.", fontSize = 11.sp, color = PocketColors.warning)
-                    }
+                val syncedVolLabel = remember(outputName, volumeLabel, customizeVolumeLabel, defaultVolLabel) {
+                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
+                    IsoInspector.sanitizeNtfsLabel(raw, defaultVolLabel)
                 }
+                UnifiedDriveNameField(
+                    driveName = outputName.removeSuffix(".img"),
+                    onDriveNameChange = { next ->
+                        val cleanDrive = next.removeSuffix(".img")
+                        outputName = cleanDrive
+                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeNtfsLabel(cleanDrive, defaultVolLabel)
+                    },
+                    placeholder = baseName,
+                    effectiveVolumeLabel = syncedVolLabel,
+                    fsLabel = "NTFS",
+                    maxVolumeChars = 32,
+                    customizeVolumeLabel = customizeVolumeLabel,
+                    onToggleCustomizeVolumeLabel = {
+                        customizeVolumeLabel = !customizeVolumeLabel
+                        volumeLabelEdited = customizeVolumeLabel
+                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
+                    },
+                    customVolumeLabel = volumeLabel,
+                    onCustomVolumeLabelChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(32) }
+                )
 
                 PocketGroupedCard {
                     PocketToggleRow(
@@ -1443,7 +1440,7 @@ fun WindowsBuilderSheet(
                                         extraDriversDir = extraDriversDir,
                                         extraDriverPackDirs = selectedDriverPackDirs.toList(),
                                         autoMountAfterBuild = autoMount,
-                                        volumeLabel = volumeLabel.trim().ifBlank { defaultVolLabel }
+                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
                                     )
                                 )
                             },
@@ -1456,6 +1453,7 @@ fun WindowsBuilderSheet(
                         }
                     }
                 }
+            }
             }
         }
     }

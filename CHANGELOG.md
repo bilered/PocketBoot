@@ -1,3 +1,34 @@
+## v4.12.0 (r6, 2026-11-29) — Deep Recheck Fixes (Work-Steal Sidecar Resume, Name-Sync Precision, Complete Animations & Smart Icons)
+- **FastIsoDownloader Hardening (`FastIsoDownloader.kt`, `DownloadsScreen.kt`, `Wave7ProductionReadinessTest.kt`):**
+  - Fixed `parseValidatedSidecarChunks` accepting only `1..16` chunks while `MAX_WORK_STEAL_CHUNKS` is `24` (now uses `1..MAX_WORK_STEAL_CHUNKS` with a 20-chunk JUnit regression test).
+  - Cleared `activeChunkRanges` cleanly on new `start()` and download completion, set `start()` default `autoMount = false`, updated paused chunk statuses to `"Paused"` (`0 KB/s`), and avoided stopping `TurboDownloadService` mid-handoff when a queued download is waiting.
+  - Auto-reset `showInspectorSheet = false` when an active download ends so the inspector sheet never auto-pops on the next download.
+- **Strict Drive Name / Volume Label Sync & Backup Completeness (`WindowsImageBuilder.kt`, `LinuxImageBuilder.kt`, `VentoyImageBuilder.kt`, `AppPrefs.kt`):**
+  - Removed async `LaunchedEffect` overwrites of `volumeLabel` and eliminated 1-character state lag in `onDriveNameChange` across Windows, Linux, and Multi-Boot builders.
+  - Added `preferredWindowsSource` and `preferredWindowsArch` to `AppPrefs.exportBackupJson()` / `importBackupJson()` with JUnit round-trip assertions.
+- **Complete Animations, Uniform Arch Cards & Smart Icons (`VentoyImageBuilder.kt`, `WindowsDownloadSheet.kt`, `MainActivity.kt`, `BrowseAndBrowserSheets.kt`):**
+  - Added `AnimatedContent` cross-fades to `VentoyManagerSheet` tabs (`ISOs` / `Boot & Tweaks` / `Tools`) and `WindowsDownloadSheet` source toggle (`NTriver` / `MS CDN`).
+  - Always display `WindowsArchitectureSelector` on MS CDN (even for single-arch releases), include `queuedTurboDownloads` in `hasTransferActivity`, and wire `PocketSmartIcons.forFile(...)` into `MountProtocolSheet` and `RootFileBrowserSheet` file rows.
+
+## v4.12.0 (r5, 2026-11-29) — Multicolor Smart Icons, Stock & Auto-Mount Defaults, Chunk Inspector + Queue, Animations & Unified Architecture Cards
+- **Multicolor Dynamic Semantic Icons & Smart Icons (`Theme.kt`, `MainActivity.kt`, `SettingsScreen.kt`, `DownloadScreen.kt`, all headers/sheets):**
+  - Restored dynamic multicolor semantic icon badges across Settings, Home Quick Dock (`Multi-Boot` violet, `Blank` blue, `OTG Flash` amber, `Import` green), and all full-screen top bars & sheet headers.
+  - Centralized `PocketSmartIcons` (`forFile` & `forCategory`) for consistent contextual OS/security/rescue/server/archive icons across Drives, Catalog, File Info, Mount Sheet, and OTG Source Picker.
+- **Navigation Bug Fix (`DownloadScreen.kt`, `MainActivity.kt`):**
+  - Added one-shot consumption callbacks (`onConsumeReposNonce`, `onConsumeSyncNonce`) so returning to the Catalog tab never re-opens the Catalog Repositories dialog.
+- **Smooth Screen & Progress Animations (`Theme.kt`, `MainActivity.kt`, `DownloadsScreen.kt`, all full-screen workflows):**
+  - Added `PocketAnimatedScreenContent` (ReducedMotion-aware slide-up + fade entrance) across all full-screen dialogs, `AnimatedVisibility` slide/fade for the Downloads overlay, and `animateFloatAsState` smooth progress bars.
+- **Stock & Auto-Mount Defaults + Startup Folder Hygiene (`WindowsCustomization.kt`, `AppPrefs.kt`, `MainActivity.kt`, all builders):**
+  - Made **Stock (0 tweaks)** the strict default across all Windows builders, Ventoy, and OTG (`WindowsExperienceConfig`, `defaultForOs`, `VentoyBuildConfig`) with 1-tap `Stock (Default)` | `Win 11 Bypasses` | `Privacy + Local` chips inside the customizer.
+  - Set **Auto-mount** OFF by default across Downloads, Windows Builder, Linux Builder, Multi-Boot Builder, Blank Drive, and Decompress.
+  - Removed `/data/media/0/Download` from default `scanDirs` before startup setup, added a **Browse…** folder picker directly inside `FirstLaunchFolderDialog`, and set `scanDirs = listOf(chosenDir)` exclusively on confirmation.
+- **Centered Option Cards, Unified Drive/Volume Name & Unified Architecture Selector (`BuilderComponents.kt`, `WindowsDownloadSheet.kt`, `NtriverCatalog.kt`, all builders):**
+  - Centered titles and subtitles inside `PartitionSchemeSelector` (GPT/MBR), `LinuxPersistenceConfigurator` (USB Mode & Write Method), and `PocketSegmentedControl`.
+  - Replaced separate Drive Name + Volume Label inputs with `UnifiedDriveNameField` (live synced `USB Volume` preview chip + optional `Custom` override).
+  - Unified NTriver Archive and Microsoft CDN to use the same chip-icon **`WindowsArchitectureSelector`** cards sorted deterministically **`x64` → `x86` → `ARM64`** and persisted preferred Windows source & arch in `AppPrefs`.
+- **Modern Active Downloader (`FastIsoDownloader.kt`, `DownloadsScreen.kt`):**
+  - Added tappable **Download Inspector Bottom Sheet** with a live **Segmented Chunk File Map**, 24-sample **Live Speed Sparkline (`Canvas`)**, Current/Peak/Avg speed & smoothed ETA telemetry, per-chunk live progress list, 1-tap **Copy URL** and **Refresh URL**, **IDM-style dynamic tail-chunk work-stealing** (4 KiB-aligned, pause/resume-safe), and a **FIFO Download Queue** with auto-advance.
+
 ## v4.12.0 (2026-11-29) — Unified Anti-Slop UI/UX Overhaul & Critical NTriver/OTG Fixes
 - **Critical Windows Catalog Fix (`NtriverCatalog.kt`, `Wave6NtriverTest.kt`):**
   - Mapped 40+ Windows MVS locale prefixes (`bg-bg` → Bulgarian, `cs-cz` → Czech, `el-gr` → Greek, etc.) and removed the `else -> "English"` fallback so Bulgarian ISOs are never mislabeled or auto-selected as `"English (Consumer)"`.

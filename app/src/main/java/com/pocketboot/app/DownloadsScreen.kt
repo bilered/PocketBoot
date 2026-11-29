@@ -1,5 +1,15 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
@@ -126,6 +136,8 @@ fun DownloadsScreen(
     val defaultDir = settings.defaultDir
     val turboState by FastIsoDownloader.state.collectAsState()
     val lastCompletion by FastIsoDownloader.lastCompletion.collectAsState()
+    val queuedDownloads by FastIsoDownloader.queue.collectAsState()
+    var showInspectorSheet by remember { mutableStateOf(false) }
 
     BackHandler { onClose() }
 
@@ -138,6 +150,9 @@ fun DownloadsScreen(
 
     var pendingResumables by remember { mutableStateOf<List<PendingResumableDownload>>(emptyList()) }
     val turboActive = turboState != null
+    LaunchedEffect(turboActive) {
+        if (!turboActive) showInspectorSheet = false
+    }
     LaunchedEffect(turboActive, settings.defaultDir) {
         val list = withContext(Dispatchers.IO) {
             FastIsoDownloader.scanPendingResumableDownloads(context)
@@ -201,6 +216,8 @@ fun DownloadsScreen(
                 title = "Downloads",
                 subtitle = headerSub,
                 icon = Icons.Rounded.Download,
+                iconTint = PocketColors.accentSoft,
+                iconBg = PocketColors.accentBg,
                 onBack = onClose,
                 trailing = {
                     Surface(
@@ -260,7 +277,13 @@ fun DownloadsScreen(
                     exit = fadeOut(tween(180)) + shrinkVertically()
                 ) {
                     turboState?.let { dl ->
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = dl.progress.coerceIn(0f, 1f),
+                            animationSpec = tween(320),
+                            label = "dlProgress"
+                        )
                         Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { showInspectorSheet = true },
                             shape = RoundedCornerShape(16.dp),
                             color = PocketColors.surfaceCard,
                             border = BorderStroke(1.5.dp, PocketColors.accent)
@@ -339,12 +362,16 @@ fun DownloadsScreen(
                                     )
                                     Text(dl.statusText, style = PocketColors.monoStyle, color = if (dl.isVerifying) PocketColors.success else PocketColors.violet)
                                 } else if (dl.totalBytes > 0L) {
-                                    LinearProgressIndicator(
-                                        progress = { dl.progress },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                                        color = PocketColors.accent,
-                                        trackColor = PocketColors.surfaceSubtle
-                                    )
+                                    if (dl.chunks.size > 1) {
+                                        SegmentedChunkBar(chunks = dl.chunks, totalBytes = dl.totalBytes, heightDp = 7)
+                                    } else {
+                                        LinearProgressIndicator(
+                                            progress = { animatedProgress },
+                                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
+                                            color = PocketColors.accent,
+                                            trackColor = PocketColors.surfaceSubtle
+                                        )
+                                    }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(
                                             text = "${(dl.progress * 100).toInt()}% · ${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)}",
@@ -356,6 +383,28 @@ fun DownloadsScreen(
                                             style = PocketColors.monoStyle,
                                             color = PocketColors.success
                                         )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = buildList {
+                                                if (dl.chunks.isNotEmpty()) add("${dl.chunks.size} chunks")
+                                                if (dl.peakSpeedBytesPerSec > 0L) add("Peak ${FastIsoDownloader.formatSpeed(dl.peakSpeedBytesPerSec)}")
+                                                if (dl.finalHost.isNotBlank()) add(dl.finalHost)
+                                            }.joinToString(" · ").ifBlank { "Tap card for live details" },
+                                            style = PocketColors.monoStyle,
+                                            color = PocketColors.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("Chunks & Details", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                                            Icon(Icons.Rounded.ExpandMore, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                                        }
                                     }
                                 } else {
                                     LinearProgressIndicator(
@@ -526,6 +575,48 @@ fun DownloadsScreen(
                                                 }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2b. Queued Downloads (FIFO Waitlist)
+                AnimatedVisibility(
+                    visible = queuedDownloads.isNotEmpty(),
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PocketSectionHeader("Download Queue · ${queuedDownloads.size}", modifier = Modifier.weight(1f))
+                            TextButton(onClick = { FastIsoDownloader.clearQueue() }) {
+                                Text("Clear All", style = MaterialTheme.typography.labelSmall, color = PocketColors.danger)
+                            }
+                        }
+                        PocketGroupedCard {
+                            queuedDownloads.forEachIndexed { qIdx, qItem ->
+                                if (qIdx > 0) PocketHairlineDivider()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    PocketStatusBadge("#${qIdx + 1}", PocketColors.infoBlue, PocketColors.infoBlueBg)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(qItem.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(qItem.fileName, style = PocketColors.monoStyle, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(
+                                        onClick = { FastIsoDownloader.removeFromQueue(qItem.id) },
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, "Remove from queue", tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
                                     }
                                 }
                             }
@@ -938,6 +1029,31 @@ fun DownloadsScreen(
         )
     }
 
+    if (showInspectorSheet && turboState != null) {
+        turboState?.let { dl ->
+            DownloadInspectorBottomSheet(
+                dl = dl,
+                onDismiss = { showInspectorSheet = false },
+                onPauseResume = { if (dl.isPaused) FastIsoDownloader.resume() else FastIsoDownloader.pause() },
+                onRefreshLink = {
+                    FastIsoDownloader.refreshLinkNow { ok, msg ->
+                        scope.launch { onMessage(msg, !ok) }
+                    }
+                },
+                onCopyUrl = {
+                    val cm = context.getSystemService(ClipboardManager::class.java)
+                    cm?.setPrimaryClip(ClipData.newPlainText("Download URL", dl.url))
+                    onMessage("Copied download URL.", false)
+                },
+                onCancel = {
+                    showInspectorSheet = false
+                    FastIsoDownloader.cancel(deleteTemp = true)
+                    onMessage("Download cancelled.", false)
+                }
+            )
+        }
+    }
+
     if (showAddFolderDialog) {
         var newPath by remember { mutableStateOf("/sdcard/ISOs") }
         AlertDialog(
@@ -974,5 +1090,315 @@ fun DownloadsScreen(
                 TextButton(onClick = { showAddFolderDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) }
             }
         )
+    }
+}
+
+
+@Composable
+private fun SegmentedChunkBar(
+    chunks: List<DownloadChunkInfo>,
+    totalBytes: Long,
+    heightDp: Int = 8
+) {
+    val safeTotal = totalBytes.coerceAtLeast(1L).toFloat()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(PocketColors.surfaceSubtle),
+        horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+    ) {
+        chunks.forEach { ch ->
+            val segWeight = (ch.totalBytes.toFloat() / safeTotal).coerceAtLeast(0.02f)
+            val fillFrac by animateFloatAsState(
+                targetValue = ch.progress.coerceIn(0f, 1f),
+                animationSpec = tween(260),
+                label = "chunkFill_${ch.index}"
+            )
+            val fillColor = when (ch.status) {
+                "Done" -> PocketColors.success
+                "Retrying" -> PocketColors.warning
+                "Paused" -> PocketColors.textMuted
+                else -> PocketColors.accent
+            }
+            Box(
+                modifier = Modifier
+                    .weight(segWeight)
+                    .fillMaxHeight()
+                    .background(PocketColors.surfaceInput)
+            ) {
+                if (fillFrac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(fillFrac)
+                            .background(fillColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpeedSparklineChart(
+    samples: List<Long>,
+    modifier: Modifier = Modifier
+) {
+    val lineColor = PocketColors.accent
+    val gridColor = PocketColors.border
+    val fillColor = PocketColors.accent.copy(alpha = 0.16f)
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        drawLine(
+            color = gridColor,
+            start = Offset(0f, h * 0.5f),
+            end = Offset(w, h * 0.5f),
+            strokeWidth = 1f
+        )
+        if (samples.size < 2) return@Canvas
+        val maxVal = samples.maxOrNull()?.coerceAtLeast(1024L)?.toFloat() ?: 1024f
+        val stepX = w / (samples.size - 1).coerceAtLeast(1)
+        val linePath = Path()
+        val fillPath = Path()
+        samples.forEachIndexed { idx, v ->
+            val x = idx * stepX
+            val y = h - ((v.toFloat() / maxVal).coerceIn(0f, 1f) * (h * 0.88f)) - (h * 0.06f)
+            if (idx == 0) {
+                linePath.moveTo(x, y)
+                fillPath.moveTo(x, h)
+                fillPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+        }
+        fillPath.lineTo(w, h)
+        fillPath.close()
+        drawPath(path = fillPath, color = fillColor)
+        drawPath(path = linePath, color = lineColor, style = Stroke(width = 2.5f, cap = StrokeCap.Round))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DownloadInspectorBottomSheet(
+    dl: TurboDownloadState,
+    onDismiss: () -> Unit,
+    onPauseResume: () -> Unit,
+    onRefreshLink: () -> Unit,
+    onCopyUrl: () -> Unit,
+    onCancel: () -> Unit
+) {
+    val remainingBytes = (dl.totalBytes - dl.downloadedBytes).coerceAtLeast(0L)
+    val elapsedText = remember(dl.elapsedSeconds) {
+        val m = dl.elapsedSeconds / 60L
+        val s = dl.elapsedSeconds % 60L
+        if (m > 0L) "${m}m ${s}s" else "${s}s"
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = PocketColors.surfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PocketSheetHeader(
+                icon = Icons.Rounded.Bolt,
+                tint = PocketColors.warning,
+                iconBg = PocketColors.warningBg,
+                title = dl.title,
+                subtitle = if (dl.totalBytes > 0L) "${dl.fileName} · ${(dl.progress * 100).toInt()}%" else dl.fileName,
+                subtitleMono = true
+            )
+
+            if (dl.totalBytes > 0L) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader(
+                        title = "Segmented File Map",
+                        trailing = "${dl.chunks.count { it.status == "Done" }}/${dl.chunks.size.coerceAtLeast(1)} done"
+                    )
+                    if (dl.chunks.isNotEmpty()) {
+                        SegmentedChunkBar(chunks = dl.chunks, totalBytes = dl.totalBytes, heightDp = 12)
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { dl.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(999.dp)),
+                            color = PocketColors.accent,
+                            trackColor = PocketColors.surfaceSubtle
+                        )
+                    }
+                }
+            }
+
+            if (dl.speedHistory.size >= 2) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PocketColors.surfaceInput,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("LIVE SPEED", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                            Text(
+                                "${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)} · Peak ${FastIsoDownloader.formatSpeed(dl.peakSpeedBytesPerSec)}",
+                                style = PocketColors.monoStyle,
+                                color = PocketColors.accentSoft
+                            )
+                        }
+                        SpeedSparklineChart(
+                            samples = dl.speedHistory,
+                            modifier = Modifier.fillMaxWidth().height(54.dp)
+                        )
+                    }
+                }
+            }
+
+            PocketGroupedCard {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InspectorMetricCell(
+                            "Downloaded",
+                            if (dl.totalBytes > 0L) "${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)}" else UsbGadgetEngine.formatBytes(dl.downloadedBytes),
+                            Modifier.weight(1f)
+                        )
+                        InspectorMetricCell(
+                            "Remaining",
+                            if (dl.totalBytes > 0L) UsbGadgetEngine.formatBytes(remainingBytes) else "Unknown",
+                            Modifier.weight(1f)
+                        )
+                    }
+                    PocketHairlineDivider()
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InspectorMetricCell("Avg Speed", FastIsoDownloader.formatSpeed(dl.avgSpeedBytesPerSec), Modifier.weight(1f))
+                        InspectorMetricCell("Elapsed / ETA", "$elapsedText · ${FastIsoDownloader.formatEta(dl.etaSeconds)}", Modifier.weight(1f))
+                    }
+                    PocketHairlineDivider()
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InspectorMetricCell("Connections", "${dl.activeThreads} active · ${if (dl.supportsRange) "Resumable" else "Single Stream"}", Modifier.weight(1f))
+                        InspectorMetricCell("Server", dl.finalHost.ifBlank { "Direct HTTPS" }, Modifier.weight(1f))
+                    }
+                }
+            }
+
+            if (dl.chunks.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("Active Chunks", trailing = "Dynamic tail-split enabled")
+                    PocketGroupedCard {
+                        dl.chunks.forEachIndexed { idx, ch ->
+                            if (idx > 0) PocketHairlineDivider()
+                            val stColor = when (ch.status) {
+                                "Done" -> PocketColors.success
+                                "Retrying" -> PocketColors.warning
+                                "Paused" -> PocketColors.textMuted
+                                else -> PocketColors.accentSoft
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        "Chunk #${ch.index + 1} · ${UsbGadgetEngine.formatBytes(ch.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(ch.totalBytes)}",
+                                        style = PocketColors.monoStyle,
+                                        color = PocketColors.textPrimary
+                                    )
+                                    Text(
+                                        if (ch.status == "Done") "Done" else if (ch.speedBytesPerSec > 0L) FastIsoDownloader.formatSpeed(ch.speedBytesPerSec) else ch.status,
+                                        style = PocketColors.monoStyle,
+                                        color = stColor
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { ch.progress },
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
+                                    color = stColor,
+                                    trackColor = PocketColors.surfaceSubtle
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            PocketGroupedCard {
+                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Destination", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                            Text(
+                                if (dl.targetMultiBootPath.isNotBlank()) "Multi-Boot: ${dl.targetMultiBootPath.substringAfterLast('/')}" else UsbGadgetEngine.friendlyFolderName(dl.targetDir),
+                                style = PocketColors.monoStyle,
+                                color = PocketColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = onCopyUrl, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.ContentCopy, "Copy URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                        }
+                    }
+                    if (dl.expectedSha256.length == 64) {
+                        PocketHairlineDivider()
+                        Text("Expected SHA-256: ${dl.expectedSha256.take(18)}…${dl.expectedSha256.takeLast(8)}", style = PocketColors.monoStyle, color = PocketColors.success)
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (dl.supportsRange && !dl.isVerifying && !dl.isInjectingMultiBoot) {
+                    Button(
+                        onClick = onPauseResume,
+                        modifier = Modifier.weight(1f).height(44.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                    ) {
+                        Icon(if (dl.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(if (dl.isPaused) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (dl.refreshSourceKey.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onRefreshLink,
+                        modifier = Modifier.height(44.dp),
+                        shape = RoundedCornerShape(11.dp),
+                        border = BorderStroke(0.75.dp, PocketColors.infoBlue)
+                    ) {
+                        Icon(Icons.Rounded.Refresh, null, tint = PocketColors.infoBlue, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Refresh URL", fontSize = 12.sp, color = PocketColors.infoBlue)
+                    }
+                }
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(0.75.dp, PocketColors.danger)
+                ) {
+                    Text("Cancel", fontSize = 12.sp, color = PocketColors.danger)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun InspectorMetricCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+        Text(value, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

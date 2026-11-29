@@ -112,13 +112,13 @@ private fun SettingsIconBadge(
         modifier = Modifier
             .size(34.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(if (isDanger) bg else PocketColors.surfaceSubtle),
+            .background(bg),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isDanger) tint else PocketColors.textSecondary,
+            tint = tint,
             modifier = Modifier.size(18.dp)
         )
     }
@@ -224,7 +224,9 @@ fun SettingsScreen(
                     subtitle = "Keep ADB active alongside mounted drives",
                     checked = settings.keepAdbActive,
                     onCheckedChange = { onUpdateSettings(settings.copy(keepAdbActive = it)) },
-                    leadingIcon = Icons.Rounded.BugReport
+                    leadingIcon = Icons.Rounded.BugReport,
+                    leadingIconTint = PocketColors.infoBlue,
+                    leadingIconBg = PocketColors.infoBlueBg
                 )
                 PocketHairlineDivider()
                 PocketToggleRow(
@@ -233,6 +235,8 @@ fun SettingsScreen(
                     checked = settings.autoPatchSelinux,
                     onCheckedChange = { onUpdateSettings(settings.copy(autoPatchSelinux = it)) },
                     leadingIcon = Icons.Rounded.Security,
+                    leadingIconTint = PocketColors.success,
+                    leadingIconBg = PocketColors.successBg,
                     activeColor = PocketColors.success
                 )
                 PocketHairlineDivider()

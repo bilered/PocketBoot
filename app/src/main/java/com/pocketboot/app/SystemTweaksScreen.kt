@@ -1021,6 +1021,7 @@ fun SystemTweaksScreen(
             modifier = Modifier.fillMaxSize(),
             color = PocketColors.bgCanvas
         ) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1757,6 +1758,7 @@ fun SystemTweaksScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

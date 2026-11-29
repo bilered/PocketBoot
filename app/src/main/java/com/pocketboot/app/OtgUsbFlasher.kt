@@ -1,5 +1,10 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -1144,6 +1149,7 @@ fun OtgFlasherSheet(
             modifier = Modifier.fillMaxSize(),
             color = PocketColors.bgCanvas
         ) {
+            PocketAnimatedScreenContent(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1155,6 +1161,8 @@ fun OtgFlasherSheet(
                     title = "USB-C OTG Flasher",
                     subtitle = "Direct Windows, Linux, Multi-Boot & Raw DD",
                     icon = Icons.Rounded.Usb,
+                    iconTint = PocketColors.warning,
+                    iconBg = PocketColors.warningBg,
                     onBack = { if (!flashing) onDismiss() },
                     backEnabled = !flashing,
                     trailing = if (!flashing && !isAnyVirtualDriveMounted) {
@@ -1309,11 +1317,14 @@ fun OtgFlasherSheet(
                                 Text("No matching files found in Your Drives.", modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                             }
                         } else {
+                            val srcSmart = activeSource?.let { PocketSmartIcons.forFile(IsoInspector.quickGuessByName(it.name), it.name) }
                             PocketSourcePickerRow(
-                                icon = Icons.Rounded.Album,
+                                icon = srcSmart?.icon ?: Icons.Rounded.Album,
                                 title = activeSource?.name ?: "Select image...",
                                 subtitle = activeSource?.let { "${UsbGadgetEngine.formatBytes(it.sizeBytes)} · ${IsoInspector.quickGuessByName(it.name).badgeLabel}" } ?: "Tap to choose",
                                 accentBorder = activeSource != null,
+                                iconTint = srcSmart?.tint ?: PocketColors.accentSoft,
+                                iconBg = srcSmart?.bg ?: PocketColors.accentBg,
                                 onClick = { showSourcePickerDialog = true }
                             )
                             val wrongOsWarn = activeSource?.let { src ->
@@ -1331,8 +1342,14 @@ fun OtgFlasherSheet(
                     }
                 }
 
-                // Step 4: Mode-Specific Controls
-                when (selectedMode) {
+                // Step 4: Mode-Specific Controls (smooth animated mode cross-fade)
+                AnimatedContent(
+                    targetState = selectedMode,
+                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                    label = "otgModeBody"
+                ) { modeBranch ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (modeBranch) {
                     OtgFlashMode.DIRECT_WINDOWS -> {
                         PocketSectionHeader("Partition Scheme")
                         PartitionSchemeSelector(selected = winScheme, onSelect = { winScheme = it }, disableMbr = over2TiB)
@@ -1600,6 +1617,8 @@ fun OtgFlasherSheet(
                         }
                     }
                 }
+                }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1632,6 +1651,7 @@ fun OtgFlasherSheet(
                         }
                     }
                 }
+            }
             }
         }
     }

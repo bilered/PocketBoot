@@ -63,7 +63,17 @@ data class NtriverReleaseSection(
     val effectiveEditionLabel: String get() = editionLabel.ifBlank { shortChipLabel }
     val hasMicrosoftStaticLinks: Boolean get() = entries.any { it.isMicrosoftStatic }
     val distinctLanguages: List<String> get() = entries.map { it.language }.distinct()
-    val distinctArches: List<String> get() = entries.map { it.arch }.distinct()
+    val distinctArches: List<String>
+        get() = entries.map { it.arch }.distinct().sortedWith(
+            compareBy<String> { arch ->
+                when (arch.lowercase(Locale.US)) {
+                    "x64", "amd64", "64-bit" -> 0
+                    "x86", "x32", "32-bit" -> 1
+                    "arm64", "aarch64" -> 2
+                    else -> 3
+                }
+            }.thenBy { it.lowercase(Locale.US) }
+        )
 }
 
 data class NtriverResolveResult(

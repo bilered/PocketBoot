@@ -1,6 +1,20 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.12.0 — Unified Anti-Slop UI/UX Overhaul + NTriver & OTG Bug Fixes (`versionCode = 43`)
+## Current Milestone: v4.12.0 (r6) — Post-r5 Deep Recheck Hardening & Complete Polish (`versionCode = 43`)
+- **Fixed in `v4.12.0-r6`:**
+  - `FastIsoDownloader`: raised sidecar parser cap to `MAX_WORK_STEAL_CHUNKS` (24) with 20-chunk JUnit test, reset `activeChunkRanges` on start/completion, paused chunk status update, clean queue service handoff, and `autoMount = false` default.
+  - `DownloadsScreen`: reset `showInspectorSheet` when download ends; `MainActivity`: include queue in `hasTransferActivity` and use `PocketSmartIcons` on `MountProtocolSheet` & `RootFileBrowserSheet`.
+  - Builders & Prefs: eliminated Drive Name / Volume Label overwrite & 1-char lag; added `AnimatedContent` to `VentoyManagerSheet` tabs & `WindowsDownloadSheet` sources; uniform MS CDN architecture card; backup JSON round-trip for `preferredWindowsSource`/`preferredWindowsArch`.
+
+## Previous Milestone: v4.12.0 (r5) (`versionCode = 43`)
+- **Implemented in `v4.12.0-r5`:**
+  - Restored dynamic multicolor semantic icons + centralized `PocketSmartIcons` across Drives, Catalog, Settings, Quick Dock, OTG Source Picker, and all headers/sheets.
+  - Fixed Catalog tab re-opening Repositories dialog via one-shot nonce consumption; added `PocketAnimatedScreenContent` + Downloads overlay `AnimatedVisibility` + `animateFloatAsState` progress.
+  - Enforced **Stock (0 tweaks)** default for Windows customization (plus 1-tap preset chips) and **Auto-mount OFF** default across all 6 flows; removed default `Download` folder from `scanDirs` and added visual `Browse…` picker in `FirstLaunchFolderDialog`.
+  - Centered GPT/MBR & Linux builder option cards; unified Drive Name & USB Volume Label via `UnifiedDriveNameField`; unified `WindowsArchitectureSelector` (`x64` → `x86` → `ARM64`) across NTriver & MS CDN with persisted source/arch prefs.
+  - Upgraded `FastIsoDownloader` + `DownloadsScreen` with tappable Download Inspector (Segmented Chunk Map, 24-sample Speed Sparkline, per-chunk telemetry, 1-tap Refresh URL, Copy URL), IDM-style tail-chunk work-stealing, and FIFO Download Queue.
+
+## Previous Milestone: v4.12.0 (r1–r4) (`versionCode = 43`)
 - **Implemented across Waves 1–3 (`v4.12.0`):**
   - Fixed `PB-BUG-U01` (`NtriverCatalog` 40+ locale mappings, non-table heading + SHA-256 sweep, `(Version, Edition)` grouping).
   - Introduced unified `Theme.kt` + `BuilderComponents.kt` primitives (`PocketScreenTopBar`, `PocketStickyBottomBar`, `PocketSegmentedControl`, `PocketToggleRow`, `PocketGroupedCard`, `PocketSourcePickerRow`, shared Partition/FS/Linux/Customization composables).

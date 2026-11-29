@@ -1,5 +1,7 @@
 package com.pocketboot.app
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -221,7 +223,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
 
     var activeTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var showDownloadsScreen by rememberSaveable { mutableStateOf(false) }
-    var autoMountDownload by rememberSaveable { mutableStateOf(true) }
+    var autoMountDownload by rememberSaveable { mutableStateOf(false) }
     var pendingResumablesCount by remember { mutableIntStateOf(0) }
     var catalogSyncNonce by remember { mutableIntStateOf(0) }
     var catalogReposNonce by remember { mutableIntStateOf(0) }
@@ -263,9 +265,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
 
     val isLightSurface = settings.surfaceMode == SurfaceMode.LIGHT
     val activeTurboDl by FastIsoDownloader.state.collectAsState()
+    val queuedTurboDownloads by FastIsoDownloader.queue.collectAsState()
     val lastDownloadCompletion by FastIsoDownloader.lastCompletion.collectAsState()
     val activeUsbBuild by UsbBuildManager.state.collectAsState()
-    val hasTransferActivity = activeTurboDl != null || pendingResumablesCount > 0 || lastDownloadCompletion != null
+    val hasTransferActivity = activeTurboDl != null || queuedTurboDownloads.isNotEmpty() || pendingResumablesCount > 0 || lastDownloadCompletion != null
     val usbBuildCompletion by UsbBuildManager.completion.collectAsState()
     val anyBuildActive = activeUsbBuild != null || ventoyManagerBusy || imageExplorerBusy
     val anyBuildOrDlActive = anyBuildActive || (activeTurboDl != null && activeTurboDl?.isPaused != true)
@@ -661,12 +664,6 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         expectedSha256: String = "",
         refreshSourceKey: String = ""
     ) {
-        val existingDl = FastIsoDownloader.state.value
-        if (existingDl != null && !existingDl.isPaused) {
-            showDownloadsScreen = true
-            showFeedback("A download is already in progress (${existingDl.fileName}). Pause or cancel it first.", true)
-            return
-        }
         val cleanUrl = url.trim()
         if (!ShellSafety.isValidHttpUrl(cleanUrl)) {
             showFeedback("Please enter a valid http:// or https:// download link.", true)
@@ -676,6 +673,31 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
         val activeMb = settings.downloadTargetMultiBootPath.takeIf { it.isNotBlank() }?.let { t ->
             multiBootDrives.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(t) }
+        }
+        val existingDl = FastIsoDownloader.state.value
+        if (existingDl != null) {
+            val queued = FastIsoDownloader.enqueue(
+                QueuedDownloadRequest(
+                    id = "${System.currentTimeMillis()}_${cleanName.hashCode()}",
+                    title = title,
+                    url = cleanUrl,
+                    fileName = cleanName,
+                    targetDir = settings.defaultDir,
+                    targetMultiBootPath = activeMb?.path.orEmpty(),
+                    approxBytes = approxBytes,
+                    expectedSha256 = expectedSha256,
+                    refreshSourceKey = refreshSourceKey,
+                    connections = settings.downloadConnections,
+                    autoMount = autoMountDownload,
+                    autoVerifySha256 = settings.autoVerifySha256
+                )
+            )
+            if (queued) {
+                showFeedback("Added $cleanName to download queue.", actionLabel = "Queue") { showDownloadsScreen = true }
+            } else {
+                showFeedback("$cleanName is already in the download queue.")
+            }
+            return
         }
         FastIsoDownloader.start(
             context = context,
@@ -718,7 +740,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         accentHex = settings.accentHex
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-        if (!showDownloadsScreen) {
+        val reducedMotion = LocalReducedMotion.current
+        AnimatedVisibility(
+            visible = !showDownloadsScreen,
+            enter = if (reducedMotion) fadeIn(tween(0)) else fadeIn(tween(200)),
+            exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut(tween(150))
+        ) {
         Scaffold(
             containerColor = PocketColors.bgCanvas,
             topBar = {
@@ -851,8 +878,9 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                                             dl.totalBytes > 0L -> "${(dl.progress * 100).toInt()}%"
                                             else -> "DL"
                                         }
+                                        val qSuffix = if (queuedTurboDownloads.isNotEmpty()) " +${queuedTurboDownloads.size}" else ""
                                         Text(
-                                            text = pillText,
+                                            text = "$pillText$qSuffix",
                                             style = PocketColors.monoStyle,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (dl.isPaused) PocketColors.warning else PocketColors.accentSoft
@@ -1030,6 +1058,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             existingFileNames = images.map { it.name.lowercase() }.toSet(),
                             externalSyncNonce = catalogSyncNonce,
                             externalReposNonce = catalogReposNonce,
+                            onConsumeSyncNonce = { catalogSyncNonce = 0 },
+                            onConsumeReposNonce = { catalogReposNonce = 0 },
                             onUpdateSettings = { updated -> updateSettings(updated, rescan = false) },
                             onStartTurboDownload = { title, url, fileName, approxBytes, sha, refreshKey ->
                                 startManagedTurboDownload(title, url, fileName, approxBytes, sha, refreshKey)
@@ -1056,8 +1086,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
             }
         }
 
-        } else {
-            // Dedicated Full-Screen Downloads / Transfer Manager (replaces Scaffold so no TalkBack bleed-through!)
+        }
+        AnimatedVisibility(
+            visible = showDownloadsScreen,
+            enter = if (reducedMotion) fadeIn(tween(0)) else fadeIn(tween(220)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 10 },
+            exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut(tween(160)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 10 }
+        ) {
             DownloadsScreen(
                 settings = settings,
                 multiBootDrives = multiBootDrives,
@@ -1139,7 +1173,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                 onConfirm = { chosenDir ->
                     scope.launch {
                         UsbGadgetEngine.ensureDirectoryExists(chosenDir, context)
-                        val updatedDirs = (listOf(chosenDir) + settings.scanDirs.filter { it != chosenDir }).distinct()
+                        val updatedDirs = listOf(chosenDir)
                         updateSettings(
                             settings.copy(
                                 hasCompletedSetup = true,
@@ -1849,25 +1883,11 @@ private fun MountProtocolSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val mountSpec = PocketSmartIcons.forFile(osType, file.name, isActive = mountedLun != null)
             PocketSheetHeader(
-                icon = when {
-                    isVentoy -> Icons.Rounded.Layers
-                    isWindows -> Icons.Rounded.Window
-                    isLinux -> Icons.Rounded.Terminal
-                    else -> Icons.Rounded.Usb
-                },
-                tint = when {
-                    mountedLun != null -> PocketColors.success
-                    isVentoy -> PocketColors.violet
-                    isWindows -> PocketColors.infoBlue
-                    else -> PocketColors.accentSoft
-                },
-                iconBg = when {
-                    mountedLun != null -> PocketColors.successBg
-                    isVentoy -> PocketColors.violetBg
-                    isWindows -> PocketColors.infoBlueBg
-                    else -> PocketColors.accentBg
-                },
+                icon = mountSpec.icon,
+                tint = mountSpec.tint,
+                iconBg = mountSpec.bg,
                 title = when {
                     mountedLun != null -> "Mounted on LUN $mountedLun"
                     isVentoy -> "Multi-Boot Drive"
@@ -2195,8 +2215,9 @@ private fun FirstLaunchFolderDialog(
         "Create \"ISOs\" folder" to "/data/media/0/ISOs",
         "Custom folder path" to "CUSTOM"
     )
-    var selectedOption by remember { mutableStateOf(presets[0].second) }
+    var selectedOption by remember { mutableStateOf(presets[1].second) }
     var customPath by remember { mutableStateOf("/sdcard/MyISOs") }
+    var showFolderBrowser by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = {},
@@ -2224,13 +2245,28 @@ private fun FirstLaunchFolderDialog(
                     }
                 }
                 if (selectedOption == "CUSTOM") {
-                    OutlinedTextField(
-                        value = customPath,
-                        onValueChange = { customPath = it },
-                        label = { Text("Folder path") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = customPath,
+                            onValueChange = { customPath = it },
+                            label = { Text("Folder path") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { showFolderBrowser = true },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.75.dp, PocketColors.accent)
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Browse", fontSize = 12.sp, color = PocketColors.accentSoft)
+                        }
+                    }
                 }
             }
         },
@@ -2253,6 +2289,19 @@ private fun FirstLaunchFolderDialog(
             }
         }
     )
+    if (showFolderBrowser) {
+        RootFolderPickerSheet(
+            title = "Select Startup Folder",
+            subtitle = "Choose or create your PocketBoot ISO folder",
+            initialDir = UsbGadgetEngine.resolveDirectPath(customPath).ifBlank { "/data/media/0" },
+            onDismiss = { showFolderBrowser = false },
+            onSelectFolder = { chosen ->
+                customPath = chosen.replaceFirst("/data/media/0", "/sdcard")
+                selectedOption = "CUSTOM"
+                showFolderBrowser = false
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2305,17 +2354,11 @@ private fun FileInfoBottomSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val fileSpec = PocketSmartIcons.forFile(osType, file.name, isActive = isActive)
             PocketSheetHeader(
-                icon = when {
-                    osType == IsoOsType.WINDOWS -> Icons.Rounded.Window
-                    osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
-                    osType == IsoOsType.VENTOY_IMAGE -> Icons.Rounded.Layers
-                    isCompressed -> Icons.Rounded.FolderOpen
-                    isIso -> Icons.Rounded.Album
-                    else -> Icons.Rounded.Storage
-                },
-                tint = if (isActive) PocketColors.success else PocketColors.accentSoft,
-                iconBg = if (isActive) PocketColors.successBg else PocketColors.accentBg,
+                icon = fileSpec.icon,
+                tint = fileSpec.tint,
+                iconBg = fileSpec.bg,
                 title = file.name,
                 subtitle = if (isActive) "Mounted · LUN $mountedLun" else "${osType.displayType} · ${UsbGadgetEngine.formatBytes(file.sizeBytes)}",
                 subtitleMono = true
@@ -2899,10 +2942,10 @@ private fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CommandActionTile(Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenCreateVentoy)
-                CommandActionTile(Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenCreateBlank)
-                CommandActionTile(Icons.Rounded.Usb, "OTG Flash", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenOtgFlasher)
-                CommandActionTile(Icons.Rounded.FolderOpen, "Import", "", PocketColors.accentSoft, PocketColors.surfaceSubtle, !busy, Modifier.weight(1f), onOpenBrowse)
+                CommandActionTile(Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f), onOpenCreateVentoy)
+                CommandActionTile(Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f), onOpenCreateBlank)
+                CommandActionTile(Icons.Rounded.Usb, "OTG Flash", "", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f), onOpenOtgFlasher)
+                CommandActionTile(Icons.Rounded.FolderOpen, "Import", "", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f), onOpenBrowse)
             }
 
             if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
@@ -3113,25 +3156,10 @@ private fun HomeScreen(
                         val isIso = img.name.endsWith(".iso", ignoreCase = true)
                         val osType = isoTypes[img.path] ?: IsoInspector.quickGuessByName(img.name)
 
-                        val (osIcon, osTint, osBg) = when {
-                            isActive -> Triple(
-                                when {
-                                    osType == IsoOsType.WINDOWS -> Icons.Rounded.Window
-                                    osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
-                                    osType == IsoOsType.VENTOY_IMAGE -> Icons.Rounded.Layers
-                                    isIso -> Icons.Rounded.Album
-                                    else -> Icons.Rounded.Storage
-                                },
-                                PocketColors.success,
-                                PocketColors.successBg
-                            )
-                            osType == IsoOsType.WINDOWS -> Triple(Icons.Rounded.Window, PocketColors.infoBlue, PocketColors.infoBlueBg)
-                            osType == IsoOsType.LINUX -> Triple(Icons.Rounded.Terminal, PocketColors.success, PocketColors.successBg)
-                            osType == IsoOsType.VENTOY_IMAGE -> Triple(Icons.Rounded.Layers, PocketColors.violet, PocketColors.violetBg)
-                            osType == IsoOsType.COMPRESSED_IMAGE -> Triple(Icons.Rounded.FolderOpen, PocketColors.infoBlue, PocketColors.infoBlueBg)
-                            isIso -> Triple(Icons.Rounded.Album, PocketColors.accentSoft, PocketColors.accentBg)
-                            else -> Triple(Icons.Rounded.Storage, PocketColors.warning, PocketColors.warningBg)
-                        }
+                        val smartSpec = PocketSmartIcons.forFile(osType, img.name, isActive = isActive)
+                        val osIcon = smartSpec.icon
+                        val osTint = smartSpec.tint
+                        val osBg = smartSpec.bg
 
                         val cardBorder by animateColorAsState(
                             if (isActive) PocketColors.success else PocketColors.border,

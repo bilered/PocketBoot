@@ -47,7 +47,7 @@ data class AppSettings(
     val surfaceMode: SurfaceMode = SurfaceMode.DARK,
     val useMonet: Boolean = false,
     val accentHex: Long = DEFAULT_ACCENT_HEX,
-    val scanDirs: List<String> = listOf("/data/media/0/Download"),
+    val scanDirs: List<String> = emptyList(),
     val pinnedFiles: List<String> = emptyList(),
     val hiddenFiles: List<String> = emptyList(),
     val verifiedIsoPaths: List<String> = emptyList(),
@@ -64,7 +64,9 @@ data class AppSettings(
     val buildThermalProfile: BuildThermalProfile = BuildThermalProfile.BALANCED,
     val autoThermalCooldown: Boolean = true,
     val keepScreenAwakeDuringBuilds: Boolean = false,
-    val dualLunCombos: List<DualLunCombo> = emptyList()
+    val dualLunCombos: List<DualLunCombo> = emptyList(),
+    val preferredWindowsSource: String = "NTRIVER_ARCHIVE",
+    val preferredWindowsArch: String = "x64"
 ) {
     companion object {
         const val DEFAULT_ACCENT_HEX = 0xFF15F5ABL
@@ -78,11 +80,20 @@ class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("pocketboot_prefs", Context.MODE_PRIVATE)
 
     fun load(): AppSettings {
+        val setupDone = prefs.getBoolean("setup_done", false)
         val defaultDir = prefs.getString("default_dir", "/data/media/0/Download")
             ?.trim()?.ifBlank { "/data/media/0/Download" } ?: "/data/media/0/Download"
         val rawDirs = prefs.getString("scan_dirs", null)
-        val parsedDirs = if (rawDirs.isNullOrBlank()) listOf(defaultDir) else rawDirs.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val scanDirs = (listOf(defaultDir) + parsedDirs.filter { it != defaultDir }).distinct()
+        val parsedDirs = if (rawDirs.isNullOrBlank()) {
+            if (setupDone) listOf(defaultDir) else emptyList()
+        } else {
+            rawDirs.split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }
+        val scanDirs = if (setupDone) {
+            (listOf(defaultDir) + parsedDirs.filter { it != defaultDir }).distinct()
+        } else {
+            parsedDirs
+        }
         val pinned = prefs.getString("pinned_files", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val hidden = prefs.getString("hidden_files", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         val verified = prefs.getString("verified_iso_paths", "").orEmpty().split("\n").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -174,7 +185,7 @@ class AppPrefs(context: Context) {
         } else prefs.getString("cached_distros_json", "").orEmpty()
 
         return AppSettings(
-            hasCompletedSetup = prefs.getBoolean("setup_done", false),
+            hasCompletedSetup = setupDone,
             defaultDir = defaultDir,
             downloadTargetMultiBootPath = prefs.getString("dl_target_multiboot", "").orEmpty().trim(),
             favoriteQuickMountPath = prefs.getString("fav_quick_mount", "").orEmpty().trim(),
@@ -202,7 +213,9 @@ class AppPrefs(context: Context) {
             }.getOrDefault(BuildThermalProfile.BALANCED),
             autoThermalCooldown = prefs.getBoolean("auto_thermal_cooldown", true),
             keepScreenAwakeDuringBuilds = prefs.getBoolean("keep_screen_awake_builds", false),
-            dualLunCombos = dualLunCombos
+            dualLunCombos = dualLunCombos,
+            preferredWindowsSource = prefs.getString("pref_win_source", "NTRIVER_ARCHIVE").orEmpty().ifBlank { "NTRIVER_ARCHIVE" },
+            preferredWindowsArch = prefs.getString("pref_win_arch", "x64").orEmpty().ifBlank { "x64" }
         )
     }
 
@@ -261,6 +274,8 @@ class AppPrefs(context: Context) {
             .putBoolean("auto_thermal_cooldown", settings.autoThermalCooldown)
             .putBoolean("keep_screen_awake_builds", settings.keepScreenAwakeDuringBuilds)
             .putString("dual_lun_combos_json", combosArr.toString())
+            .putString("pref_win_source", settings.preferredWindowsSource)
+            .putString("pref_win_arch", settings.preferredWindowsArch)
             .apply()
     }
 
@@ -359,6 +374,8 @@ class AppPrefs(context: Context) {
                 put("dualLunCombos", encodeDualLunCombosJson(settings.dualLunCombos))
                 put("pinnedFiles", JSONArray(settings.pinnedFiles))
                 put("hiddenFiles", JSONArray(settings.hiddenFiles))
+                put("preferredWindowsSource", settings.preferredWindowsSource)
+                put("preferredWindowsArch", settings.preferredWindowsArch)
             }.toString(2)
         }
 
@@ -461,7 +478,9 @@ class AppPrefs(context: Context) {
                 systemTweaksSearchHistory = if (obj.has("systemTweaksSearchHistory")) parsedHistory.take(AppSettings.MAX_TWEAKS_SEARCH_HISTORY) else current.systemTweaksSearchHistory,
                 dualLunCombos = if (obj.has("dualLunCombos")) parseDualLunCombosJson(obj.optJSONArray("dualLunCombos")?.toString().orEmpty()) else current.dualLunCombos,
                 pinnedFiles = parseCleanPathList("pinnedFiles", current.pinnedFiles),
-                hiddenFiles = parseCleanPathList("hiddenFiles", current.hiddenFiles)
+                hiddenFiles = parseCleanPathList("hiddenFiles", current.hiddenFiles),
+                preferredWindowsSource = obj.optString("preferredWindowsSource", current.preferredWindowsSource).ifBlank { current.preferredWindowsSource },
+                preferredWindowsArch = obj.optString("preferredWindowsArch", current.preferredWindowsArch).ifBlank { current.preferredWindowsArch }
             )
         }.getOrNull()
     }

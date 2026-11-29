@@ -530,8 +530,8 @@ fun ImageExplorerSheet(
         ) {
             PocketSheetHeader(
                 icon = Icons.Rounded.FolderOpen,
-                tint = PocketColors.accentSoft,
-                iconBg = PocketColors.surfaceSubtle,
+                tint = PocketColors.infoBlue,
+                iconBg = PocketColors.infoBlueBg,
                 title = "Image File Explorer",
                 subtitle = session?.let { "${imgFile.name} · ${it.schemeLabel} (${it.fsLabel})" } ?: imgFile.name,
                 subtitleMono = true,
