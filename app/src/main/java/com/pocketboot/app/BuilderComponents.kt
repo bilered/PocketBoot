@@ -1,12 +1,16 @@
 package com.pocketboot.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Memory
@@ -34,21 +37,31 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PartitionSchemeSelector(
     selected: PartitionScheme,
     onSelect: (PartitionScheme) -> Unit,
     disableMbr: Boolean = false
 ) {
+    val haptics = LocalHapticFeedback.current
+    var infoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -58,17 +71,41 @@ fun PartitionSchemeSelector(
         PartitionScheme.entries.forEach { s ->
             val disabled = disableMbr && s == PartitionScheme.MBR
             val isSel = selected == s
+            val cardBg by animateColorAsState(if (isSel) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "psBg")
+            val cardBorder by animateColorAsState(if (isSel) PocketColors.accent else PocketColors.border, tween(180), label = "psBorder")
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .bounceClick(enabled = !disabled) { onSelect(s) },
+                    .clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(
+                        enabled = !disabled,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(s)
+                        },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            infoTarget = if (s == PartitionScheme.GPT) {
+                                FeatureInfoSpec(
+                                    title = "GPT (UEFI)",
+                                    whatItDoes = "Creates a modern GUID Partition Table with a UEFI:NTFS boot partition so Windows/Linux boots natively on UEFI firmware.",
+                                    whenToUse = "Choose this for almost all PCs and laptops built since 2013, and whenever Secure Boot or drives over 2 TiB are used.",
+                                    notes = "Required for Windows 11 native UEFI Secure Boot."
+                                )
+                            } else {
+                                FeatureInfoSpec(
+                                    title = "MBR (BIOS / UEFI-CSM)",
+                                    whatItDoes = "Creates a classic Master Boot Record partition table with Legacy BIOS boot code.",
+                                    whenToUse = "Choose this only for older Legacy BIOS motherboards or PCs with UEFI-CSM compatibility mode enabled.",
+                                    notes = "MBR cannot address disks larger than 2 TiB."
+                                )
+                            }
+                        }
+                    ),
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                border = BorderStroke(
-                    if (isSel) 1.25.dp else 0.75.dp,
-                    if (isSel) PocketColors.accent else PocketColors.border
-                )
+                color = cardBg,
+                border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, cardBorder)
             ) {
                 Column(
                     modifier = Modifier
@@ -106,6 +143,7 @@ fun PartitionSchemeSelector(
             }
         }
     }
+    infoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { infoTarget = null }) }
 }
 
 @Composable
@@ -114,6 +152,7 @@ fun WindowsArchitectureSelector(
     selectedArch: String,
     onSelect: (String) -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     val compactLabels = arches.size >= 3
     Row(
         modifier = Modifier
@@ -123,6 +162,8 @@ fun WindowsArchitectureSelector(
     ) {
         arches.forEach { arch ->
             val isSel = selectedArch.equals(arch, ignoreCase = true)
+            val cardBg by animateColorAsState(if (isSel) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "archBg")
+            val cardBorder by animateColorAsState(if (isSel) PocketColors.accent else PocketColors.border, tween(180), label = "archBorder")
             val displayLabel = when (arch.lowercase()) {
                 "x64", "amd64" -> if (compactLabels) "x64" else "x64 (64-bit)"
                 "x86", "x32" -> if (compactLabels) "x86" else "x86 (32-bit)"
@@ -134,13 +175,13 @@ fun WindowsArchitectureSelector(
                     .weight(1f)
                     .fillMaxHeight()
                     .heightIn(min = 44.dp)
-                    .bounceClick { onSelect(arch) },
+                    .bounceClick {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(arch)
+                    },
                 shape = RoundedCornerShape(12.dp),
-                color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                border = BorderStroke(
-                    if (isSel) 1.5.dp else 0.75.dp,
-                    if (isSel) PocketColors.accent else PocketColors.border
-                )
+                color = cardBg,
+                border = BorderStroke(if (isSel) 1.5.dp else 0.75.dp, cardBorder)
             ) {
                 Row(
                     modifier = Modifier
@@ -179,19 +220,18 @@ fun UnifiedDriveNameField(
     effectiveVolumeLabel: String,
     fsLabel: String,
     maxVolumeChars: Int,
-    customizeVolumeLabel: Boolean,
-    onToggleCustomizeVolumeLabel: () -> Unit,
-    customVolumeLabel: String,
-    onCustomVolumeLabelChange: (String) -> Unit,
     sectionTitle: String = "Drive & USB Volume Name",
     extraHint: String = ""
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PocketSectionHeader(sectionTitle)
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        PocketSectionHeader(
+            title = sectionTitle,
+            trailing = "$fsLabel · ${effectiveVolumeLabel.length}/$maxVolumeChars"
+        )
         OutlinedTextField(
             value = driveName,
             onValueChange = onDriveNameChange,
-            label = { Text("Drive Name") },
+            label = { Text("Drive & Volume Name") },
             placeholder = { Text(placeholder) },
             suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
             singleLine = true,
@@ -206,68 +246,13 @@ fun UnifiedDriveNameField(
                 unfocusedTextColor = PocketColors.textPrimary
             )
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "USB Volume: $effectiveVolumeLabel · $fsLabel (${effectiveVolumeLabel.length}/$maxVolumeChars)",
-                style = PocketColors.monoStyle,
-                color = PocketColors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                modifier = Modifier.bounceClick(onClick = onToggleCustomizeVolumeLabel),
-                shape = RoundedCornerShape(8.dp),
-                color = if (customizeVolumeLabel) PocketColors.accentBg else PocketColors.surfaceSubtle,
-                border = BorderStroke(0.5.dp, if (customizeVolumeLabel) PocketColors.accent else PocketColors.border)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = if (customizeVolumeLabel) PocketColors.accentSoft else PocketColors.textSecondary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = if (customizeVolumeLabel) "Sync" else "Custom",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (customizeVolumeLabel) PocketColors.accentSoft else PocketColors.textSecondary
-                    )
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = customizeVolumeLabel,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            OutlinedTextField(
-                value = customVolumeLabel,
-                onValueChange = onCustomVolumeLabelChange,
-                label = { Text("Custom USB Volume Label (max $maxVolumeChars chars)") },
-                placeholder = { Text(effectiveVolumeLabel) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = PocketColors.accent,
-                    unfocusedBorderColor = PocketColors.border,
-                    focusedContainerColor = PocketColors.surfaceCard,
-                    unfocusedContainerColor = PocketColors.surfaceCard,
-                    focusedTextColor = PocketColors.textPrimary,
-                    unfocusedTextColor = PocketColors.textPrimary
-                )
-            )
-        }
+        Text(
+            text = "USB Label: $effectiveVolumeLabel",
+            style = PocketColors.monoStyle,
+            color = PocketColors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         if (extraHint.isNotBlank()) {
             Text(extraHint, fontSize = 11.sp, color = PocketColors.textSecondary)
         }
@@ -311,6 +296,7 @@ fun VentoyFilesystemSelector(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LinuxPersistenceConfigurator(
     usbMode: LinuxUsbMode,
@@ -323,11 +309,15 @@ fun LinuxPersistenceConfigurator(
     maxPersistGb: Int?,
     maxPersistHint: String,
     style: LinuxPersistenceStyle,
-    onStyleChange: (LinuxPersistenceStyle) -> Unit
+    onStyleChange: (LinuxPersistenceStyle) -> Unit,
+    recommendedStyle: LinuxPersistenceStyle? = null
 ) {
+    val haptics = LocalHapticFeedback.current
+    var infoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            PocketSectionHeader("USB Mode")
+            PocketSectionHeader("USB Mode", trailing = "Hold option for info")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -336,22 +326,44 @@ fun LinuxPersistenceConfigurator(
             ) {
                 LinuxUsbMode.entries.forEach { mode ->
                     val isSel = usbMode == mode
+                    val bg by animateColorAsState(if (isSel) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "umBg")
+                    val border by animateColorAsState(if (isSel) PocketColors.accent else PocketColors.border, tween(180), label = "umBd")
                     Surface(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .bounceClick { onUsbModeChange(mode) },
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUsbModeChange(mode)
+                                },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    infoTarget = if (mode == LinuxUsbMode.WITH_PERSISTENCE) {
+                                        FeatureInfoSpec(
+                                            title = "With Persistence",
+                                            whatItDoes = "Adds a dedicated ext4 storage partition inside the USB image so installed apps, Wi-Fi networks, and saved files survive reboots.",
+                                            whenToUse = "Ideal for portable Linux systems (Ubuntu, Mint, Kali, Rescuezilla) that you boot regularly.",
+                                            notes = "Mount the resulting drive as Writable USB (RW) so Linux can save changes."
+                                        )
+                                    } else {
+                                        FeatureInfoSpec(
+                                            title = "Without Persistence",
+                                            whatItDoes = "Builds a standard read-only Live USB that runs in RAM and resets cleanly on every reboot.",
+                                            whenToUse = "Best for one-time OS installation, clean recovery sessions, or maximum speed with smaller image size."
+                                        )
+                                    }
+                                }
+                            ),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                        border = BorderStroke(
-                            if (isSel) 1.25.dp else 0.75.dp,
-                            if (isSel) PocketColors.accent else PocketColors.border
-                        )
+                        color = bg,
+                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, border)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -388,22 +400,45 @@ fun LinuxPersistenceConfigurator(
                 LinuxWriteMethod.entries.forEach { wm ->
                     val disabled = fat32Blocked && wm == LinuxWriteMethod.EXTRACTED_FAT32
                     val isSel = writeMethod == wm
+                    val bg by animateColorAsState(if (isSel) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "wmBg")
+                    val border by animateColorAsState(if (isSel) PocketColors.accent else PocketColors.border, tween(180), label = "wmBd")
                     Surface(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .bounceClick(enabled = !disabled) { onWriteMethodChange(wm) },
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                enabled = !disabled,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onWriteMethodChange(wm)
+                                },
+                                onLongClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    infoTarget = if (wm == LinuxWriteMethod.HYBRID_DD) {
+                                        FeatureInfoSpec(
+                                            title = "Hybrid DD / ISO",
+                                            whatItDoes = "Writes the raw ISO sectors verbatim, preserving the distro's exact bootloader layout and hybrid partition table.",
+                                            whenToUse = "Fastest and most reliable default for modern Linux ISOs (Ubuntu, Fedora, Arch, Kali, Linux Mint)."
+                                        )
+                                    } else {
+                                        FeatureInfoSpec(
+                                            title = "Extracted FAT32",
+                                            whatItDoes = "Formats the USB as a clean FAT32 filesystem, extracts ISO files into it, and injects persistence kernel flags into GRUB/Syslinux.",
+                                            whenToUse = "Use when you want to browse or add extra files onto the USB from Windows, or for rescue tools that prefer FAT32.",
+                                            notes = "Unavailable if the ISO contains any single file larger than 4 GB."
+                                        )
+                                    }
+                                }
+                            ),
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                        border = BorderStroke(
-                            if (isSel) 1.25.dp else 0.75.dp,
-                            if (isSel) PocketColors.accent else PocketColors.border
-                        )
+                        color = bg,
+                        border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, border)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -451,30 +486,74 @@ fun LinuxPersistenceConfigurator(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                PocketSectionHeader("Persistence Format")
+                PocketSectionHeader(
+                    title = "Persistence Format",
+                    trailing = if (recommendedStyle != null) "Auto: ${recommendedStyle.volumeLabel}" else ""
+                )
                 PocketGroupedCard {
                     LinuxPersistenceStyle.entries.forEachIndexed { idx, st ->
                         if (idx > 0) PocketHairlineDivider()
                         val isSel = style == st
+                        val isAuto = recommendedStyle == st
+                        val rowBg by animateColorAsState(
+                            if (isSel) PocketColors.accentBg.copy(alpha = 0.65f) else PocketColors.surfaceCard,
+                            tween(180),
+                            label = "pfRowBg"
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(if (isSel) PocketColors.accentBg.copy(alpha = 0.65f) else PocketColors.surfaceCard)
-                                .bounceClick { onStyleChange(st) }
+                                .background(rowBg)
+                                .combinedClickable(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onStyleChange(st)
+                                    },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        infoTarget = when (st) {
+                                            LinuxPersistenceStyle.UBUNTU_WRITABLE -> FeatureInfoSpec(
+                                                title = st.title,
+                                                whatItDoes = "Creates an ext4 partition labeled 'writable' and adds the 'persistent' kernel boot flag (modern Casper).",
+                                                whenToUse = "Use for Ubuntu 20.04+, Linux Mint, Linux Lite, Zorin OS, Elementary OS, and Rescuezilla."
+                                            )
+                                            LinuxPersistenceStyle.CASPER_RW -> FeatureInfoSpec(
+                                                title = st.title,
+                                                whatItDoes = "Creates an ext4 partition labeled 'casper-rw' with the 'persistent' boot flag (legacy Casper).",
+                                                whenToUse = "Use for Pop!_OS and older Ubuntu 18.04-based distributions."
+                                            )
+                                            LinuxPersistenceStyle.DEBIAN_KALI -> FeatureInfoSpec(
+                                                title = st.title,
+                                                whatItDoes = "Creates an ext4 partition labeled 'persistence', writes '/persistence.conf' containing '/ union', and adds the 'persistence' boot flag.",
+                                                whenToUse = "Use for Debian Live, Kali Linux, Parrot OS, GParted Live, Clonezilla, and Tails."
+                                            )
+                                        }
+                                    }
+                                )
                                 .padding(horizontal = 13.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = st.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary
-                                )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = st.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isAuto) {
+                                        PocketStatusBadge("Auto", PocketColors.success, PocketColors.successBg)
+                                    }
+                                }
                                 Text(
                                     text = st.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = PocketColors.textSecondary
+                                    color = PocketColors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Text(
@@ -489,6 +568,7 @@ fun LinuxPersistenceConfigurator(
             }
         }
     }
+    infoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { infoTarget = null }) }
 }
 
 @Composable

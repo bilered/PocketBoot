@@ -1186,8 +1186,7 @@ fun WindowsBuilderSheet(
     var showEditionPickerDialog by remember(isoFile.path) { mutableStateOf(false) }
     var effectiveOs by remember(isoFile.path, detectedOs) { mutableStateOf(detectedOs) }
     val defaultVolLabel = remember(baseName) { IsoInspector.sanitizeNtfsLabel(baseName, "POCKETBOOT") }
-    var volumeLabel by remember(isoFile.path) { mutableStateOf(defaultVolLabel) }
-    var volumeLabelEdited by remember(isoFile.path) { mutableStateOf(false) }
+    var winInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
     var scheme by remember(isoFile.path) { mutableStateOf(defaultScheme) }
     var editions by remember(isoFile.path) { mutableStateOf<List<WindowsEditionItem>>(emptyList()) }
     var inspectingEditions by remember(isoFile.path) { mutableStateOf(true) }
@@ -1202,7 +1201,6 @@ fun WindowsBuilderSheet(
     var driverPackReloadNonce by remember { mutableIntStateOf(0) }
     var showDriversFolderPicker by remember { mutableStateOf(false) }
     var autoMount by remember { mutableStateOf(false) }
-    var customizeVolumeLabel by remember(isoFile.path) { mutableStateOf(false) }
 
     var driversBytes by remember(isoFile.path) { mutableStateOf(0L) }
     var targetExists by remember(isoFile.path) { mutableStateOf(false) }
@@ -1210,15 +1208,18 @@ fun WindowsBuilderSheet(
     val resolvedOutName = remember(outputName, baseName) { UsbGadgetEngine.sanitizeOutputFileName(outputName.ifBlank { baseName }, ".img", "windows-usb") }
     LaunchedEffect(isoFile.path) {
         inspectingEditions = true
-        val foundEditions = WindowsImageBuilder.inspectWindowsEditions(context, isoFile.path)
-        editions = foundEditions
-        if (effectiveOs == WindowsOsKind.UNKNOWN && foundEditions.isNotEmpty()) {
-            val inferred = WindowsCustomizationEngine.detectWindowsOsKind(foundEditions.first().name)
-            if (inferred != WindowsOsKind.UNKNOWN) {
-                effectiveOs = inferred
+        try {
+            val foundEditions = WindowsImageBuilder.inspectWindowsEditions(context, isoFile.path)
+            editions = foundEditions
+            if (effectiveOs == WindowsOsKind.UNKNOWN && foundEditions.isNotEmpty()) {
+                val inferred = WindowsCustomizationEngine.detectWindowsOsKind(foundEditions.first().name)
+                if (inferred != WindowsOsKind.UNKNOWN) {
+                    effectiveOs = inferred
+                }
             }
+        } finally {
+            inspectingEditions = false
         }
-        inspectingEditions = false
     }
     LaunchedEffect(defaultDir, driverPackReloadNonce) {
         val loaded = DriverPackManager.listPacks(defaultDir)
@@ -1354,7 +1355,14 @@ fun WindowsBuilderSheet(
                             title = "Unlock All Editions (ei.cfg)",
                             subtitle = "Choose Pro/Edu even on OEM-keyed laptops",
                             checked = eiCfgUnlock,
-                            onCheckedChange = { eiCfgUnlock = it }
+                            onCheckedChange = { eiCfgUnlock = it },
+                            onLongClick = {
+                                winInfoTarget = FeatureInfoSpec(
+                                    title = "Unlock All Editions (ei.cfg)",
+                                    whatItDoes = "Writes a generic sources\\ei.cfg file into the Windows USB so Setup ignores the embedded motherboard OEM Home key and shows the full edition picker.",
+                                    whenToUse = "Enable when installing Windows Pro or Education on a laptop that originally shipped with Windows Home."
+                                )
+                            }
                         )
                     }
                     DriverPackMultiSelectorSection(
@@ -1376,29 +1384,16 @@ fun WindowsBuilderSheet(
                     }
                 }
 
-                val syncedVolLabel = remember(outputName, volumeLabel, customizeVolumeLabel, defaultVolLabel) {
-                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
-                    IsoInspector.sanitizeNtfsLabel(raw, defaultVolLabel)
+                val syncedVolLabel = remember(outputName, defaultVolLabel) {
+                    IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
                 }
                 UnifiedDriveNameField(
                     driveName = outputName.removeSuffix(".img"),
-                    onDriveNameChange = { next ->
-                        val cleanDrive = next.removeSuffix(".img")
-                        outputName = cleanDrive
-                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeNtfsLabel(cleanDrive, defaultVolLabel)
-                    },
+                    onDriveNameChange = { next -> outputName = next.removeSuffix(".img") },
                     placeholder = baseName,
                     effectiveVolumeLabel = syncedVolLabel,
                     fsLabel = "NTFS",
-                    maxVolumeChars = 32,
-                    customizeVolumeLabel = customizeVolumeLabel,
-                    onToggleCustomizeVolumeLabel = {
-                        customizeVolumeLabel = !customizeVolumeLabel
-                        volumeLabelEdited = customizeVolumeLabel
-                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
-                    },
-                    customVolumeLabel = volumeLabel,
-                    onCustomVolumeLabelChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(32) }
+                    maxVolumeChars = 32
                 )
 
                 PocketGroupedCard {
@@ -1440,16 +1435,22 @@ fun WindowsBuilderSheet(
                                         extraDriversDir = extraDriversDir,
                                         extraDriverPackDirs = selectedDriverPackDirs.toList(),
                                         autoMountAfterBuild = autoMount,
-                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
+                                        volumeLabel = IsoInspector.sanitizeNtfsLabel(outputName.removeSuffix(".img"), defaultVolLabel)
                                     )
                                 )
                             },
-                            enabled = outputName.trim().isNotEmpty() && !lowSpace,
+                            enabled = outputName.trim().isNotEmpty() && !lowSpace && !inspectingEditions,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                         ) {
-                            Text("Build Bootable Windows USB (.img)", fontWeight = FontWeight.SemiBold)
+                            if (inspectingEditions) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PocketColors.onAccent)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Inspecting ISO Editions...", fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Text("Build Bootable Windows USB (.img)", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -1457,6 +1458,7 @@ fun WindowsBuilderSheet(
             }
         }
     }
+    winInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { winInfoTarget = null }) }
     if (showEditionPickerDialog) {
         AlertDialog(
             onDismissRequest = { showEditionPickerDialog = false },

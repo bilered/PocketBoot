@@ -1,6 +1,19 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.12.0 (r6) — Post-r5 Deep Recheck Hardening & Complete Polish (`versionCode = 43`)
+## Current Milestone: v4.12.0 (r9) — Post-r8 Deep Recheck Fixes (`versionCode = 43`)
+- **Fixed in `v4.12.0-r9`:**
+  - `WindowsCustomization`: fixed `.offset`-before-`.pointerInput` drag jitter by switching to `.pointerInput` -> `.graphicsLayer(translationX/Y)`, added `LaunchedEffect(presets)` hover cleanup, and added long-press info to all remaining switches.
+  - `WindowsImageBuilder` & `OtgUsbFlasher`: wrapped `inspectingEditions`, `winLoadingEditions`, and `linuxProbingIso` in `try/finally` so Build/Flash CTAs can never deadlock.
+  - `SystemTweaksScreen`: replaced `"Recommended"` pill on `Standard` chip with 6 dp green dot; `MainActivity`: dedicated `refreshingDrives` for `PullToRefreshBox`; `DownloadScreen`: duplicate repo feedback; `VentoyPersistenceHelper`: delegated `guessStyleForIso` to `LinuxImageBuilder.recommendedPersistenceStyle`; `SettingsScreen`: long-press info on thermal & wake-lock switches.
+
+## Previous Milestone: v4.12.0 (r8) (`versionCode = 43`)
+- **Implemented in `v4.12.0-r8`:**
+  - Windows presets `FlowRow` above Preview XML (left) / Save Preset (right); uniform saved preset chips with long-press hover + drag-to-trash; 4-toggle Win 11 Bypasses preset; removed `Privacy + Local` and removed `HideFileExt` from QoL bundle; copyable `SelectionContainer` + Copy button in Preview XML sheet; disabled Build/Flash while inspecting Windows editions.
+  - Permanently unified `UnifiedDriveNameField` (no Custom/Sync toggle); renamed Linux persistence styles with `Auto` badge & `recommendedPersistenceStyle()`; fixed clipped labels (`Extracted FAT32`, 2-line sheet titles); Option A 6 dp green dot on Latest Windows version pills.
+  - Solid continuous `SolidDownloadProgressBar` + compact 4-column filling `CompactChunkGrid` + pinned Inspector action bar + `1.22x` sparkline headroom.
+  - Upgraded Catalog Repositories `ModalBottomSheet` (Paste, Test & Add validation, Copyable JSON Example, Sync All), `FeatureInfoBottomSheet` long-press info across builders/Home/Settings, `PullToRefreshBox` on Drives & Catalog, and animated card states + haptics.
+
+## Previous Milestone: v4.12.0 (r6–r7) (`versionCode = 43`)
 - **Fixed in `v4.12.0-r6`:**
   - `FastIsoDownloader`: raised sidecar parser cap to `MAX_WORK_STEAL_CHUNKS` (24) with 20-chunk JUnit test, reset `activeChunkRanges` on start/completion, paused chunk status update, clean queue service handoff, and `autoMount = false` default.
   - `DownloadsScreen`: reset `showInspectorSheet` when download ends; `MainActivity`: include queue in `hasTransferActivity` and use `PocketSmartIcons` on `MountProtocolSheet` & `RootFileBrowserSheet`.

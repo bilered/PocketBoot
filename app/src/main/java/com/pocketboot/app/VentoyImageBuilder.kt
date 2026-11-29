@@ -2391,8 +2391,6 @@ fun VentoyBuilderSheet(
     var updateProgress by remember { mutableStateOf(WindowsBuildProgress()) }
 
     var outputName by remember { mutableStateOf(IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE) }
-    var volumeLabel by remember { mutableStateOf(IsoInspector.DEFAULT_MULTIBOOT_NTFS_LABEL) }
-    var volumeLabelEdited by remember { mutableStateOf(false) }
     var selectedPresetMb by remember { mutableIntStateOf(8192) }
     var isCustomSize by remember { mutableStateOf(false) }
     var customSizeText by remember { mutableStateOf("24") }
@@ -2411,7 +2409,6 @@ fun VentoyBuilderSheet(
     var includeInitial by remember(initialIso?.path) { mutableStateOf(initialIso != null) }
     var moveInitial by remember { mutableStateOf(false) }
     var autoMount by remember { mutableStateOf(false) }
-    var customizeVolumeLabel by remember { mutableStateOf(false) }
 
     LaunchedEffect(defaultDir, builderPackReloadNonce) {
         val loaded = DriverPackManager.listPacks(defaultDir)
@@ -2594,8 +2591,8 @@ fun VentoyBuilderSheet(
             } else {
                 val isExfatSelected = filesystem == VentoyFilesystem.EXFAT
                 val maxLabelLen = if (isExfatSelected) 11 else 32
-                val syncedMbLabel = remember(outputName, volumeLabel, customizeVolumeLabel, isExfatSelected) {
-                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
+                val syncedMbLabel = remember(outputName, isExfatSelected) {
+                    val raw = outputName.removeSuffix(".img")
                     if (isExfatSelected) {
                         IsoInspector.sanitizeFatLabel(raw, fallback = IsoInspector.DEFAULT_MULTIBOOT_EXFAT_LABEL, uppercase = false)
                     } else {
@@ -2604,17 +2601,7 @@ fun VentoyBuilderSheet(
                 }
                 UnifiedDriveNameField(
                     driveName = outputName.removeSuffix(".img"),
-                    onDriveNameChange = { next ->
-                        val cleanDrive = next.removeSuffix(".img")
-                        outputName = cleanDrive
-                        if (!customizeVolumeLabel) {
-                            volumeLabel = if (isExfatSelected) {
-                                IsoInspector.sanitizeFatLabel(cleanDrive, fallback = IsoInspector.DEFAULT_MULTIBOOT_EXFAT_LABEL, uppercase = false)
-                            } else {
-                                IsoInspector.sanitizeNtfsLabel(cleanDrive, fallback = IsoInspector.DEFAULT_MULTIBOOT_NTFS_LABEL)
-                            }
-                        }
-                    },
+                    onDriveNameChange = { next -> outputName = next.removeSuffix(".img") },
                     placeholder = IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE,
                     effectiveVolumeLabel = syncedMbLabel,
                     fsLabel = when (filesystem) {
@@ -2623,17 +2610,6 @@ fun VentoyBuilderSheet(
                         VentoyFilesystem.AUTO -> "Auto"
                     },
                     maxVolumeChars = maxLabelLen,
-                    customizeVolumeLabel = customizeVolumeLabel,
-                    onToggleCustomizeVolumeLabel = {
-                        customizeVolumeLabel = !customizeVolumeLabel
-                        volumeLabelEdited = customizeVolumeLabel
-                        if (!customizeVolumeLabel) volumeLabel = syncedMbLabel
-                    },
-                    customVolumeLabel = volumeLabel,
-                    onCustomVolumeLabelChange = {
-                        volumeLabelEdited = true
-                        volumeLabel = it.filter { ch -> ch.code >= 0x20 && ch !in "\\/:*?\"<>|" }.take(maxLabelLen)
-                    },
                     extraHint = if (filesystem == VentoyFilesystem.AUTO && syncedMbLabel.length > 11) {
                         "Auto Select clamps to 11 chars on exFAT or keeps full label on NTFS."
                     } else ""
@@ -2959,7 +2935,7 @@ fun VentoyBuilderSheet(
                                         initialIsoToAdd = if (includeInitial) initialIso else null,
                                         moveInitialIso = moveInitial,
                                         autoMountAfterBuild = autoMount,
-                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else outputName.removeSuffix(".img").trim()
+                                        volumeLabel = outputName.removeSuffix(".img").trim()
                                     )
                                 )
                             },

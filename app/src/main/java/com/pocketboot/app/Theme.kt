@@ -1,5 +1,18 @@
 package com.pocketboot.app
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -699,6 +712,7 @@ fun PocketSwitch(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PocketToggleRow(
     title: String,
@@ -711,18 +725,43 @@ fun PocketToggleRow(
     leadingIconBg: Color = Color.Unspecified,
     activeColor: Color = PocketColors.accent,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     padding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
 ) {
+    val haptics = LocalHapticFeedback.current
+    val interactionMod = if (onLongClick != null) {
+        Modifier
+            .semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            }
+            .combinedClickable(
+                enabled = enabled,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+    } else {
+        Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            onValueChange = { next ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(next)
+            }
+        )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange
-            )
+            .then(interactionMod)
             .padding(padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -893,6 +932,7 @@ fun <T> PocketSegmentedControl(
     modifier: Modifier = Modifier,
     enabledFor: (T) -> Boolean = { true }
 ) {
+    val haptics = LocalHapticFeedback.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(11.dp),
@@ -909,15 +949,28 @@ fun <T> PocketSegmentedControl(
             options.forEach { opt ->
                 val isSel = opt == selected
                 val isEnabled = enabledFor(opt)
+                val segBg by animateColorAsState(
+                    targetValue = if (isSel) PocketColors.accentBg else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "segBg"
+                )
+                val segBorder by animateColorAsState(
+                    targetValue = if (isSel) PocketColors.accent else Color.Transparent,
+                    animationSpec = tween(180),
+                    label = "segBorder"
+                )
                 Surface(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .heightIn(min = 38.dp)
-                        .bounceClick(enabled = isEnabled) { onSelect(opt) },
+                        .bounceClick(enabled = isEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(opt)
+                        },
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isSel) PocketColors.accentBg else Color.Transparent,
-                    border = if (isSel) BorderStroke(1.dp, PocketColors.accent) else null
+                    color = segBg,
+                    border = if (isSel) BorderStroke(1.dp, segBorder) else null
                 ) {
                     Box(
                         modifier = Modifier
@@ -1150,7 +1203,7 @@ fun PocketSheetHeader(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 color = PocketColors.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle.isNotBlank()) {
@@ -1212,6 +1265,67 @@ fun PocketBanner(
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
             Text(text = text, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
+        }
+    }
+}
+
+
+data class FeatureInfoSpec(
+    val title: String,
+    val whatItDoes: String,
+    val whenToUse: String,
+    val notes: String = ""
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeatureInfoBottomSheet(
+    info: FeatureInfoSpec,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = PocketColors.surfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PocketSheetHeader(
+                icon = Icons.Rounded.Info,
+                tint = PocketColors.infoBlue,
+                iconBg = PocketColors.infoBlueBg,
+                title = info.title,
+                subtitle = "Option details & recommendation"
+            )
+            PocketGroupedCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(13.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("WHAT IT DOES", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                        Text(info.whatItDoes, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
+                    }
+                    PocketHairlineDivider()
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("WHEN TO USE IT", style = MaterialTheme.typography.labelSmall, color = PocketColors.infoBlue)
+                        Text(info.whenToUse, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
+                    }
+                    if (info.notes.isNotBlank()) {
+                        PocketHairlineDivider()
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("NOTES", style = MaterialTheme.typography.labelSmall, color = PocketColors.warning)
+                            Text(info.notes, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }

@@ -144,6 +144,7 @@ fun SettingsScreen(
     var showColorPickerDialog by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showConfirmResetUsb by remember { mutableStateOf(false) }
+    var settingsInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
     var showConfirmClearLogs by remember { mutableStateOf(false) }
     var showActivityLogSheet by remember(forceExpandLogs) { mutableStateOf(forceExpandLogs) }
     var showCreditsDialog by remember { mutableStateOf(false) }
@@ -226,7 +227,14 @@ fun SettingsScreen(
                     onCheckedChange = { onUpdateSettings(settings.copy(keepAdbActive = it)) },
                     leadingIcon = Icons.Rounded.BugReport,
                     leadingIconTint = PocketColors.infoBlue,
-                    leadingIconBg = PocketColors.infoBlueBg
+                    leadingIconBg = PocketColors.infoBlueBg,
+                    onLongClick = {
+                        settingsInfoTarget = FeatureInfoSpec(
+                            title = "Keep USB Debugging On",
+                            whatItDoes = "Keeps the ADB USB function bound alongside ConfigFS Mass Storage when mounting virtual drives.",
+                            whenToUse = "Turn ON if you debug your phone over USB while mounting. Turn OFF for maximum PC BIOS/UEFI boot compatibility."
+                        )
+                    }
                 )
                 PocketHairlineDivider()
                 PocketToggleRow(
@@ -237,7 +245,14 @@ fun SettingsScreen(
                     leadingIcon = Icons.Rounded.Security,
                     leadingIconTint = PocketColors.success,
                     leadingIconBg = PocketColors.successBg,
-                    activeColor = PocketColors.success
+                    activeColor = PocketColors.success,
+                    onLongClick = {
+                        settingsInfoTarget = FeatureInfoSpec(
+                            title = "Auto-Fix File Permissions",
+                            whatItDoes = "Automatically applies SELinux read labels/permissions on mounted ISO/IMG files so the kernel USB gadget driver is never blocked with EACCES.",
+                            whenToUse = "Keep ON for almost all Android 11–16 rooted devices."
+                        )
+                    }
                 )
                 PocketHairlineDivider()
 
@@ -337,14 +352,28 @@ fun SettingsScreen(
                     title = "Auto Thermal Cooldown",
                     subtitle = "Pause between build steps if battery gets warm",
                     checked = settings.autoThermalCooldown,
-                    onCheckedChange = { onUpdateSettings(settings.copy(autoThermalCooldown = it)) }
+                    onCheckedChange = { onUpdateSettings(settings.copy(autoThermalCooldown = it)) },
+                    onLongClick = {
+                        settingsInfoTarget = FeatureInfoSpec(
+                            title = "Auto Thermal Cooldown",
+                            whatItDoes = "Monitors battery temperature during long Windows/Multi-Boot/OTG operations and pauses briefly between steps if the phone gets warm.",
+                            whenToUse = "Keep ON to protect battery health during multi-GB ISO extraction and flashing."
+                        )
+                    }
                 )
                 PocketHairlineDivider()
                 PocketToggleRow(
                     title = "Keep Screen Awake During Builds",
                     subtitle = "Off (recommended): screen sleeps while wake lock runs",
                     checked = settings.keepScreenAwakeDuringBuilds,
-                    onCheckedChange = { onUpdateSettings(settings.copy(keepScreenAwakeDuringBuilds = it)) }
+                    onCheckedChange = { onUpdateSettings(settings.copy(keepScreenAwakeDuringBuilds = it)) },
+                    onLongClick = {
+                        settingsInfoTarget = FeatureInfoSpec(
+                            title = "Keep Screen Awake During Builds",
+                            whatItDoes = "Forces the display to stay on while a USB image build or flash is running.",
+                            whenToUse = "Keep OFF to save battery and prevent AMOLED burn-in — PocketBoot's foreground service wake lock already keeps the CPU running with the screen off."
+                        )
+                    }
                 )
                 PocketHairlineDivider()
                 Row(
@@ -1200,6 +1229,7 @@ fun SettingsScreen(
         )
     }
 
+    settingsInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { settingsInfoTarget = null }) }
     if (showConfirmResetUsb) {
         AlertDialog(
             onDismissRequest = { showConfirmResetUsb = false },

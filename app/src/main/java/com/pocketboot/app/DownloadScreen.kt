@@ -1,5 +1,11 @@
 package com.pocketboot.app
 
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Source
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.foundation.text.selection.SelectionContainer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.widget.Toast
@@ -719,6 +725,11 @@ fun DownloadScreen(
         }
     }
 
+    PullToRefreshBox(
+        isRefreshing = syncing,
+        onRefresh = { if (!syncing) syncCatalogs(showToast = true) },
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -1058,6 +1069,7 @@ fun DownloadScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+    }
 
     selectedWindowsFamily?.let { fam ->
         WindowsDownloadSheet(
@@ -1277,65 +1289,237 @@ fun DownloadScreen(
 
     if (showReposDialog) {
         var newRepoUrl by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showReposDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Catalog Repositories", color = PocketColors.textPrimary) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Official PocketBoot Catalog", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Curated multi-version Linux & rescue ISOs", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        PocketSwitch(checked = settings.useDefaultDistroRepo, onCheckedChange = { onUpdateSettings(settings.copy(useDefaultDistroRepo = it)) })
+        var testingRepo by remember { mutableStateOf(false) }
+        var testFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+        var showSchemaExample by remember { mutableStateOf(false) }
+        val schemaSample = remember {
+            """{
+  "version": 4,
+  "distros": [
+    {
+      "title": "My Custom Linux",
+      "subtitle": "Minimal live rescue image",
+      "category": "Rescue",
+      "sizeLabel": "1.2 GB",
+      "approxBytes": 1288490188,
+      "fileName": "custom-live.iso",
+      "url": "https://example.com/custom-live.iso"
+    }
+  ]
+}"""
+        }
+        ModalBottomSheet(
+            onDismissRequest = { if (!testingRepo) showReposDialog = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Source,
+                    tint = PocketColors.violet,
+                    iconBg = PocketColors.violetBg,
+                    title = "Catalog Repositories",
+                    subtitle = "${activeRepoUrls.size} active · ${distroList.size} distros loaded",
+                    subtitleMono = true
+                )
+
+                PocketGroupedCard {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        PocketToggleRow(
+                            title = "Official PocketBoot Catalog",
+                            subtitle = "github.com/bilered/PocketBoot · Curated Linux & Rescue ISOs",
+                            checked = settings.useDefaultDistroRepo,
+                            onCheckedChange = { onUpdateSettings(settings.copy(useDefaultDistroRepo = it)) },
+                            leadingIcon = Icons.Rounded.Source,
+                            leadingIconTint = PocketColors.violet,
+                            leadingIconBg = PocketColors.violetBg
+                        )
                     }
+                }
 
-                    PocketHairlineDivider()
-
-                    if (settings.customRepoUrls.isNotEmpty()) {
-                        PocketSectionHeader("Custom Repos")
-                        settings.customRepoUrls.forEach { repo ->
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(repo, style = PocketColors.monoStyle, color = PocketColors.accentSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { onUpdateSettings(settings.copy(customRepoUrls = settings.customRepoUrls - repo)) }) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
+                if (settings.customRepoUrls.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PocketSectionHeader("Custom Repositories", trailing = "${settings.customRepoUrls.size}")
+                        PocketGroupedCard {
+                            settings.customRepoUrls.forEachIndexed { rIdx, repo ->
+                                if (rIdx > 0) PocketHairlineDivider()
+                                val hostLabel = remember(repo) { runCatching { URL(repo).host.orEmpty() }.getOrDefault(repo) }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(hostLabel.ifBlank { "Custom Repo" }, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(repo, style = PocketColors.monoStyle, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(
+                                        onClick = { copyLinkToClipboard("Repo URL", repo) },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, "Copy repo URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                                    }
+                                    IconButton(
+                                        onClick = { onUpdateSettings(settings.copy(customRepoUrls = settings.customRepoUrls - repo)) },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
-                        PocketHairlineDivider()
-                    }
-
-                    Text("Add JSON Repo URL", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    OutlinedTextField(value = newRepoUrl, onValueChange = { newRepoUrl = it }, placeholder = { Text("https://.../distros.json") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(
-                        onClick = {
-                            val clean = newRepoUrl.trim()
-                            if (ShellSafety.isValidHttpUrl(clean)) {
-                                onUpdateSettings(settings.copy(customRepoUrls = (settings.customRepoUrls + clean).distinct()))
-                                newRepoUrl = ""
-                            } else {
-                                onMessage("Repo URL must start with http:// or https://", true)
-                            }
-                        },
-                        enabled = newRepoUrl.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                    ) {
-                        Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Add Repository", fontWeight = FontWeight.SemiBold)
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showReposDialog = false }) { Text("Done", color = PocketColors.accentSoft) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PocketSectionHeader("Add JSON Repository")
+                    OutlinedTextField(
+                        value = newRepoUrl,
+                        onValueChange = { newRepoUrl = it; testFeedback = null },
+                        placeholder = { Text("https://example.com/distros.json", fontSize = 12.5.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(ClipboardManager::class.java)
+                                    val pasted = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                    if (pasted.isNotBlank()) {
+                                        newRepoUrl = pasted
+                                        testFeedback = null
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Rounded.ContentPaste, "Paste URL", tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PocketColors.accent,
+                            unfocusedBorderColor = PocketColors.border,
+                            focusedContainerColor = PocketColors.surfaceInput,
+                            unfocusedContainerColor = PocketColors.surfaceInput,
+                            focusedTextColor = PocketColors.textPrimary,
+                            unfocusedTextColor = PocketColors.textPrimary
+                        )
+                    )
+                    testFeedback?.let { (msg, isErr) ->
+                        Text(msg, style = PocketColors.monoStyle, color = if (isErr) PocketColors.danger else PocketColors.success)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val clean = newRepoUrl.trim()
+                                if (!ShellSafety.isValidHttpUrl(clean)) {
+                                    testFeedback = "URL must start with http:// or https://" to true
+                                    return@Button
+                                }
+                                if (settings.customRepoUrls.any { it.equals(clean, ignoreCase = true) } || (settings.useDefaultDistroRepo && clean.equals(DISTROS_MANIFEST_URL, ignoreCase = true))) {
+                                    testFeedback = "Repository URL is already added." to true
+                                    return@Button
+                                }
+                                scope.launch {
+                                    testingRepo = true
+                                    testFeedback = null
+                                    val raw = fetchUrlText(clean)
+                                    val parsed = raw?.let { parseDistrosJson(it) }.orEmpty()
+                                    testingRepo = false
+                                    if (parsed.isNotEmpty()) {
+                                        onUpdateSettings(settings.copy(customRepoUrls = (settings.customRepoUrls + clean).distinct()))
+                                        newRepoUrl = ""
+                                        testFeedback = "Verified & added (${parsed.size} distros found)." to false
+                                    } else {
+                                        testFeedback = "Could not load valid distros.json from URL." to true
+                                    }
+                                }
+                            },
+                            enabled = newRepoUrl.isNotBlank() && !testingRepo,
+                            modifier = Modifier.weight(1f).height(44.dp),
+                            shape = RoundedCornerShape(11.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                        ) {
+                            if (testingRepo) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = PocketColors.onAccent)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Validating...")
+                            } else {
+                                Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Test & Add", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                showReposDialog = false
+                                if (!syncing) syncCatalogs(showToast = true)
+                            },
+                            enabled = !testingRepo,
+                            modifier = Modifier.height(44.dp),
+                            shape = RoundedCornerShape(11.dp),
+                            border = BorderStroke(0.75.dp, PocketColors.border)
+                        ) {
+                            Icon(Icons.Rounded.Sync, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text("Sync All", color = PocketColors.textPrimary, fontSize = 12.5.sp)
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PocketColors.surfaceInput,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().bounceClick { showSchemaExample = !showSchemaExample }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Code, null, tint = PocketColors.infoBlue, modifier = Modifier.size(17.dp))
+                            Text("JSON Format Example", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary, modifier = Modifier.weight(1f))
+                            if (showSchemaExample) {
+                                IconButton(
+                                    onClick = {
+                                        val cm = context.getSystemService(ClipboardManager::class.java)
+                                        cm?.setPrimaryClip(ClipData.newPlainText("distros.json template", schemaSample))
+                                        Toast.makeText(context, "Copied JSON template.", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, "Copy JSON", tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                            Icon(if (showSchemaExample) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        AnimatedVisibility(visible = showSchemaExample) {
+                            Column {
+                                PocketHairlineDivider()
+                                SelectionContainer {
+                                    Text(
+                                        text = schemaSample,
+                                        style = PocketColors.monoStyle,
+                                        fontSize = 11.sp,
+                                        color = PocketColors.textSecondary,
+                                        modifier = Modifier.fillMaxWidth().padding(11.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
-        )
+        }
     }
 }
 

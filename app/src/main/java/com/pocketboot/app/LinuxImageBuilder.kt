@@ -62,13 +62,13 @@ enum class LinuxUsbMode(val title: String, val subtitle: String) {
 
 enum class LinuxWriteMethod(val title: String, val subtitle: String) {
     HYBRID_DD("Hybrid DD / ISO", "Fastest · keeps exact ISO sectors"),
-    EXTRACTED_FAT32("Extracted FAT32 (ISO Mode)", "Clean FAT32 USB · best for tools & extra files")
+    EXTRACTED_FAT32("Extracted FAT32", "Clean FAT32 USB · best for tools & extra files")
 }
 
 enum class LinuxPersistenceStyle(val title: String, val volumeLabel: String, val subtitle: String) {
-    UBUNTU_WRITABLE("Ubuntu 20+ / Mint / Rescuezilla", "writable", "ext4 labeled writable (modern Casper)"),
-    CASPER_RW("Pop!_OS / Legacy Ubuntu", "casper-rw", "ext4 labeled casper-rw"),
-    DEBIAN_KALI("Debian / Kali / GParted / Tails", "persistence", "ext4 labeled persistence + persistence.conf")
+    UBUNTU_WRITABLE("Ubuntu & Mint (Modern)", "writable", "Ubuntu 20+, Mint, Linux Lite, Zorin, Rescuezilla"),
+    CASPER_RW("Pop!_OS & Older Ubuntu", "casper-rw", "Pop!_OS and legacy Casper-based distros"),
+    DEBIAN_KALI("Debian, Kali & Rescue", "persistence", "Debian, Kali, Parrot, GParted, Tails (+ conf)")
 }
 
 data class LinuxBuildConfig(
@@ -619,6 +619,17 @@ object LinuxImageBuilder {
         }
         return null
     }
+
+    fun recommendedPersistenceStyle(isoFileName: String): LinuxPersistenceStyle {
+        val low = isoFileName.lowercase(Locale.US)
+        return when {
+            low.contains("kali") || low.contains("debian") || low.contains("tails") ||
+                low.contains("gparted") || low.contains("clonezilla") || low.contains("parrot") ||
+                low.contains("antix") || low.contains("mx-") || low.contains("sparky") -> LinuxPersistenceStyle.DEBIAN_KALI
+            low.contains("pop-os") || low.contains("pop_os") || low.contains("ubuntu-18") || low.contains("ubuntu_18") -> LinuxPersistenceStyle.CASPER_RW
+            else -> LinuxPersistenceStyle.UBUNTU_WRITABLE
+        }
+    }
 }
 
 @Composable
@@ -627,20 +638,12 @@ fun LinuxBuilderSheet(
     onDismiss: () -> Unit, onCancelBuild: () -> Unit, onStartBuild: (LinuxBuildConfig) -> Unit
 ) {
     val context = LocalContext.current
-    val defaultStyle = remember(isoFile.name) {
-        val low = isoFile.name.lowercase()
-        when {
-            low.contains("kali") || low.contains("debian") || low.contains("tails") || low.contains("gparted") || low.contains("clonezilla") || low.contains("parrot") -> LinuxPersistenceStyle.DEBIAN_KALI
-            low.contains("pop-os") || low.contains("pop_os") -> LinuxPersistenceStyle.CASPER_RW
-            else -> LinuxPersistenceStyle.UBUNTU_WRITABLE
-        }
-    }
+    val defaultStyle = remember(isoFile.name) { LinuxImageBuilder.recommendedPersistenceStyle(isoFile.name) }
     var usbMode by remember(isoFile.path) { mutableStateOf(LinuxUsbMode.WITH_PERSISTENCE) }
     var writeMethod by remember(isoFile.path) { mutableStateOf(LinuxWriteMethod.HYBRID_DD) }
     var style by remember(isoFile.path) { mutableStateOf(defaultStyle) }
     var persistGb by remember { mutableIntStateOf(2) }
     var autoMount by remember { mutableStateOf(false) }
-    var customizeVolumeLabel by remember(isoFile.path) { mutableStateOf(false) }
     var maxIsoFileBytes by remember(isoFile.path) { mutableStateOf(0L) }
     val defaultOutName = remember(isoFile.name, usbMode) {
         IsoInspector.cleanDefaultUsbImageName(
@@ -650,8 +653,6 @@ fun LinuxBuilderSheet(
     }
     var outputName by remember(defaultOutName) { mutableStateOf(defaultOutName) }
     var detectedFatLabel by remember(defaultOutName) { mutableStateOf(IsoInspector.sanitizeFatLabel(defaultOutName, "POCKETBOOT", uppercase = true)) }
-    var volumeLabel by remember(defaultOutName) { mutableStateOf(IsoInspector.sanitizeFatLabel(defaultOutName, "POCKETBOOT", uppercase = true)) }
-    var volumeLabelEdited by remember(isoFile.path) { mutableStateOf(false) }
     LaunchedEffect(isoFile.path) {
         maxIsoFileBytes = LinuxImageBuilder.inspectMaxFileBytesInIso(context, isoFile.path)
         val probed = withContext(Dispatchers.IO) { IsoInspector.defaultLinuxFat32Label(isoFile.path, isoFile.name) }
@@ -717,34 +718,20 @@ fun LinuxBuilderSheet(
                     maxPersistGb = null,
                     maxPersistHint = "${persistGb} GB ext4",
                     style = style,
-                    onStyleChange = { style = it }
+                    onStyleChange = { style = it },
+                    recommendedStyle = defaultStyle
                 )
 
-                val syncedLinuxLabel = remember(outputName, volumeLabel, customizeVolumeLabel, detectedFatLabel) {
-                    val raw = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel else outputName.removeSuffix(".img")
-                    IsoInspector.sanitizeFatLabel(raw, fallback = detectedFatLabel, uppercase = true)
+                val syncedLinuxLabel = remember(outputName, detectedFatLabel) {
+                    IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
                 }
                 UnifiedDriveNameField(
                     driveName = outputName.removeSuffix(".img"),
-                    onDriveNameChange = { next ->
-                        val cleanDrive = next.removeSuffix(".img")
-                        outputName = cleanDrive
-                        if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeFatLabel(cleanDrive, fallback = detectedFatLabel, uppercase = true)
-                    },
+                    onDriveNameChange = { next -> outputName = next.removeSuffix(".img") },
                     placeholder = defaultOutName,
                     effectiveVolumeLabel = syncedLinuxLabel,
                     fsLabel = if (writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) "FAT32" else "ISO Hybrid",
-                    maxVolumeChars = 11,
-                    customizeVolumeLabel = customizeVolumeLabel && writeMethod == LinuxWriteMethod.EXTRACTED_FAT32,
-                    onToggleCustomizeVolumeLabel = {
-                        if (writeMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
-                            customizeVolumeLabel = !customizeVolumeLabel
-                            volumeLabelEdited = customizeVolumeLabel
-                            if (!customizeVolumeLabel) volumeLabel = IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
-                        }
-                    },
-                    customVolumeLabel = volumeLabel,
-                    onCustomVolumeLabelChange = { volumeLabelEdited = true; volumeLabel = it.filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }.uppercase(Locale.US).take(11) }
+                    maxVolumeChars = 11
                 )
 
                 PocketGroupedCard {
@@ -782,7 +769,7 @@ fun LinuxBuilderSheet(
                                     LinuxBuildConfig(
                                         isoFile, defaultDir, resolvedOutName,
                                         usbMode, writeMethod, PartitionScheme.MBR, persistGb, style, autoMount,
-                                        volumeLabel = if (customizeVolumeLabel && volumeLabel.isNotBlank()) volumeLabel.trim() else IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
+                                        volumeLabel = IsoInspector.sanitizeFatLabel(outputName.removeSuffix(".img"), fallback = detectedFatLabel, uppercase = true)
                                     )
                                 )
                             },

@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -1325,9 +1326,7 @@ fun SystemTweaksScreen(
                                             color = if (matched) PocketColors.accentSoft else PocketColors.textPrimary
                                         )
                                         if (tag != null) {
-                                            Surface(shape = RoundedCornerShape(4.dp), color = PocketColors.successBg) {
-                                                Text(tag, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp), fontSize = 11.sp, color = PocketColors.success)
-                                            }
+                                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PocketColors.success))
                                         }
                                     }
                                 }

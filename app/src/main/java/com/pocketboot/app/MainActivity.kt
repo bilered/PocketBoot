@@ -1,5 +1,10 @@
 package com.pocketboot.app
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import android.app.Activity
@@ -235,6 +240,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     val watchdogStatus by LinkWatchdogTracker.state.collectAsState()
 
     var busy by remember { mutableStateOf(false) }
+    var refreshingDrives by remember { mutableStateOf(false) }
     var statusBannerError by remember { mutableStateOf<String?>(null) }
     var forceExpandSettingsLog by remember { mutableStateOf(false) }
     val logs = remember { mutableStateListOf<LogEntry>() }
@@ -369,12 +375,14 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         refreshJob?.cancel()
         refreshJob = scope.launch {
             busy = true
+            refreshingDrives = true
             try {
                 status = UsbGadgetEngine.getStatus()
                 images = UsbGadgetEngine.scanImages(settings.scanDirs, settings.pinnedFiles, settings.hiddenFiles)
                 syncKeepAlive(status, forceRestart = false)
             } finally {
                 busy = false
+                refreshingDrives = false
             }
         }
     }
@@ -1018,6 +1026,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             images = images,
                             isoTypes = isoTypes,
                             busy = busy,
+                            isRefreshing = refreshingDrives,
                             errorBanner = statusBannerError,
                             onDismissError = { statusBannerError = null },
                             onDismissWatchdogBanner = { LinkWatchdogTracker.dismissBanner() },
@@ -2720,6 +2729,7 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeScreen(
     status: GadgetStatus,
@@ -2729,6 +2739,7 @@ private fun HomeScreen(
     images: List<ImageFile>,
     isoTypes: Map<String, IsoOsType>,
     busy: Boolean,
+    isRefreshing: Boolean = false,
     errorBanner: String?,
     onDismissError: () -> Unit,
     onDismissWatchdogBanner: () -> Unit,
@@ -2775,6 +2786,12 @@ private fun HomeScreen(
         }
     }
 
+    var dockInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { if (!busy) onRetryRoot() },
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -2942,10 +2959,26 @@ private fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                CommandActionTile(Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f), onOpenCreateVentoy)
-                CommandActionTile(Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f), onOpenCreateBlank)
-                CommandActionTile(Icons.Rounded.Usb, "OTG Flash", "", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f), onOpenOtgFlasher)
-                CommandActionTile(Icons.Rounded.FolderOpen, "Import", "", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f), onOpenBrowse)
+                CommandActionTile(
+                    Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f),
+                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Multi-Boot Drive", "Creates a sparse Ventoy-powered virtual USB image that holds multiple Windows, Linux & rescue ISOs on one drive.", "Best when you want one bootable drive with a menu for multiple operating systems.") },
+                    onClick = onOpenCreateVentoy
+                )
+                CommandActionTile(
+                    Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f),
+                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Blank Virtual USB", "Creates an empty sparse .img drive formatted as FAT32, exFAT, or NTFS.", "Useful for transferring files to a PC, BIOS updates, or storing drivers.") },
+                    onClick = onOpenCreateBlank
+                )
+                CommandActionTile(
+                    Icons.Rounded.Usb, "OTG Flash", "", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f),
+                    onLongClick = { dockInfoTarget = FeatureInfoSpec("USB-C OTG Flasher", "Directly flashes a physical USB pen drive plugged into your phone via OTG (Windows NTFS, Linux Persistent, Multi-Boot, or Raw DD).", "Use when you need a standalone physical bootable pen drive.") },
+                    onClick = onOpenOtgFlasher
+                )
+                CommandActionTile(
+                    Icons.Rounded.FolderOpen, "Import", "", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f),
+                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Import / Root Browser", "Browse any folder on your phone storage to import existing .iso, .img, or compressed archives into PocketBoot.", "Use if you downloaded an ISO in a browser outside your default PocketBoot folder.") },
+                    onClick = onOpenBrowse
+                )
             }
 
             if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
@@ -3318,8 +3351,11 @@ private fun HomeScreen(
             Spacer(modifier = Modifier.height(16.dp))
         }
     }
+    }
+    dockInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { dockInfoTarget = null }) }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CommandActionTile(
     icon: ImageVector,
@@ -3329,10 +3365,26 @@ private fun CommandActionTile(
     iconBg: Color,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Surface(
-        modifier = modifier.bounceClick(enabled = enabled) { onClick() },
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .combinedClickable(
+                enabled = enabled,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+                onLongClick = onLongClick?.let { cb ->
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        cb()
+                    }
+                }
+            ),
         shape = RoundedCornerShape(14.dp),
         color = PocketColors.surfaceCard,
         border = BorderStroke(1.dp, PocketColors.border)

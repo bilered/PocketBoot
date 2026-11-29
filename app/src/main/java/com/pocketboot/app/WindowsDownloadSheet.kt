@@ -1,5 +1,8 @@
 package com.pocketboot.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -442,7 +445,7 @@ fun WindowsDownloadSheet(
                         } else {
                             if (ntMajorVersions.size > 1) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PocketSectionHeader("Main Version", trailing = "${ntMajorVersions.size} releases")
+                                    PocketSectionHeader("Main Version", trailing = "Latest: ${ntMajorVersions.first()}")
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -473,7 +476,7 @@ fun WindowsDownloadSheet(
                                                         color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
                                                     )
                                                     if (idx == 0) {
-                                                        Text("Latest", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PocketColors.success)
+                                                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PocketColors.success))
                                                     }
                                                 }
                                             }
@@ -515,7 +518,7 @@ fun WindowsDownloadSheet(
                                                         color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
                                                     )
                                                     if (idx == 0 && ntMajorVersions.size <= 1) {
-                                                        Text("Latest", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PocketColors.success)
+                                                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PocketColors.success))
                                                     }
                                                 }
                                             }
@@ -768,7 +771,7 @@ fun WindowsDownloadSheet(
                         } else {
                             if (directReleaseGroups.isNotEmpty()) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PocketSectionHeader("Release Version", trailing = "${directReleaseGroups.size} available")
+                                    PocketSectionHeader("Release Version", trailing = "Latest: ${directReleaseGroups.first().shortChipLabel}")
                                     Row(
                                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                         horizontalArrangement = Arrangement.spacedBy(7.dp)
@@ -796,7 +799,7 @@ fun WindowsDownloadSheet(
                                                         color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
                                                     )
                                                     if (idx == 0) {
-                                                        Text("Latest", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = PocketColors.success)
+                                                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PocketColors.success))
                                                     }
                                                 }
                                             }

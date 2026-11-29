@@ -1,3 +1,33 @@
+## v4.12.0 (r9, 2026-11-29) — Post-r8 Deep Recheck Fixes (Smooth Drag-to-Trash, Safe Edition Inspection Locks & Visual Polish)
+- **Fixed Preset Drag-to-Trash Feedback-Loop Jitter (`WindowsCustomization.kt`):** Moved `.pointerInput(preset.name)` ahead of `.graphicsLayer { translationX; translationY; scaleX; scaleY }` (removing `.offset` before `.pointerInput`) so dragged chips glide smoothly under the finger without oscillating, added `LaunchedEffect(presets)` stale-hover cleanup, and added long-press info sheets to the remaining 4 Windows switches (`Create Local Admin`, `Full OOBE Skip`, `CA 2023`, `SkuSiPolicy`).
+- **Guaranteed Edition Inspection Unlocks (`WindowsImageBuilder.kt`, `OtgUsbFlasher.kt`):** Wrapped `inspectingEditions`, `winLoadingEditions`, and `linuxProbingIso` in `try / finally` blocks so unexpected ISO read failures can never leave the Build / Flash CTA stuck disabled.
+- **App-Wide Visual & Logic Consistency (`SystemTweaksScreen.kt`, `MainActivity.kt`, `DownloadScreen.kt`, `VentoyPersistenceHelper.kt`, `SettingsScreen.kt`):**
+  - Replaced the oversized inline `"Recommended"` pill inside `SystemTweaksScreen`'s `Standard` preset chip with the same 6 dp green dot (Option A) for uniform chip sizing.
+  - Added dedicated `refreshingDrives` state so `HomeScreen`'s `PullToRefreshBox` spinner only shows during list refreshes (not mount/eject actions).
+  - Added explicit duplicate-URL feedback in Catalog Repositories `Test & Add`, unified `VentoyPersistenceHelper.guessStyleForIso()` to delegate to `LinuxImageBuilder.recommendedPersistenceStyle()`, and added long-press info to Settings' `Auto Thermal Cooldown` and `Keep Screen Awake` toggles.
+
+## v4.12.0 (r8, 2026-11-29) — Preset Drag-to-Trash, Copyable XML, Compact Chunk Boxes, Upgraded Repos Sheet, Long-Press Info & Visual Harmony
+- **Windows Customization, Presets & QoL (`WindowsCustomization.kt`, `WindowsImageBuilder.kt`, `OtgUsbFlasher.kt`):**
+  - Reorganized presets into a clean `FlowRow` above the utility bar (**Preview XML** on the left, **Save Preset** on the right) and removed `Privacy + Local`.
+  - Matched saved preset chip styling with built-in presets (no `X` button); long-pressing a saved preset lifts/hovers it (`1.08x`) and reveals a red **Trash Drop Zone** so you can drag-and-drop (or tap trash) to delete.
+  - Updated **Win 11 Bypasses** to enable only the 4 core bypasses (**RAM/Secure Boot/TPM 2.0**, **Online MS Account**, **Data Collection**, and **Automatic BitLocker**).
+  - Removed `HideFileExt = 0` from **QoL Improvements Bundle** (remains available independently under System Tweaks).
+  - Upgraded **Preview XML** to a `ModalBottomSheet` with selectable/copyable `SelectionContainer` text and a 1-tap **Copy** button.
+  - Blocked building/flashing while **Inspecting Windows editions** is in progress (inline spinner + `"Inspecting ISO Editions..."` button state in both `WindowsImageBuilder` and `OtgUsbFlasher`).
+- **Text Formatting, Permanently Unified Drive Name & Clear Persistence Formats (`BuilderComponents.kt`, `LinuxImageBuilder.kt`, `Theme.kt`, `VentoyImageBuilder.kt`):**
+  - Permanently unified **Drive Name** and **USB Volume Name** into a single field (removed `Custom`/`Sync` toggle button across Windows, Linux, and Multi-Boot builders).
+  - Renamed Linux persistence formats cleanly (**Ubuntu & Mint (Modern)** `writable`, **Pop!_OS & Older Ubuntu** `casper-rw`, **Debian, Kali & Rescue** `persistence`), added centralized `LinuxImageBuilder.recommendedPersistenceStyle()`, auto-selected the best match for the ISO, and added an `Auto` badge.
+  - Fixed clipped labels across the app (`Extracted FAT32`, `Presets, Classic Menu & AI removal`, and 2-line `PocketSheetHeader` titles).
+- **Windows Download Pill Harmony (`WindowsDownloadSheet.kt`):**
+  - Replaced inline `"Latest"` text inside version pills with a minimal **6 dp green dot** (Option A) and moved `Latest: <ver>` into the section header so all version pills (`26H2`, `25H2`, `24H2`, etc.) maintain uniform sizing.
+- **Modern Downloader Chunk Grid & Solid Progress (`DownloadsScreen.kt`):**
+  - Replaced dashed/segmented progress bars with a continuous **100% solid filled progress bar** (`SolidDownloadProgressBar`) on both the Active Download card and Inspector sheet.
+  - Replaced the 8 tall chunk progress lines with a **compact 4-column filling chunk box grid** (`CompactChunkGrid`), gave the live speed sparkline `1.22x` vertical headroom, and pinned the Pause / Refresh URL / Cancel action bar at the bottom of the Inspector sheet.
+- **Upgraded Catalog Repositories, Long-Press Info & Tactile UX (`DownloadScreen.kt`, `Theme.kt`, `MainActivity.kt`, `SettingsScreen.kt`):**
+  - Upgraded **Catalog Repositories** to a `ModalBottomSheet` with Official Catalog card, inline **Paste**, live **Test & Add** JSON validation, custom repo cards (host, Copy, Delete), **Sync All**, and a collapsible copyable **JSON Format Example**.
+  - Added reusable **`FeatureInfoBottomSheet`** triggered by long-pressing options across GPT/MBR, Linux USB Mode / Write Method / Persistence Formats, Windows Bypasses & `ei.cfg`, Home Quick Dock tiles, and Settings USB Gadget toggles.
+  - Added native **`PullToRefreshBox`** on both **Drives** and **Catalog**, smooth `animateColorAsState` selection transitions, and consistent haptic feedback.
+
 ## v4.12.0 (r6, 2026-11-29) — Deep Recheck Fixes (Work-Steal Sidecar Resume, Name-Sync Precision, Complete Animations & Smart Icons)
 - **FastIsoDownloader Hardening (`FastIsoDownloader.kt`, `DownloadsScreen.kt`, `Wave7ProductionReadinessTest.kt`):**
   - Fixed `parseValidatedSidecarChunks` accepting only `1..16` chunks while `MAX_WORK_STEAL_CHUNKS` is `24` (now uses `1..MAX_WORK_STEAL_CHUNKS` with a 20-chunk JUnit regression test).

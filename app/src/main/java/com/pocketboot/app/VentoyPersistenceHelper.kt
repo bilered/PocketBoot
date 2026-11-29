@@ -27,18 +27,8 @@ object VentoyPersistenceHelper {
     /**
      * Generates a clean, deterministic, traversal-safe persistence backend path inside Partition 1.
      */
-    fun guessStyleForIso(isoName: String): LinuxPersistenceStyle {
-        val low = isoName.lowercase()
-        return when {
-            low.contains("kali") || low.contains("debian") || low.contains("tails") ||
-                low.contains("gparted") || low.contains("clonezilla") || low.contains("parrot") ->
-                LinuxPersistenceStyle.DEBIAN_KALI
-            low.contains("pop-os") || low.contains("pop_os") ->
-                LinuxPersistenceStyle.CASPER_RW
-            else ->
-                LinuxPersistenceStyle.UBUNTU_WRITABLE
-        }
-    }
+    fun guessStyleForIso(isoName: String): LinuxPersistenceStyle =
+        LinuxImageBuilder.recommendedPersistenceStyle(isoName)
 
     fun buildPersistenceBackendPath(isoRelPath: String, style: LinuxPersistenceStyle): String {
         val leaf = isoRelPath.replace('\\', '/').substringAfterLast('/').substringBeforeLast('.')

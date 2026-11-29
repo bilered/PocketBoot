@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import java.util.Locale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -363,16 +364,7 @@ fun DownloadsScreen(
                                     )
                                     Text(dl.statusText, style = PocketColors.monoStyle, color = if (dl.isVerifying) PocketColors.success else PocketColors.violet)
                                 } else if (dl.totalBytes > 0L) {
-                                    if (dl.chunks.size > 1) {
-                                        SegmentedChunkBar(chunks = dl.chunks, totalBytes = dl.totalBytes, heightDp = 7)
-                                    } else {
-                                        LinearProgressIndicator(
-                                            progress = { animatedProgress },
-                                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(999.dp)),
-                                            color = PocketColors.accent,
-                                            trackColor = PocketColors.surfaceSubtle
-                                        )
-                                    }
+                                    SolidDownloadProgressBar(progress = animatedProgress, heightDp = 7)
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(
                                             text = "${(dl.progress * 100).toInt()}% · ${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)}",
@@ -1096,46 +1088,124 @@ fun DownloadsScreen(
 
 
 @Composable
-private fun SegmentedChunkBar(
-    chunks: List<DownloadChunkInfo>,
-    totalBytes: Long,
+private fun SolidDownloadProgressBar(
+    progress: Float,
     heightDp: Int = 8
 ) {
-    val safeTotal = totalBytes.coerceAtLeast(1L).toFloat()
-    Row(
+    val safeProg = progress.coerceIn(0f, 1f)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(heightDp.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(PocketColors.surfaceSubtle),
-        horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+            .background(PocketColors.surfaceSubtle)
     ) {
-        chunks.forEach { ch ->
-            val segWeight = (ch.totalBytes.toFloat() / safeTotal).coerceAtLeast(0.02f)
-            val fillFrac by animateFloatAsState(
-                targetValue = ch.progress.coerceIn(0f, 1f),
-                animationSpec = tween(260),
-                label = "chunkFill_${ch.index}"
-            )
-            val fillColor = when (ch.status) {
-                "Done" -> PocketColors.success
-                "Retrying" -> PocketColors.warning
-                "Paused" -> PocketColors.textMuted
-                else -> PocketColors.accent
-            }
+        if (safeProg > 0f) {
             Box(
                 modifier = Modifier
-                    .weight(segWeight)
                     .fillMaxHeight()
-                    .background(PocketColors.surfaceInput)
+                    .fillMaxWidth(safeProg)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(PocketColors.accent)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactChunkGrid(
+    chunks: List<DownloadChunkInfo>
+) {
+    val columns = 4
+    val rows = chunks.chunked(columns)
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        rows.forEach { rowChunks ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                if (fillFrac > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fillFrac)
-                            .background(fillColor)
+                rowChunks.forEach { ch ->
+                    val fillFrac by animateFloatAsState(
+                        targetValue = ch.progress.coerceIn(0f, 1f),
+                        animationSpec = tween(280),
+                        label = "chunkBox_${ch.index}"
                     )
+                    val accentCol = when (ch.status) {
+                        "Done" -> PocketColors.success
+                        "Retrying" -> PocketColors.warning
+                        "Paused" -> PocketColors.textMuted
+                        else -> PocketColors.accent
+                    }
+                    val pct = (ch.progress * 100f).toInt().coerceIn(0, 100)
+                    val speedShort = when {
+                        ch.status == "Done" -> "Done"
+                        ch.status == "Paused" -> "Paused"
+                        ch.status == "Retrying" -> "Retry"
+                        ch.speedBytesPerSec >= 1024L * 1024L -> String.format(Locale.US, "%.1fM", ch.speedBytesPerSec / (1024.0 * 1024.0))
+                        ch.speedBytesPerSec >= 1024L -> "${ch.speedBytesPerSec / 1024L}K"
+                        else -> "..."
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = PocketColors.surfaceInput,
+                        border = BorderStroke(
+                            if (ch.status == "Done") 1.dp else 0.75.dp,
+                            if (ch.status == "Done") PocketColors.success.copy(alpha = 0.75f) else PocketColors.border
+                        )
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (fillFrac > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(fillFrac)
+                                        .background(accentCol.copy(alpha = if (ch.status == "Done") 0.24f else 0.28f))
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "#${ch.index + 1}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PocketColors.textSecondary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = "$pct%",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (ch.status == "Done") PocketColors.success else PocketColors.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = speedShort,
+                                    style = PocketColors.monoStyle,
+                                    fontSize = 11.sp,
+                                    color = if (ch.status == "Done") PocketColors.success else PocketColors.accentSoft,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat(columns - rowChunks.size) {
+                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -1161,13 +1231,13 @@ private fun SpeedSparklineChart(
             strokeWidth = 1f
         )
         if (samples.size < 2) return@Canvas
-        val maxVal = samples.maxOrNull()?.coerceAtLeast(1024L)?.toFloat() ?: 1024f
+        val maxVal = ((samples.maxOrNull()?.coerceAtLeast(1024L)?.toFloat() ?: 1024f) * 1.22f)
         val stepX = w / (samples.size - 1).coerceAtLeast(1)
         val linePath = Path()
         val fillPath = Path()
         samples.forEachIndexed { idx, v ->
             val x = idx * stepX
-            val y = h - ((v.toFloat() / maxVal).coerceIn(0f, 1f) * (h * 0.88f)) - (h * 0.06f)
+            val y = h - ((v.toFloat() / maxVal).coerceIn(0f, 1f) * (h * 0.86f)) - (h * 0.06f)
             if (idx == 0) {
                 linePath.moveTo(x, y)
                 fillPath.moveTo(x, h)
@@ -1200,6 +1270,11 @@ private fun DownloadInspectorBottomSheet(
         val s = dl.elapsedSeconds % 60L
         if (m > 0L) "${m}m ${s}s" else "${s}s"
     }
+    val animatedInspectorProgress by animateFloatAsState(
+        targetValue = dl.progress.coerceIn(0f, 1f),
+        animationSpec = tween(300),
+        label = "inspectorProgress"
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1210,6 +1285,11 @@ private fun DownloadInspectorBottomSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .imePadding()
+        ) {
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .fillMaxWidth()
                 .padding(horizontal = 18.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1226,19 +1306,10 @@ private fun DownloadInspectorBottomSheet(
             if (dl.totalBytes > 0L) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     PocketSectionHeader(
-                        title = "Segmented File Map",
-                        trailing = "${dl.chunks.count { it.status == "Done" }}/${dl.chunks.size.coerceAtLeast(1)} done"
+                        title = "Overall Progress",
+                        trailing = "${(dl.progress * 100).toInt()}% · ${dl.chunks.count { it.status == "Done" }}/${dl.chunks.size.coerceAtLeast(1)} chunks"
                     )
-                    if (dl.chunks.isNotEmpty()) {
-                        SegmentedChunkBar(chunks = dl.chunks, totalBytes = dl.totalBytes, heightDp = 12)
-                    } else {
-                        LinearProgressIndicator(
-                            progress = { dl.progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(999.dp)),
-                            color = PocketColors.accent,
-                            trackColor = PocketColors.surfaceSubtle
-                        )
-                    }
+                    SolidDownloadProgressBar(progress = animatedInspectorProgress, heightDp = 10)
                 }
             }
 
@@ -1294,41 +1365,8 @@ private fun DownloadInspectorBottomSheet(
 
             if (dl.chunks.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PocketSectionHeader("Active Chunks", trailing = "Dynamic tail-split enabled")
-                    PocketGroupedCard {
-                        dl.chunks.forEachIndexed { idx, ch ->
-                            if (idx > 0) PocketHairlineDivider()
-                            val stColor = when (ch.status) {
-                                "Done" -> PocketColors.success
-                                "Retrying" -> PocketColors.warning
-                                "Paused" -> PocketColors.textMuted
-                                else -> PocketColors.accentSoft
-                            }
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "Chunk #${ch.index + 1} · ${UsbGadgetEngine.formatBytes(ch.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(ch.totalBytes)}",
-                                        style = PocketColors.monoStyle,
-                                        color = PocketColors.textPrimary
-                                    )
-                                    Text(
-                                        if (ch.status == "Done") "Done" else if (ch.speedBytesPerSec > 0L) FastIsoDownloader.formatSpeed(ch.speedBytesPerSec) else ch.status,
-                                        style = PocketColors.monoStyle,
-                                        color = stColor
-                                    )
-                                }
-                                LinearProgressIndicator(
-                                    progress = { ch.progress },
-                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)),
-                                    color = stColor,
-                                    trackColor = PocketColors.surfaceSubtle
-                                )
-                            }
-                        }
-                    }
+                    PocketSectionHeader("Active Chunks", trailing = "Dynamic tail-split")
+                    CompactChunkGrid(chunks = dl.chunks)
                 }
             }
 
@@ -1356,42 +1394,48 @@ private fun DownloadInspectorBottomSheet(
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (dl.supportsRange && !dl.isVerifying && !dl.isInjectingMultiBoot) {
-                    Button(
-                        onClick = onPauseResume,
-                        modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(11.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                    ) {
-                        Icon(if (dl.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(if (dl.isPaused) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                if (dl.refreshSourceKey.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = onRefreshLink,
-                        modifier = Modifier.height(44.dp),
-                        shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(0.75.dp, PocketColors.infoBlue)
-                    ) {
-                        Icon(Icons.Rounded.Refresh, null, tint = PocketColors.infoBlue, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Refresh URL", fontSize = 12.sp, color = PocketColors.infoBlue)
-                    }
-                }
-                OutlinedButton(
-                    onClick = onCancel,
-                    modifier = Modifier.height(44.dp),
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        PocketHairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (dl.supportsRange && !dl.isVerifying && !dl.isInjectingMultiBoot) {
+                Button(
+                    onClick = onPauseResume,
+                    modifier = Modifier.weight(1f).height(44.dp),
                     shape = RoundedCornerShape(11.dp),
-                    border = BorderStroke(0.75.dp, PocketColors.danger)
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
-                    Text("Cancel", fontSize = 12.sp, color = PocketColors.danger)
+                    Icon(if (dl.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, null, modifier = Modifier.size(17.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(if (dl.isPaused) "Resume" else "Pause", fontWeight = FontWeight.SemiBold)
                 }
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
+            if (dl.refreshSourceKey.isNotBlank()) {
+                OutlinedButton(
+                    onClick = onRefreshLink,
+                    modifier = Modifier.height(44.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(0.75.dp, PocketColors.infoBlue)
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, tint = PocketColors.infoBlue, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Refresh URL", fontSize = 12.sp, color = PocketColors.infoBlue)
+                }
+            }
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.height(44.dp),
+                shape = RoundedCornerShape(11.dp),
+                border = BorderStroke(0.75.dp, PocketColors.danger)
+            ) {
+                Text("Cancel", fontSize = 12.sp, color = PocketColors.danger)
+            }
+        }
         }
     }
 }

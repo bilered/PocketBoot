@@ -1027,8 +1027,11 @@ fun OtgFlasherSheet(
         if (selectedMode == OtgFlashMode.DIRECT_WINDOWS && activeSource != null && activeSource.name.endsWith(".iso", true)) {
             winLoadingEditions = true
             winSelectedEdIdx = null
-            winEditions = WindowsImageBuilder.inspectWindowsEditions(context, activeSource.path)
-            winLoadingEditions = false
+            try {
+                winEditions = WindowsImageBuilder.inspectWindowsEditions(context, activeSource.path)
+            } finally {
+                winLoadingEditions = false
+            }
         } else {
             winEditions = emptyList()
             winSelectedEdIdx = null
@@ -1036,18 +1039,16 @@ fun OtgFlasherSheet(
         }
         if (selectedMode == OtgFlashMode.DIRECT_LINUX && activeSource != null && activeSource.name.endsWith(".iso", true)) {
             linuxProbingIso = true
-            val maxF = LinuxImageBuilder.inspectMaxFileBytesInIso(context, activeSource.path)
-            linuxIsoHasOver4Gb = maxF > 4_294_967_295L
-            if (linuxIsoHasOver4Gb) {
-                linuxWriteMethod = LinuxWriteMethod.HYBRID_DD
+            try {
+                val maxF = LinuxImageBuilder.inspectMaxFileBytesInIso(context, activeSource.path)
+                linuxIsoHasOver4Gb = maxF > 4_294_967_295L
+                if (linuxIsoHasOver4Gb) {
+                    linuxWriteMethod = LinuxWriteMethod.HYBRID_DD
+                }
+                linuxStyle = LinuxImageBuilder.recommendedPersistenceStyle(activeSource.name)
+            } finally {
+                linuxProbingIso = false
             }
-            val low = activeSource.name.lowercase(Locale.US)
-            linuxStyle = when {
-                low.contains("kali") || low.contains("debian") || low.contains("tails") || low.contains("gparted") -> LinuxPersistenceStyle.DEBIAN_KALI
-                low.contains("pop") -> LinuxPersistenceStyle.CASPER_RW
-                else -> LinuxPersistenceStyle.UBUNTU_WRITABLE
-            }
-            linuxProbingIso = false
         } else {
             linuxIsoHasOver4Gb = false
             linuxProbingIso = false
@@ -1120,6 +1121,7 @@ fun OtgFlasherSheet(
     }
 
     val canStartFlash = activeTarget != null && validationError == null &&
+        !(selectedMode == OtgFlashMode.DIRECT_WINDOWS && winLoadingEditions) &&
         !(selectedMode == OtgFlashMode.DIRECT_LINUX && linuxProbingIso) &&
         (selectedMode == OtgFlashMode.DIRECT_MULTIBOOT || activeSource != null)
 
@@ -1477,7 +1479,8 @@ fun OtgFlasherSheet(
                             maxPersistGb = if (activeTarget != null) maxLinuxPersist else null,
                             maxPersistHint = if (activeTarget != null) "Max ${maxLinuxPersist} GB on drive" else "Plug in USB to calc max",
                             style = linuxStyle,
-                            onStyleChange = { linuxStyle = it }
+                            onStyleChange = { linuxStyle = it },
+                            recommendedStyle = activeSource?.let { LinuxImageBuilder.recommendedPersistenceStyle(it.name) }
                         )
                         if (linuxWriteMethod == LinuxWriteMethod.EXTRACTED_FAT32) {
                             OutlinedTextField(
@@ -1645,9 +1648,15 @@ fun OtgFlasherSheet(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
                         ) {
-                            Icon(Icons.Rounded.WarningAmber, null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Erase & Flash ${selectedMode.title}...", fontWeight = FontWeight.SemiBold)
+                            if (selectedMode == OtgFlashMode.DIRECT_WINDOWS && winLoadingEditions) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Inspecting ISO Editions...", fontWeight = FontWeight.SemiBold)
+                            } else {
+                                Icon(Icons.Rounded.WarningAmber, null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Erase & Flash ${selectedMode.title}...", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

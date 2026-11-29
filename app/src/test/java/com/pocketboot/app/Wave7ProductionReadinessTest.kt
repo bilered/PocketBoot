@@ -109,8 +109,25 @@ class Wave7ProductionReadinessTest {
         WindowsOsKind.entries.forEach { os ->
             assertFalse("defaultForOs($os) must be stock", WindowsExperienceConfig.defaultForOs(os).hasAnyActive())
         }
-        assertTrue(WindowsExperienceConfig.win11BypassesPreset().bypassRequirements)
-        assertTrue(WindowsExperienceConfig.privacyAndLocalPreset().disableDataCollection)
+        val bp = WindowsExperienceConfig.win11BypassesPreset()
+        assertTrue(bp.bypassRequirements)
+        assertTrue(bp.bypassMicrosoftAccount)
+        assertTrue(bp.disableDataCollection)
+        assertTrue(bp.disableBitLocker)
+        assertFalse(bp.skipWifiSetup)
+        assertEquals(4, bp.activeCount())
+
+        val qolScript = WindowsCustomizationEngine.buildSpecializeScript(
+            WindowsExperienceConfig(qolImprovements = true),
+            WinUtilTweaksConfig()
+        )
+        assertFalse(qolScript.contains("HideFileExt"))
+
+        assertEquals(LinuxPersistenceStyle.UBUNTU_WRITABLE, LinuxImageBuilder.recommendedPersistenceStyle("linux-lite-8.2-64bit.iso"))
+        assertEquals(LinuxPersistenceStyle.UBUNTU_WRITABLE, LinuxImageBuilder.recommendedPersistenceStyle("ubuntu-26.04.1-desktop-amd64.iso"))
+        assertEquals(LinuxPersistenceStyle.CASPER_RW, LinuxImageBuilder.recommendedPersistenceStyle("pop-os_24.04_amd64_intel.iso"))
+        assertEquals(LinuxPersistenceStyle.DEBIAN_KALI, LinuxImageBuilder.recommendedPersistenceStyle("kali-linux-2026.1-live-amd64.iso"))
+        assertEquals(LinuxPersistenceStyle.DEBIAN_KALI, LinuxImageBuilder.recommendedPersistenceStyle("gparted-live-1.8.1-6-amd64.iso"))
 
         assertFalse(VentoyBuildConfig("/a", "m.img", 8192).autoMountAfterBuild)
         assertFalse(VentoyBuildConfig("/a", "m.img", 8192).win11BypassCheck)

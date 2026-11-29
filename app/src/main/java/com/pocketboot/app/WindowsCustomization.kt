@@ -1,5 +1,37 @@
 package com.pocketboot.app
 
+import androidx.compose.runtime.LaunchedEffect
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.zIndex
 import java.util.Base64
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -11,7 +43,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -103,18 +134,8 @@ data class WindowsExperienceConfig(
         fun win11BypassesPreset(): WindowsExperienceConfig = WindowsExperienceConfig(
             bypassRequirements = true,
             bypassMicrosoftAccount = true,
-            disableBitLocker = true,
-            skipWifiSetup = true
-        )
-
-        fun privacyAndLocalPreset(): WindowsExperienceConfig = WindowsExperienceConfig(
-            bypassRequirements = true,
-            bypassMicrosoftAccount = true,
             disableDataCollection = true,
-            disableBitLocker = true,
-            qolImprovements = true,
-            disableSponsoredApps = true,
-            skipWifiSetup = true
+            disableBitLocker = true
         )
     }
 }
@@ -614,7 +635,7 @@ object WindowsCustomizationEngine {
         val effBitLocker = experience.disableBitLocker || winUtil.disableBitLockerAuto
         val effConsumer = experience.disableSponsoredApps || experience.qolImprovements || winUtil.disableConsumerFeatures
         val effClassicMenu = winUtil.classicContextMenu || experience.classicContextMenu
-        val effShowExt = experience.qolImprovements || winUtil.showFileExtensions
+        val effShowExt = winUtil.showFileExtensions
         val effBingSearch = experience.qolImprovements || winUtil.disableBingSearch
         val effRemoveOneDrive = winUtil.removeOneDrive
 
@@ -1486,6 +1507,7 @@ object WindowsCustomizationEngine {
     """.trimIndent()
 }
 
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WindowsTwoPaneCustomizer(
     osKind: WindowsOsKind, arch: String = "amd64", experience: WindowsExperienceConfig, winUtil: WinUtilTweaksConfig,
@@ -1504,74 +1526,245 @@ fun WindowsTwoPaneCustomizer(
     var showSystemTweaksScreen by remember { mutableStateOf(false) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var newPresetName by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var showPreviewDialog by remember { mutableStateOf(false) }
     var showScriptPicker by remember { mutableStateOf(false) }
+    var hoveringPresetName by remember { mutableStateOf<String?>(null) }
+    var dragOffsetX by remember { mutableFloatStateOf(0f) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var optionInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
+    LaunchedEffect(presets) {
+        if (hoveringPresetName != null && presets.none { it.name == hoveringPresetName }) {
+            hoveringPresetName = null
+            dragOffsetX = 0f
+            dragOffsetY = 0f
+        }
+    }
+    val trashThresholdPx = with(density) { 42.dp.toPx() }
+    val isOverTrash = hoveringPresetName != null && dragOffsetY > trashThresholdPx
     val expCount = experience.activeCount(); val winUtilCount = winUtil.activeCount()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(modifier = Modifier.bounceClick { showSavePresetDialog = true }, shape = RoundedCornerShape(9.dp), color = PocketColors.accentBg, border = BorderStroke(0.75.dp, PocketColors.accent)) {
-                Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.BookmarkAdd, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp)); Text("Save Preset", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
-                }
-            }
-            Surface(modifier = Modifier.bounceClick { showPreviewDialog = true }, shape = RoundedCornerShape(9.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.75.dp, PocketColors.border)) {
-                Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(Icons.Rounded.Preview, null, tint = PocketColors.textSecondary, modifier = Modifier.size(14.dp)); Text("Preview XML", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
-                }
-            }
-            val isStock = expCount == 0 && winUtilCount == 0
-            val bypassPreset = remember { WindowsExperienceConfig.win11BypassesPreset() }
-            val privacyPreset = remember { WindowsExperienceConfig.privacyAndLocalPreset() }
-            val isBypassPreset = experience == bypassPreset && winUtilCount == 0
-            val isPrivacyPreset = experience == privacyPreset && winUtilCount == 0
+        val isStock = expCount == 0 && winUtilCount == 0
+        val bypassPreset = remember { WindowsExperienceConfig.win11BypassesPreset() }
+        val isBypassPreset = experience == bypassPreset && winUtilCount == 0
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
             Surface(
-                modifier = Modifier.bounceClick { onExperienceChange(WindowsExperienceConfig.stock()); onWinUtilChange(WinUtilTweaksConfig()) },
+                modifier = Modifier.bounceClick {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    hoveringPresetName = null
+                    onExperienceChange(WindowsExperienceConfig.stock())
+                    onWinUtilChange(WinUtilTweaksConfig())
+                },
                 shape = RoundedCornerShape(9.dp),
                 color = if (isStock) PocketColors.successBg else PocketColors.surfaceInput,
-                border = BorderStroke(0.75.dp, if (isStock) PocketColors.success else PocketColors.border)
+                border = BorderStroke(if (isStock) 1.dp else 0.75.dp, if (isStock) PocketColors.success else PocketColors.border)
             ) {
                 Text(
                     text = "Stock (Default)",
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isStock) PocketColors.success else PocketColors.textSecondary
                 )
             }
             if (osKind == WindowsOsKind.WIN11 || osKind == WindowsOsKind.WIN10 || osKind == WindowsOsKind.UNKNOWN) {
                 Surface(
-                    modifier = Modifier.bounceClick { onExperienceChange(bypassPreset); onWinUtilChange(WinUtilTweaksConfig()) },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .combinedClickable(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                hoveringPresetName = null
+                                onExperienceChange(bypassPreset)
+                                onWinUtilChange(WinUtilTweaksConfig())
+                            },
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                optionInfoTarget = FeatureInfoSpec(
+                                    title = "Win 11 Bypasses Preset",
+                                    whatItDoes = "Enables the 4 core Windows 11 bypass rules: RAM/Secure Boot/TPM 2.0 check bypass, Offline MS Account, Disable Data Collection, and Disable Automatic BitLocker.",
+                                    whenToUse = "Fast 1-tap setup for clean offline Windows 11 installs on any PC."
+                                )
+                            }
+                        ),
                     shape = RoundedCornerShape(9.dp),
                     color = if (isBypassPreset) PocketColors.accentBg else PocketColors.surfaceInput,
-                    border = BorderStroke(0.75.dp, if (isBypassPreset) PocketColors.accent else PocketColors.border)
+                    border = BorderStroke(if (isBypassPreset) 1.dp else 0.75.dp, if (isBypassPreset) PocketColors.accent else PocketColors.border)
                 ) {
                     Text(
                         text = "Win 11 Bypasses",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isBypassPreset) PocketColors.accentSoft else PocketColors.textSecondary
                     )
                 }
+            }
+            presets.forEach { preset ->
+                val isHovering = hoveringPresetName == preset.name
+                val chipScale by animateFloatAsState(if (isHovering) 1.08f else 1f, tween(160), label = "presetScale")
+                val chipBorder by animateColorAsState(
+                    when {
+                        isHovering && isOverTrash -> PocketColors.danger
+                        isHovering -> PocketColors.accent
+                        else -> PocketColors.border
+                    },
+                    tween(160),
+                    label = "presetBorder"
+                )
                 Surface(
-                    modifier = Modifier.bounceClick { onExperienceChange(privacyPreset); onWinUtilChange(WinUtilTweaksConfig()) },
+                    modifier = Modifier
+                        .zIndex(if (isHovering) 10f else 0f)
+                        .pointerInput(preset.name) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    hoveringPresetName = preset.name
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetX += dragAmount.x
+                                    dragOffsetY += dragAmount.y
+                                },
+                                onDragEnd = {
+                                    val shouldDelete = dragOffsetY > trashThresholdPx
+                                    val targetName = hoveringPresetName
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    if (shouldDelete && targetName != null) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onDeletePreset(targetName)
+                                        hoveringPresetName = null
+                                    }
+                                },
+                                onDragCancel = {
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                }
+                            )
+                        }
+                        .graphicsLayer {
+                            if (isHovering) {
+                                translationX = dragOffsetX
+                                translationY = dragOffsetY
+                            }
+                            scaleX = chipScale
+                            scaleY = chipScale
+                            shadowElevation = if (isHovering) 12f else 0f
+                        }
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            hoveringPresetName = null
+                            onApplyPreset(preset)
+                        },
                     shape = RoundedCornerShape(9.dp),
-                    color = if (isPrivacyPreset) PocketColors.infoBlueBg else PocketColors.surfaceInput,
-                    border = BorderStroke(0.75.dp, if (isPrivacyPreset) PocketColors.infoBlue else PocketColors.border)
+                    color = if (isHovering) (if (isOverTrash) PocketColors.dangerBg else PocketColors.accentBg) else PocketColors.surfaceInput,
+                    border = BorderStroke(if (isHovering) 1.25.dp else 0.75.dp, chipBorder)
                 ) {
                     Text(
-                        text = "Privacy + Local",
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        text = preset.name,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isPrivacyPreset) PocketColors.infoBlue else PocketColors.textSecondary
+                        color = if (isHovering && isOverTrash) PocketColors.danger else PocketColors.textPrimary
                     )
                 }
             }
-            presets.forEach { preset ->
-                Surface(shape = RoundedCornerShape(9.dp), color = PocketColors.surfaceSubtle, border = BorderStroke(0.75.dp, PocketColors.border)) {
-                    Row(modifier = Modifier.padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(preset.name, style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary, modifier = Modifier.clickable { onApplyPreset(preset) })
-                        Box(modifier = Modifier.size(28.dp).clickable { onDeletePreset(preset.name) }, contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, "Delete preset", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp)) }
-                    }
+        }
+
+        AnimatedVisibility(
+            visible = hoveringPresetName != null,
+            enter = fadeIn(tween(160)) + expandVertically(),
+            exit = fadeOut(tween(140)) + shrinkVertically()
+        ) {
+            val activeHover = hoveringPresetName.orEmpty()
+            val trashBg by animateColorAsState(
+                if (isOverTrash) PocketColors.danger else PocketColors.dangerBg,
+                tween(160),
+                label = "trashBg"
+            )
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bounceClick {
+                        if (activeHover.isNotBlank()) onDeletePreset(activeHover)
+                        hoveringPresetName = null
+                    },
+                shape = RoundedCornerShape(10.dp),
+                color = trashBg,
+                border = BorderStroke(1.dp, PocketColors.danger)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete preset",
+                        tint = if (isOverTrash) Color.White else PocketColors.danger,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isOverTrash) "Release to delete \"$activeHover\"" else "Drop here or tap to delete \"$activeHover\"",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isOverTrash) Color.White else PocketColors.danger,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Cancel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isOverTrash) Color.White else PocketColors.textSecondary,
+                        modifier = Modifier.clickable { hoveringPresetName = null }.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.bounceClick { showPreviewDialog = true },
+                shape = RoundedCornerShape(9.dp),
+                color = PocketColors.surfaceInput,
+                border = BorderStroke(0.75.dp, PocketColors.border)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.Preview, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
+                    Text("Preview XML", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
+                }
+            }
+            Surface(
+                modifier = Modifier.bounceClick { showSavePresetDialog = true },
+                shape = RoundedCornerShape(9.dp),
+                color = PocketColors.accentBg,
+                border = BorderStroke(0.75.dp, PocketColors.accent)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(Icons.Rounded.BookmarkAdd, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                    Text("Save Preset", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                 }
             }
         }
@@ -1591,14 +1784,38 @@ fun WindowsTwoPaneCustomizer(
                 AnimatedVisibility(visible = pane1Expanded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         PocketHairlineDivider()
-                        if (osKind == WindowsOsKind.WIN11 || osKind == WindowsOsKind.UNKNOWN) CustomSwitchRow("Bypass 4GB+ RAM, Secure Boot & TPM 2.0", "LabConfig hardware checks in WinPE", experience.bypassRequirements) { onExperienceChange(experience.copy(bypassRequirements = it)) }
-                        if (osKind != WindowsOsKind.WIN7 && osKind != WindowsOsKind.WIN81 && osKind != WindowsOsKind.SERVER) CustomSwitchRow("Bypass Online Microsoft Account", "Offline local account (unplug Ethernet in OOBE, or create Local Admin below)", experience.bypassMicrosoftAccount) { onExperienceChange(experience.copy(bypassMicrosoftAccount = it)) }
-                        CustomSwitchRow("Disable Data Collection", "Skip privacy questions & telemetry prompts", experience.disableDataCollection) { onExperienceChange(experience.copy(disableDataCollection = it)) }
-                        CustomSwitchRow("Disable Automatic BitLocker Encryption", "PreventDeviceEncryption = 1", experience.disableBitLocker) { onExperienceChange(experience.copy(disableBitLocker = it)) }
-                        CustomSwitchRow("QoL Improvements Bundle", "No Fast Startup, Copilot, OneDrive nag, Outlook, Widgets/Bing · show file extensions", experience.qolImprovements) { onExperienceChange(experience.copy(qolImprovements = it)) }
-                        CustomSwitchRow("Remove Sponsored Bloat Apps", "Block silent promoted Start Menu installs", experience.disableSponsoredApps) { onExperienceChange(experience.copy(disableSponsoredApps = it)) }
-                        CustomSwitchRow("Skip Wi-Fi / Network Setup Screen", "HideWirelessSetupInOOBE", experience.skipWifiSetup) { onExperienceChange(experience.copy(skipWifiSetup = it)) }
-                        CustomSwitchRow("Create Local Admin Account", "Pre-create account & auto-logon once", experience.createLocalUser) { onExperienceChange(experience.copy(createLocalUser = it)) }
+                        if (osKind == WindowsOsKind.WIN11 || osKind == WindowsOsKind.UNKNOWN) CustomSwitchRow(
+                            "Bypass 4GB+ RAM, Secure Boot & TPM 2.0", "LabConfig hardware checks in WinPE", experience.bypassRequirements,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Bypass RAM / Secure Boot / TPM", "Patches boot.wim LabConfig registry keys so Windows 11 installs cleanly on older CPUs or PCs without TPM 2.0 / Secure Boot.", "Enable when installing Windows 11 on unsupported hardware or VMs.") }
+                        ) { onExperienceChange(experience.copy(bypassRequirements = it)) }
+                        if (osKind != WindowsOsKind.WIN7 && osKind != WindowsOsKind.WIN81 && osKind != WindowsOsKind.SERVER) CustomSwitchRow(
+                            "Bypass Online Microsoft Account", "Offline local account in Windows Setup", experience.bypassMicrosoftAccount,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Bypass Online Microsoft Account", "Sets BypassNRO=1 so Windows Setup lets you create an offline local account without signing into Microsoft.", "Enable for privacy or offline installs. Unplug Ethernet during OOBE or pre-create a Local Admin below.") }
+                        ) { onExperienceChange(experience.copy(bypassMicrosoftAccount = it)) }
+                        CustomSwitchRow(
+                            "Disable Data Collection", "Skip privacy questions & telemetry prompts", experience.disableDataCollection,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Disable Data Collection", "Sets ProtectYourPC=3 in unattend.xml and AllowTelemetry=0 in registry to skip OOBE privacy toggles and minimize telemetry.", "Recommended for cleaner, faster setup.") }
+                        ) { onExperienceChange(experience.copy(disableDataCollection = it)) }
+                        CustomSwitchRow(
+                            "Disable Automatic BitLocker Encryption", "PreventDeviceEncryption = 1", experience.disableBitLocker,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Disable Automatic BitLocker", "Prevents Windows from silently encrypting your C: drive with BitLocker during first boot.", "Important for dual-boot systems and avoiding accidental BitLocker recovery lockouts.") }
+                        ) { onExperienceChange(experience.copy(disableBitLocker = it)) }
+                        CustomSwitchRow(
+                            "QoL Improvements Bundle", "No Fast Startup, Copilot, OneDrive nag, Outlook, Widgets/Bing · This PC", experience.qolImprovements,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("QoL Improvements Bundle", "Disables Fast Startup, Windows Copilot, OneDrive nag, Teams/Chat & Outlook auto-install, Widgets, Bing search, Consumer Features, and forced auto-reboots; opens File Explorer to This PC.", "Great all-in-one cleanup without touching file extension visibility (available separately under System Tweaks).") }
+                        ) { onExperienceChange(experience.copy(qolImprovements = it)) }
+                        CustomSwitchRow(
+                            "Remove Sponsored Bloat Apps", "Block silent promoted Start Menu installs", experience.disableSponsoredApps,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Remove Sponsored Bloat Apps", "Disables Windows Consumer Features and SoftLanding so Windows does not silently download promoted Start Menu apps.", "Enable for a clean Start Menu right after install.") }
+                        ) { onExperienceChange(experience.copy(disableSponsoredApps = it)) }
+                        CustomSwitchRow(
+                            "Skip Wi-Fi / Network Setup Screen", "HideWirelessSetupInOOBE", experience.skipWifiSetup,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Skip Wi-Fi Setup Screen", "Hides the network connection page in OOBE so setup proceeds directly offline.", "Useful when installing without Wi-Fi drivers or forcing an offline local account.") }
+                        ) { onExperienceChange(experience.copy(skipWifiSetup = it)) }
+                        CustomSwitchRow(
+                            "Create Local Admin Account", "Pre-create account & auto-logon once", experience.createLocalUser,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Create Local Admin Account", "Pre-creates an offline Administrator user via unattend.xml and signs in once automatically after Setup.", "Enable alongside Offline Account or Unattended OOBE Skip for zero-prompt setup.") }
+                        ) { onExperienceChange(experience.copy(createLocalUser = it)) }
                         AnimatedVisibility(visible = experience.createLocalUser) {
                             val userInvalid = experience.localUsername.isNotBlank() && experience.sanitizedLocalUsername.isEmpty()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1611,7 +1828,10 @@ fun WindowsTwoPaneCustomizer(
                                 }
                             }
                         }
-                        CustomSwitchRow("Full Unattended OOBE Skip", "SkipMachineOOBE + SkipUserOOBE", experience.skipOobe) { onExperienceChange(experience.copy(skipOobe = it)) }
+                        CustomSwitchRow(
+                            "Full Unattended OOBE Skip", "SkipMachineOOBE + SkipUserOOBE", experience.skipOobe,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Full Unattended OOBE Skip", "Adds SkipMachineOOBE and SkipUserOOBE flags so Windows jumps directly to the desktop after installation.", "Best combined with Create Local Admin Account above so Windows does not stall on user creation.") }
+                        ) { onExperienceChange(experience.copy(skipOobe = it)) }
                         if (experience.skipOobe && experience.sanitizedLocalUsername.isEmpty()) {
                             Text(
                                 text = "Tip: Enable \"Create Local Admin Account\" above to skip account screens completely; otherwise OOBE will still ask for a username.",
@@ -1619,8 +1839,14 @@ fun WindowsTwoPaneCustomizer(
                                 color = PocketColors.warning
                             )
                         }
-                        if (showCa2023Option) CustomSwitchRow("Use 'Windows CA 2023' Signed Bootloaders", "Caution: target PC BIOS must support UEFI CA 2023", experience.useCa2023Bootloaders, warningAccent = true) { onExperienceChange(experience.copy(useCa2023Bootloaders = it, applySkuSiPolicy = if (!it) false else experience.applySkuSiPolicy)) }
-                        CustomSwitchRow("Apply SkuSiPolicy.p7b (KB5042562)", "Auto-enables CA 2023 bootloaders · revokes pre-2023 boot media on target PC", experience.applySkuSiPolicy, warningAccent = true) { onExperienceChange(experience.copy(applySkuSiPolicy = it, useCa2023Bootloaders = if (it) true else experience.useCa2023Bootloaders)) }
+                        if (showCa2023Option) CustomSwitchRow(
+                            "Use 'Windows CA 2023' Signed Bootloaders", "Caution: target PC BIOS must support UEFI CA 2023", experience.useCa2023Bootloaders, warningAccent = true,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Windows UEFI CA 2023 Bootloaders", "Replaces standard 2011-signed EFI boot files with Microsoft's newer 2023 Secure Boot CA bootloaders.", "Enable only for modern PCs whose UEFI firmware already trusts Windows UEFI CA 2023.", "Older PCs without the 2023 DB update will fail Secure Boot with this enabled.") }
+                        ) { onExperienceChange(experience.copy(useCa2023Bootloaders = it, applySkuSiPolicy = if (!it) false else experience.applySkuSiPolicy)) }
+                        CustomSwitchRow(
+                            "Apply SkuSiPolicy.p7b (KB5042562)", "Auto-enables CA 2023 bootloaders · revokes pre-2023 boot media on target PC", experience.applySkuSiPolicy, warningAccent = true,
+                            onLongClick = { optionInfoTarget = FeatureInfoSpec("Apply SkuSiPolicy.p7b (KB5042562)", "Copies Microsoft's Secure Boot revocation policy onto the installed PC's EFI System Partition.", "Only for advanced security hardening after confirming your BIOS supports CA 2023.", "Revokes older 2011-signed Windows boot media on that PC.") }
+                        ) { onExperienceChange(experience.copy(applySkuSiPolicy = it, useCa2023Bootloaders = if (it) true else experience.useCa2023Bootloaders)) }
                         if (showCustomScriptOption) {
                             Surface(modifier = Modifier.fillMaxWidth().bounceClick { showScriptPicker = true }, shape = RoundedCornerShape(10.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, if (experience.customPostInstallScriptPath.isNotBlank()) PocketColors.accent else PocketColors.border)) {
                                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1654,7 +1880,7 @@ fun WindowsTwoPaneCustomizer(
                     val presetNote = if (matchedPreset != null) " ($matchedPreset)" else ""
                     Text(
                         text = if (winUtilCount > 0) "$winUtilCount active$presetNote$undoNote · Essential, Preferences & Advanced"
-                        else "Optional: Presets, Classic Menu, AI removal, Updates & Power",
+                        else "Presets, Classic Menu & AI removal",
                         fontSize = 11.sp,
                         color = PocketColors.textSecondary,
                         maxLines = 1,
@@ -1737,41 +1963,127 @@ fun WindowsTwoPaneCustomizer(
             if (previewUnattended) "boot.wim\\Autounattend.xml" else "Panther\\unattend.xml",
             "Specialize.cmd"
         )
-        AlertDialog(
-            onDismissRequest = { showPreviewDialog = false }, containerColor = PocketColors.surfaceCard,
-            title = { Text("Generated Setup Preview", color = PocketColors.textPrimary) },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        tabs.forEachIndexed { idx, lbl ->
-                            val sel = previewTab == idx
-                            Surface(modifier = Modifier.weight(1f).bounceClick { previewTab = idx }, shape = RoundedCornerShape(8.dp), color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (sel) PocketColors.accent else PocketColors.border)) {
-                                Box(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) { Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) PocketColors.accentSoft else PocketColors.textSecondary) }
+        val activeContent = when (previewTab) {
+            0 -> xmlText
+            1 -> scriptText
+            else -> undoText
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showPreviewDialog = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Code,
+                    tint = PocketColors.accentSoft,
+                    iconBg = PocketColors.accentBg,
+                    title = "Generated Setup Preview",
+                    subtitle = "Select text to copy or tap Copy",
+                    trailing = {
+                        Surface(
+                            modifier = Modifier.bounceClick {
+                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                cm?.setPrimaryClip(ClipData.newPlainText(tabs.getOrElse(previewTab) { "Setup Preview" }, activeContent))
+                                Toast.makeText(context, "Copied ${tabs.getOrElse(previewTab) { "preview" }}.", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(9.dp),
+                            color = PocketColors.accentBg,
+                            border = BorderStroke(0.75.dp, PocketColors.accent)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, "Copy", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                                Text("Copy", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                             }
                         }
                     }
-                    Surface(modifier = Modifier.fillMaxWidth().height(290.dp), shape = RoundedCornerShape(10.dp), color = PocketColors.bgCanvas, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                        val content = when (previewTab) {
-                            0 -> xmlText
-                            1 -> scriptText
-                            else -> undoText
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tabs.forEachIndexed { idx, lbl ->
+                        val sel = previewTab == idx
+                        Surface(
+                            modifier = Modifier.weight(1f).bounceClick { previewTab = idx },
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
+                            border = BorderStroke(0.75.dp, if (sel) PocketColors.accent else PocketColors.border)
+                        ) {
+                            Box(modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) PocketColors.accentSoft else PocketColors.textSecondary)
+                            }
                         }
-                        Text(content, style = PocketColors.monoStyle, fontSize = 11.sp, color = PocketColors.textSecondary, modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()))
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showPreviewDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
-        )
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = PocketColors.bgCanvas,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = activeContent,
+                            style = PocketColors.monoStyle,
+                            fontSize = 11.sp,
+                            color = PocketColors.textSecondary,
+                            modifier = Modifier.padding(11.dp).verticalScroll(rememberScrollState())
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
     }
+    optionInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { optionInfoTarget = null }) }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun CustomSwitchRow(title: String, subtitle: String, checked: Boolean, warningAccent: Boolean = false, onChange: (Boolean) -> Unit) {
+internal fun CustomSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    warningAccent: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onChange: (Boolean) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val interactionMod = if (onLongClick != null) {
+        Modifier
+            .semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+            }
+            .combinedClickable(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onChange(!checked)
+                },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            )
+    } else {
+        Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onChange(it)
+        })
+    }
     Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.5.dp, if (checked) (if (warningAccent) PocketColors.warning.copy(alpha = 0.6f) else PocketColors.accent.copy(alpha = 0.55f)) else PocketColors.border)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+                .then(interactionMod)
                 .padding(horizontal = 11.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
