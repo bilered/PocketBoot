@@ -1,18 +1,13 @@
-# PocketBoot Pending Tasks
+# PocketBoot Pending Tasks (`v4.13.0`, `versionCode = 44`)
 
-1. **GitHub Actions CI Verification (`v4.11.0`, `versionCode = 42`):** Push Wave 7 and verify `gradle testDebugUnitTest --stacktrace` (all 10 JUnit suites), `gradle lintDebug --stacktrace`, `gradle assembleDebug --stacktrace`, and all 10 ARM64 binary `test -x` checks pass green.
-2. **On-Device Smoke Tests (Wave 7 — Security, Lifecycle & Regression):**
-   - Verify **Settings → Backup & Restore** rejects malformed paths/URLs while cleanly restoring valid settings.
-   - Verify **Driver Pack Manager** imports valid `.zip`/`.7z` packs and deletes packs cleanly.
-   - Verify **Light / Dark / AMOLED** theme rendering on Home root-warning button and Accent color swatches.
-3. **On-Device Smoke Tests (Wave 6 — NTriver Direct Windows Archive):**
-   - Open **Download → Windows** → verify **Windows 11**, **Windows 10**, and collapsible **Other Windows Versions (4)** (**LTSC**, **8.1**, **7 SP1**, **Server**) load cleanly with 2-level **Main Version → Edition** chips.
-   - Tap **Turbo Download** → verify fresh URL resolves, multi-connection download starts, Pause + Resume continues cleanly, and post-download SHA-256 verification matches green.
-   - Check **Settings → Activity Log** for NTriver tier telemetry if any mirror falls back.
-4. **On-Device Hardware Tests (Wave 5 — Direct-Mode OTG on Disposable USB Drive Only):**
-   - Plug a disposable USB pen drive via USB-C OTG → open **Home → OTG Flash** → confirm target displays `512 B verified` and **4 mode tabs** (`Windows`, `Linux`, `Multi-Boot`, `Raw DD`).
-   - Test hot-swap rejection (swap USB drive after scan without re-scanning → confirm Layer 10 identity lock blocks wipe/flash).
-   - Test Modes 1–4 (`Windows`, `Linux + Persistence`, `Multi-Boot`, `Raw DD`) and record results using `templates/DEVICE_TEST_RECORD_TEMPLATE.md`.
-5. **Supply-Chain & Release Hardening (Follow-up):**
-   - Verify upstream SHA-256 checksums for downloaded CI source tarballs (`uefi-ntfs.img`, `7zzs`, `ntfs-3g`, `ms-sys`, `exfatprogs`, `dosfstools`, `wimlib`, `libxml2`, `chntpw`, `zstd`, pinned Ventoy `v1.1.18`) against official upstream release checksums and add `app/src/androidTest` UI instrumentation tests when an emulator runner is added.
-   - Configure release signing and `assembleRelease` CI verification when publishing signed GitHub Releases.
+1. **GitHub Actions CI Verification (`v4.13.0-final`):** Push and confirm:
+   - `gradle testDebugUnitTest --stacktrace` (all 12 JUnit suites including `Wave8HardeningTest` & `Wave9FeaturesTest`) passes green.
+   - All 10 bundled ARM64 tools pass `test -x`, `ARM aarch64` ELF check, and zero-`INTERP` static check, generating `build-provenance.txt`.
+   - `gradle lintDebug --stacktrace`, `gradle assembleDebug --stacktrace`, and `gradle assembleRelease --stacktrace` (R8 shrink/minify) all pass green.
+2. **Optional Release Signing Secrets (GitHub Repository Settings):**
+   - When ready to distribute signed public APKs on `v*` tags, configure `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, and `SIGNING_KEY_PASSWORD` in GitHub Actions Secrets.
+3. **On-Device Smoke & Hardware Verification (Pending CI APK Install):**
+   - **UI/UX & Drives:** Verify Sheet-first modals, Drives long-press multi-select (Hide/Delete/Copy to Multi-Boot), Storage Hygiene Dashboard, Zstd `.img` archiving, Image Loop Explorer Rename/Multi-Select/Text Viewer, and 2×1 Home Screen Widget.
+   - **Downloader:** Verify Wi-Fi-Only Guard (toggle Wi-Fi off/on), 120 s network-drop recovery, Bandwidth Limit (`5`/`10`/`20 MB/s`), Queue Move-to-Top, Duplicate ISO Warning, Download History Re-Verify, and Share-to-PocketBoot from Chrome & file managers.
+   - **Windows & Multi-Boot:** Verify Slim Single-Edition trim (`wimlib-imagex export`), External `autounattend.xml` import, Generic Product Key injection, Driver Pack `.inf` arch badges, and Ventoy Visual Theme Studio on PC firmware.
+   - **Rooted USB & Disposable OTG Media Only:** Verify BIOS Compatibility Profile, 1-tap `RO ↔ RW` remount, Active-Transfer Eject Guard, USB-C Cable Speed diagnostic, and Read-Only OTG USB Drive Backup (`.img` & `.img.zst`).

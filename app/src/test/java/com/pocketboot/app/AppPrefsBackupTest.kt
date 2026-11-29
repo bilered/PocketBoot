@@ -32,7 +32,11 @@ class AppPrefsBackupTest {
             autoThermalCooldown = false,
             keepScreenAwakeDuringBuilds = true,
             preferredWindowsSource = "MICROSOFT_CDN",
-            preferredWindowsArch = "ARM64"
+            preferredWindowsArch = "ARM64",
+            usbBiosCompatProfile = true,
+            pauseDownloadOnCellular = true,
+            autoWaitOnNetworkDrop = false,
+            downloadSpeedLimitMbSec = 10
         )
 
         val json = AppPrefs.exportBackupJson(original)
@@ -53,6 +57,10 @@ class AppPrefsBackupTest {
         assertEquals(listOf("telemetry", "edge"), restored.systemTweaksSearchHistory)
         assertEquals("MICROSOFT_CDN", restored.preferredWindowsSource)
         assertEquals("ARM64", restored.preferredWindowsArch)
+        assertEquals(true, restored.usbBiosCompatProfile)
+        assertEquals(true, restored.pauseDownloadOnCellular)
+        assertEquals(false, restored.autoWaitOnNetworkDrop)
+        assertEquals(10, restored.downloadSpeedLimitMbSec)
     }
 
     @Test

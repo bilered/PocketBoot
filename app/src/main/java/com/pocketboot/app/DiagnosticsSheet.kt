@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +117,7 @@ object PreFlightDiagnostics {
             if (status.udcName.isNotBlank()) {
                 DiagCheckItem(
                     title = "Physical USB-C Controller",
-                    detail = "UDC: ${status.udcName} • Link: ${status.friendlySpeedLabel} • configfs=$cfsProp",
+                    detail = "UDC: ${status.udcName} • configfs=$cfsProp",
                     level = DiagLevel.PASS
                 )
             } else {
@@ -127,6 +126,31 @@ object PreFlightDiagnostics {
                     detail = "No physical controller detected under /sys/class/udc.",
                     level = DiagLevel.FAIL
                 )
+            }
+        )
+
+        val speedLow = status.usbLinkSpeed.lowercase()
+        val stateLow = status.usbLinkState.lowercase()
+        items.add(
+            when {
+                stateLow == "configured" && (speedLow.contains("super") || speedLow.contains("5000") || speedLow.contains("10000")) ->
+                    DiagCheckItem(
+                        title = "USB-C Cable & Link Speed",
+                        detail = "${status.friendlySpeedLabel} · Connected to PC host (optimal for fast OS booting)",
+                        level = DiagLevel.PASS
+                    )
+                stateLow == "configured" && speedLow.contains("high") ->
+                    DiagCheckItem(
+                        title = "USB-C Cable & Link Speed",
+                        detail = "${status.friendlySpeedLabel} · Working, but using a USB 3.0+ data cable/port will boot Windows much faster",
+                        level = DiagLevel.WARN
+                    )
+                else ->
+                    DiagCheckItem(
+                        title = "USB-C Cable & Link Speed",
+                        detail = "Link: ${status.friendlySpeedLabel} (state=${status.usbLinkState}). Plug into a PC with a data-capable USB-C cable (avoid charge-only cables).",
+                        level = DiagLevel.WARN
+                    )
             }
         )
 
@@ -228,7 +252,7 @@ object PreFlightDiagnostics {
 
     fun formatReport(items: List<DiagCheckItem>): String {
         val sb = StringBuilder()
-        sb.appendLine("PocketBoot v4.12.0 Pre-Flight Diagnostic Report")
+        sb.appendLine("PocketBoot v4.13.0 Pre-Flight Diagnostic Report")
         sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}, ABI ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"})")
         sb.appendLine("---")
         items.forEach { item ->
@@ -247,6 +271,7 @@ fun DiagnosticsSheet(
     val scope = rememberCoroutineScope()
     var checks by remember { mutableStateOf<List<DiagCheckItem>>(emptyList()) }
     var running by remember { mutableStateOf(true) }
+    var copiedReport by remember { mutableStateOf(false) }
 
     fun runChecks() {
         scope.launch {
@@ -356,7 +381,7 @@ fun DiagnosticsSheet(
                             val report = PreFlightDiagnostics.formatReport(checks)
                             val cm = context.getSystemService(ClipboardManager::class.java)
                             cm?.setPrimaryClip(ClipData.newPlainText("PocketBoot Diagnostics", report))
-                            Toast.makeText(context, "Diagnostic report copied.", Toast.LENGTH_SHORT).show()
+                            copiedReport = true
                         },
                         modifier = Modifier
                             .weight(1.3f)
@@ -369,7 +394,7 @@ fun DiagnosticsSheet(
                     ) {
                         Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Copy Report", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (copiedReport) "Copied!" else "Copy Report", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

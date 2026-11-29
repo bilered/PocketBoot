@@ -1,5 +1,21 @@
 package com.pocketboot.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -100,7 +116,32 @@ data class ImageExplorerEntry(
 
 object ImageLoopExplorer {
     private const val TEMP_EXPLORE_MNT = "/data/local/tmp/pb_img_explore_mnt"
+    private val sessionMutex = Mutex()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private const val ILLEGAL_FOLDER_CHARS = ":*?\"<>|"
+    internal const val MAX_PREVIEW_TEXT_BYTES = 512L * 1024L
+    private val TEXT_PREVIEW_EXTS = setOf(
+        "xml", "json", "cfg", "conf", "txt", "log", "ini", "cmd", "bat",
+        "ps1", "sh", "md", "inf", "yml", "yaml", "csv", "lst", "reg"
+    )
+
+    internal fun isPreviewableTextFile(fileName: String): Boolean {
+        val ext = fileName.trim().substringAfterLast('.', "").lowercase()
+        return ext.isNotEmpty() && ext in TEXT_PREVIEW_EXTS
+    }
+
+    internal fun sanitizeEntryName(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." || trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..")) {
+            return ""
+        }
+        val cleaned = trimmed
+            .filter { it.code >= 0x20 && it !in ILLEGAL_FOLDER_CHARS }
+            .trim()
+            .trimEnd('.')
+            .take(120)
+        return if (cleaned == "." || cleaned == "..") "" else cleaned
+    }
 
     private fun shellQuote(value: String): String = ShellSafety.shellQuote(value)
 
@@ -163,6 +204,7 @@ object ImageLoopExplorer {
     }
 
     suspend fun openSession(context: Context, imgPath: String): Pair<ImageMountSession?, String?> =
+        sessionMutex.withLock {
         withContext(Dispatchers.IO) {
             val resolved = UsbGadgetEngine.resolveDirectPath(imgPath)
             if (UsbGadgetEngine.getStatus().mountedLunFor(resolved) != null) {
@@ -268,6 +310,7 @@ object ImageLoopExplorer {
             BuildThermalHelper.unmountAndDetachClean(listOf(TEMP_EXPLORE_MNT), listOf(loopDev), removeDirs = true)
             null to "No formatted filesystem found in ${slice.schemeLabel} (blank/unformatted images must be formatted on a PC first)."
         }
+        }
 
     fun closeSessionSync(context: Context?, session: ImageMountSession?) {
         if (session == null) return
@@ -284,8 +327,23 @@ object ImageLoopExplorer {
         }
     }
 
-    suspend fun closeSession(context: Context?, session: ImageMountSession?) = withContext(Dispatchers.IO) {
-        closeSessionSync(context, session)
+    suspend fun closeSession(context: Context?, session: ImageMountSession?) {
+        if (session == null) return
+        sessionMutex.withLock {
+            withContext(Dispatchers.IO) {
+                closeSessionSync(context, session)
+            }
+        }
+    }
+
+    fun closeSessionAsync(context: Context?, session: ImageMountSession?) {
+        if (session == null) return
+        val appCtx = context?.applicationContext
+        cleanupScope.launch {
+            sessionMutex.withLock {
+                closeSessionSync(appCtx, session)
+            }
+        }
     }
 
     private fun safeInsidePath(session: ImageMountSession, relPath: String): String {
@@ -334,6 +392,75 @@ object ImageLoopExplorer {
                 ActionResult(false, "Could not create folder $cleanName.")
             }
         }
+
+    suspend fun renameEntry(session: ImageMountSession, relPath: String, rawNewName: String): ActionResult =
+        withContext(Dispatchers.IO) {
+            if (session.readOnly) return@withContext ActionResult(false, "Image is mounted read-only.")
+            val cleanRel = relPath.trim('/')
+            if (cleanRel.isEmpty()) return@withContext ActionResult(false, "Cannot rename root directory.")
+            val newName = sanitizeEntryName(rawNewName)
+            if (newName.isEmpty()) return@withContext ActionResult(false, "Invalid name (avoid /, \\, .., or illegal characters).")
+            val oldName = cleanRel.substringAfterLast('/')
+            if (oldName == newName) return@withContext ActionResult(true, "Name unchanged.")
+            val parentRel = cleanRel.substringBeforeLast('/', "")
+            val newRel = if (parentRel.isEmpty()) newName else "$parentRel/$newName"
+            val src = safeInsidePath(session, cleanRel)
+            val dst = safeInsidePath(session, newRel)
+            if (src == session.mountPoint || dst == session.mountPoint) {
+                return@withContext ActionResult(false, "Refused to rename root directory.")
+            }
+            val qSrc = shellQuote(src)
+            val qDst = shellQuote(dst)
+            val caseOnlyRename = oldName.equals(newName, ignoreCase = true)
+            if (!caseOnlyRename && Shell.cmd("[ -e $qDst ]").exec().isSuccess) {
+                return@withContext ActionResult(false, "'$newName' already exists in this folder.")
+            }
+            val mvOk = if (caseOnlyRename) {
+                val tmp = "${src}.pb_ren_${System.currentTimeMillis() % 10000}"
+                val qTmp = shellQuote(tmp)
+                Shell.cmd("mv -- $qSrc $qTmp 2>&1 && mv -- $qTmp $qDst 2>&1").exec().isSuccess
+            } else {
+                Shell.cmd("mv -- $qSrc $qDst 2>&1").exec().isSuccess
+            }
+            if (mvOk) {
+                session.modified = true
+                ActionResult(true, "Renamed '$oldName' to '$newName'.")
+            } else {
+                ActionResult(false, "Could not rename '$oldName'.")
+            }
+        }
+
+    suspend fun readTextFilePreview(
+        context: Context,
+        session: ImageMountSession,
+        relFilePath: String,
+        maxBytes: Long = MAX_PREVIEW_TEXT_BYTES
+    ): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        val src = safeInsidePath(session, relFilePath)
+        val qSrc = shellQuote(src)
+        val sz = Shell.cmd("stat -c '%s' $qSrc 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: -1L
+        if (sz < 0L) return@withContext null to "File not found inside image."
+        if (sz > maxBytes) {
+            return@withContext null to "File is ${UsbGadgetEngine.formatBytes(sz)} (inline viewer supports up to ${UsbGadgetEngine.formatBytes(maxBytes)}). Export it to view."
+        }
+        val tmp = File(context.cacheDir, "pb_txt_view_${System.nanoTime()}.tmp")
+        try {
+            val qTmp = shellQuote(tmp.absolutePath)
+            val ok = Shell.cmd("cp -f $qSrc $qTmp 2>/dev/null && chmod 0644 $qTmp 2>/dev/null").exec().isSuccess
+            if (!ok || !tmp.exists()) return@withContext null to "Could not read file inside image."
+            val bytes = tmp.readBytes()
+            val nulCount = bytes.count { it == 0.toByte() }
+            if (bytes.isNotEmpty() && nulCount > bytes.size / 10) {
+                return@withContext null to "This looks like a binary file rather than plain text."
+            }
+            val text = bytes.toString(Charsets.UTF_8)
+            text to null
+        } catch (e: Exception) {
+            null to (e.message ?: "Could not read file.")
+        } finally {
+            runCatching { tmp.delete() }
+        }
+    }
 
     suspend fun deleteEntry(session: ImageMountSession, relPath: String): ActionResult =
         withContext(Dispatchers.IO) {
@@ -434,7 +561,7 @@ object ImageLoopExplorer {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ImageExplorerSheet(
     imgFile: ImageFile,
@@ -460,7 +587,22 @@ fun ImageExplorerSheet(
     var showImportPicker by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    val haptics = LocalHapticFeedback.current
     var pendingDelete by remember { mutableStateOf<ImageExplorerEntry?>(null) }
+    var pendingRename by remember { mutableStateOf<ImageExplorerEntry?>(null) }
+    var renameInput by remember { mutableStateOf("") }
+    var selectedRelPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var previewTitle by remember { mutableStateOf<String?>(null) }
+    var previewContent by remember { mutableStateOf<String?>(null) }
+    var previewError by remember { mutableStateOf<String?>(null) }
+    var previewLoading by remember { mutableStateOf(false) }
+    var previewCopied by remember { mutableStateOf(false) }
+    val multiSelectMode = selectedRelPaths.isNotEmpty()
+    LaunchedEffect(currentRelDir, entries) {
+        val valid = entries.map { it.relPath }.toSet()
+        selectedRelPaths = selectedRelPaths.intersect(valid)
+    }
 
     LaunchedEffect(opBusy) { onBusyChanged(opBusy) }
 
@@ -493,9 +635,7 @@ fun ImageExplorerSheet(
             session = null
             onBusyChanged(false)
             if (activeSession != null) {
-                CoroutineScope(Dispatchers.IO).launch {
-                    ImageLoopExplorer.closeSessionSync(context.applicationContext, activeSession)
-                }
+                ImageLoopExplorer.closeSessionAsync(context.applicationContext, activeSession)
             }
         }
     }
@@ -623,6 +763,81 @@ fun ImageExplorerSheet(
                     }
                 }
 
+                AnimatedVisibility(visible = multiSelectMode) {
+                    val selEntries = remember(entries, selectedRelPaths) { entries.filter { it.relPath in selectedRelPaths } }
+                    val selFiles = selEntries.filter { !it.isDirectory }
+                    Surface(
+                        shape = RoundedCornerShape(11.dp),
+                        color = PocketColors.accentBg,
+                        border = BorderStroke(1.dp, PocketColors.accent)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${selEntries.size} selected",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = PocketColors.accentSoft
+                                )
+                                Text(
+                                    "Cancel",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PocketColors.textPrimary,
+                                    modifier = Modifier.clickable { selectedRelPaths = emptySet() }.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                if (selFiles.isNotEmpty()) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f).bounceClick(enabled = !opBusy) {
+                                            val toExport = selFiles
+                                            selectedRelPaths = emptySet()
+                                            scope.launch {
+                                                opBusy = true
+                                                var ok = 0
+                                                for (f in toExport) {
+                                                    if (ImageLoopExplorer.exportFileFromImage(context, currentSess, f.relPath, defaultExportDir).success) ok++
+                                                }
+                                                opBusy = false
+                                                onMessage("Exported $ok/${toExport.size} file(s) to ${UsbGadgetEngine.friendlyFolderName(defaultExportDir)}.", ok == 0)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = PocketColors.infoBlueBg,
+                                        border = BorderStroke(0.5.dp, PocketColors.infoBlue)
+                                    ) {
+                                        Row(modifier = Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.CloudDownload, null, tint = PocketColors.infoBlue, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Export (${selFiles.size})", style = MaterialTheme.typography.labelSmall, color = PocketColors.infoBlue)
+                                        }
+                                    }
+                                }
+                                if (!currentSess.readOnly) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f).bounceClick(enabled = !opBusy) { showBatchDeleteConfirm = true },
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = PocketColors.dangerBg,
+                                        border = BorderStroke(0.5.dp, PocketColors.danger)
+                                    ) {
+                                        Row(modifier = Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.DeleteOutline, null, tint = PocketColors.danger, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Delete (${selEntries.size})", style = MaterialTheme.typography.labelSmall, color = PocketColors.danger)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (loading || opBusy) {
                         Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -658,54 +873,113 @@ fun ImageExplorerSheet(
                                 }
                             }
                             items(entries, key = { it.relPath }) { item ->
+                                val isSel = item.relPath in selectedRelPaths
+                                val canPreview = !item.isDirectory && ImageLoopExplorer.isPreviewableTextFile(item.name)
                                 Surface(
-                                    modifier = Modifier.fillMaxWidth().clickable(enabled = item.isDirectory) {
-                                        currentRelDir = item.relPath
-                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (multiSelectMode) {
+                                                    selectedRelPaths = if (isSel) selectedRelPaths - item.relPath else selectedRelPaths + item.relPath
+                                                } else if (item.isDirectory) {
+                                                    currentRelDir = item.relPath
+                                                } else if (canPreview) {
+                                                    previewTitle = item.name
+                                                    previewContent = null
+                                                    previewError = null
+                                                    previewCopied = false
+                                                    previewLoading = true
+                                                    scope.launch {
+                                                        val (txt, err) = ImageLoopExplorer.readTextFilePreview(context, currentSess, item.relPath)
+                                                        previewContent = txt
+                                                        previewError = err
+                                                        previewLoading = false
+                                                    }
+                                                }
+                                            },
+                                            onLongClick = {
+                                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                selectedRelPaths = if (isSel) selectedRelPaths - item.relPath else selectedRelPaths + item.relPath
+                                            }
+                                        ),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = PocketColors.surfaceInput,
-                                    border = BorderStroke(0.5.dp, PocketColors.border)
+                                    color = if (isSel) PocketColors.accentBg.copy(alpha = 0.45f) else PocketColors.surfaceInput,
+                                    border = BorderStroke(if (isSel) 1.25.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile,
-                                            contentDescription = null,
-                                            tint = if (item.isDirectory) PocketColors.accentSoft else PocketColors.textSecondary,
-                                            modifier = Modifier.size(19.dp)
-                                        )
+                                        if (multiSelectMode) {
+                                            Icon(
+                                                imageVector = if (isSel) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                                contentDescription = "Select",
+                                                tint = if (isSel) PocketColors.accent else PocketColors.textMuted,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = when {
+                                                    item.isDirectory -> Icons.Rounded.Folder
+                                                    canPreview -> Icons.Rounded.Code
+                                                    else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+                                                },
+                                                contentDescription = null,
+                                                tint = when {
+                                                    item.isDirectory -> PocketColors.accentSoft
+                                                    canPreview -> PocketColors.infoBlue
+                                                    else -> PocketColors.textSecondary
+                                                },
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(item.name, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text(
-                                                if (item.isDirectory) "Folder" else UsbGadgetEngine.formatBytes(item.sizeBytes),
+                                                when {
+                                                    item.isDirectory -> "Folder"
+                                                    canPreview -> "${UsbGadgetEngine.formatBytes(item.sizeBytes)} · Tap to view"
+                                                    else -> UsbGadgetEngine.formatBytes(item.sizeBytes)
+                                                },
                                                 style = PocketColors.monoStyle,
                                                 color = PocketColors.textMuted
                                             )
                                         }
-                                        if (!item.isDirectory) {
-                                            IconButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        opBusy = true
-                                                        val res = ImageLoopExplorer.exportFileFromImage(context, currentSess, item.relPath, defaultExportDir)
-                                                        opBusy = false
-                                                        onMessage(res.userMessage, !res.success)
-                                                    }
-                                                },
-                                                modifier = Modifier.size(44.dp)
-                                            ) {
-                                                Icon(Icons.Rounded.CloudDownload, "Export to phone", tint = PocketColors.infoBlue, modifier = Modifier.size(18.dp))
+                                        if (!multiSelectMode) {
+                                            if (!item.isDirectory) {
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            opBusy = true
+                                                            val res = ImageLoopExplorer.exportFileFromImage(context, currentSess, item.relPath, defaultExportDir)
+                                                            opBusy = false
+                                                            onMessage(res.userMessage, !res.success)
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.CloudDownload, "Export to phone", tint = PocketColors.infoBlue, modifier = Modifier.size(18.dp))
+                                                }
                                             }
-                                        }
-                                        if (!currentSess.readOnly) {
-                                            IconButton(
-                                                onClick = { pendingDelete = item },
-                                                modifier = Modifier.size(44.dp)
-                                            ) {
-                                                Icon(Icons.Rounded.DeleteOutline, "Delete", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
+                                            if (!currentSess.readOnly) {
+                                                IconButton(
+                                                    onClick = {
+                                                        renameInput = item.name
+                                                        pendingRename = item
+                                                    },
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.DriveFileRenameOutline, "Rename", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                                                }
+                                                IconButton(
+                                                    onClick = { pendingDelete = item },
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.DeleteOutline, "Delete", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
+                                                }
                                             }
                                         }
                                     }
@@ -792,6 +1066,173 @@ fun ImageExplorerSheet(
             },
             dismissButton = {
                 TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) }
+            }
+        )
+    }
+
+    pendingRename?.let { item ->
+        val activeSess = session
+        val sanitized = ImageLoopExplorer.sanitizeEntryName(renameInput)
+        ModalBottomSheet(
+            onDismissRequest = { pendingRename = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.DriveFileRenameOutline,
+                    tint = PocketColors.accentSoft,
+                    iconBg = PocketColors.accentBg,
+                    title = "Rename Inside Image",
+                    subtitle = item.name,
+                    subtitleMono = true
+                )
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it.replace("/", "").replace("\\", "") },
+                    label = { Text("New name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Button(
+                    onClick = {
+                        val targetName = sanitized
+                        pendingRename = null
+                        if (activeSess != null && targetName.isNotEmpty()) {
+                            scope.launch {
+                                opBusy = true
+                                val res = ImageLoopExplorer.renameEntry(activeSess, item.relPath, targetName)
+                                opBusy = false
+                                onMessage(res.userMessage, !res.success)
+                                reloadNonce++
+                            }
+                        }
+                    },
+                    enabled = sanitized.isNotEmpty() && sanitized != item.name,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                ) {
+                    Text("Rename", fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
+        }
+    }
+
+    previewTitle?.let { pTitle ->
+        ModalBottomSheet(
+            onDismissRequest = { previewTitle = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Code,
+                    tint = PocketColors.infoBlue,
+                    iconBg = PocketColors.infoBlueBg,
+                    title = pTitle,
+                    subtitle = "Read-only config & log viewer",
+                    trailing = previewContent?.let { txt ->
+                        {
+                            Surface(
+                                modifier = Modifier.bounceClick {
+                                    val cm = context.getSystemService(ClipboardManager::class.java)
+                                    cm?.setPrimaryClip(ClipData.newPlainText(pTitle, txt))
+                                    previewCopied = true
+                                },
+                                shape = RoundedCornerShape(9.dp),
+                                color = PocketColors.accentBg,
+                                border = BorderStroke(0.75.dp, PocketColors.accent)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, "Copy", tint = if (previewCopied) PocketColors.success else PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                                    Text(if (previewCopied) "Copied!" else "Copy", style = MaterialTheme.typography.labelSmall, color = if (previewCopied) PocketColors.success else PocketColors.accentSoft)
+                                }
+                            }
+                        }
+                    }
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(340.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    color = PocketColors.bgCanvas,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    when {
+                        previewLoading -> Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = PocketColors.accent)
+                        }
+                        previewError != null -> Text(
+                            text = previewError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PocketColors.warning,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                        else -> SelectionContainer {
+                            Text(
+                                text = previewContent.orEmpty().ifEmpty { "(Empty file)" },
+                                style = PocketColors.monoStyle,
+                                fontSize = 11.sp,
+                                color = PocketColors.textSecondary,
+                                modifier = Modifier.padding(11.dp).verticalScroll(rememberScrollState())
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showBatchDeleteConfirm && selectedRelPaths.isNotEmpty()) {
+        val activeSess = session
+        val toDelete = entries.filter { it.relPath in selectedRelPaths }
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Delete ${toDelete.size} Item(s)?", color = PocketColors.danger) },
+            text = {
+                Text(
+                    "Remove ${toDelete.size} selected item(s) from ${imgFile.name}?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBatchDeleteConfirm = false
+                        selectedRelPaths = emptySet()
+                        if (activeSess != null) {
+                            scope.launch {
+                                opBusy = true
+                                var ok = 0
+                                for (it in toDelete) {
+                                    if (ImageLoopExplorer.deleteEntry(activeSess, it.relPath).success) ok++
+                                }
+                                opBusy = false
+                                onMessage("Deleted $ok/${toDelete.size} item(s) inside image.", ok == 0)
+                                reloadNonce++
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                ) { Text("Delete", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("Cancel", color = PocketColors.textSecondary) }
             }
         )
     }

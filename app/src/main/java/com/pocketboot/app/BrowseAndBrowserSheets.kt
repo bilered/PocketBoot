@@ -2,7 +2,6 @@ package com.pocketboot.app
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -599,11 +598,16 @@ fun RootFileBrowserSheet(
     infoTarget?.let { item ->
         val isAdded = normalizedAdded.contains(UsbGadgetEngine.resolveDirectPath(item.path))
         var detectedOs by remember(item.path) { mutableStateOf<IsoOsType?>(null) }
+        var bootReport by remember(item.path) { mutableStateOf<BootReadinessReport?>(null) }
         var sha256 by remember(item.path) { mutableStateOf<String?>(null) }
         var hashing by remember(item.path) { mutableStateOf(false) }
+        val itemIsCompressed = IsoInspector.isCompressedImageName(item.name)
 
         LaunchedEffect(item.path) {
             detectedOs = IsoInspector.inspect(context, item.path, item.sizeBytes)
+            if (!itemIsCompressed) {
+                bootReport = IsoInspector.inspectBootReadiness(context, item.path, item.sizeBytes)
+            }
         }
 
         val modText = remember(item.modifiedEpochSec) {
@@ -637,6 +641,37 @@ fun RootFileBrowserSheet(
                         }
                     }
 
+                    if (!itemIsCompressed && bootReport != null) {
+                        bootReport?.let { rpt ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = PocketColors.surfaceInput,
+                                border = BorderStroke(0.5.dp, if (rpt.isBootReady) PocketColors.success.copy(alpha = 0.6f) else PocketColors.border)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("BOOT READINESS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PocketColors.textMuted)
+                                        PocketStatusBadge(
+                                            if (rpt.isBootReady) "Boot Ready" else "Data / Raw",
+                                            if (rpt.isBootReady) PocketColors.success else PocketColors.warning,
+                                            if (rpt.isBootReady) PocketColors.successBg else PocketColors.warningBg
+                                        )
+                                    }
+                                    Text("${rpt.partitionScheme} · ${rpt.filesystem}", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        listOf("UEFI x64" to rpt.hasUefiX64, "ARM64" to rpt.hasUefiArm64, "BIOS" to rpt.hasLegacyBios).forEach { (lbl, ok) ->
+                                            PocketStatusBadge(
+                                                if (ok) "✓ $lbl" else lbl,
+                                                if (ok) PocketColors.success else PocketColors.textMuted,
+                                                if (ok) PocketColors.successBg else PocketColors.surfaceSubtle
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     val resolvedSha = sha256
                     if (resolvedSha != null) {
                         Surface(
@@ -657,7 +692,7 @@ fun RootFileBrowserSheet(
                                     onClick = {
                                         val cm = context.getSystemService(ClipboardManager::class.java)
                                         cm?.setPrimaryClip(ClipData.newPlainText("SHA-256", resolvedSha))
-                                        Toast.makeText(context, "SHA-256 copied.", Toast.LENGTH_SHORT).show()
+                                        onMessage("SHA-256 copied.", false)
                                     }
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, "Copy", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
@@ -875,11 +910,16 @@ fun RootFolderPickerSheet(
     var reloadNonce by remember { mutableIntStateOf(0) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
+    var folderErrorMsg by remember { mutableStateOf<String?>(null) }
     val systemTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             val resolved = resolveTreeUriToPath(uri)
-            if (!resolved.isNullOrBlank()) onSelectFolder(UsbGadgetEngine.resolveDirectPath(resolved))
-            else Toast.makeText(context, "Could not resolve folder path.", Toast.LENGTH_SHORT).show()
+            if (!resolved.isNullOrBlank()) {
+                folderErrorMsg = null
+                onSelectFolder(UsbGadgetEngine.resolveDirectPath(resolved))
+            } else {
+                folderErrorMsg = "Could not resolve folder path. Pick it directly in the browser list below."
+            }
         }
     }
     LaunchedEffect(currentDir, reloadNonce) { loading = true; entries = UsbGadgetEngine.listDirectory(currentDir); loading = false }
@@ -895,6 +935,9 @@ fun RootFolderPickerSheet(
                 }
                 IconButton(onClick = { showNewFolderDialog = true }) { Icon(Icons.Rounded.CreateNewFolder, "New Folder", tint = PocketColors.accentSoft, modifier = Modifier.size(20.dp)) }
                 TextButton(onClick = { runCatching { systemTreeLauncher.launch(null) } }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) { Text("System", fontSize = 11.5.sp, color = PocketColors.accentSoft) }
+            }
+            folderErrorMsg?.let { errTxt ->
+                Text(errTxt, style = MaterialTheme.typography.bodySmall, color = PocketColors.warning)
             }
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Internal" to "/data/media/0", "Download" to "/data/media/0/Download", "Drivers" to "/data/media/0/Drivers", "PocketBoot" to "/data/media/0/PocketBoot").forEach { (lbl, path) ->

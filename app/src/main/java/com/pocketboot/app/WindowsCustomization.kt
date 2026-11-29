@@ -1,9 +1,16 @@
 package com.pocketboot.app
 
+import com.topjohnwu.superuser.Shell
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
+import org.xml.sax.InputSource
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.runtime.LaunchedEffect
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -66,7 +73,6 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Preview
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -76,7 +82,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -108,22 +113,27 @@ data class WindowsExperienceConfig(
     val classicContextMenu: Boolean = false, val skipWifiSetup: Boolean = false,
     val createLocalUser: Boolean = false, val localUsername: String = "", val localPassword: String = "",
     val skipOobe: Boolean = false, val useCa2023Bootloaders: Boolean = false,
-    val applySkuSiPolicy: Boolean = false, val customPostInstallScriptPath: String = ""
+    val applySkuSiPolicy: Boolean = false, val customPostInstallScriptPath: String = "",
+    val externalUnattendXmlPath: String = "", val productKey: String = ""
 ) {
     val sanitizedLocalUsername: String
         get() = if (createLocalUser) WindowsCustomizationEngine.sanitizeWindowsUsername(localUsername) else ""
+    val validatedProductKey: String?
+        get() = WindowsCustomizationEngine.validateProductKey(productKey)
     /** Post-WinPE tweaks applied via Panther\unattend.xml (specialize/oobeSystem). */
     fun hasPostSetupTweaks(): Boolean = bypassMicrosoftAccount || disableDataCollection || disableBitLocker ||
         qolImprovements || disableSponsoredApps || skipWifiSetup || skipOobe ||
-        sanitizedLocalUsername.isNotEmpty() || applySkuSiPolicy || customPostInstallScriptPath.isNotBlank()
+        sanitizedLocalUsername.isNotEmpty() || applySkuSiPolicy || customPostInstallScriptPath.isNotBlank() ||
+        externalUnattendXmlPath.isNotBlank() || validatedProductKey != null
     /** Tweaks that require staging PocketBoot_Specialize.cmd / SetupComplete.cmd beyond pure XML. */
-    fun needsSpecializeScript(): Boolean = qolImprovements || disableSponsoredApps ||
-        applySkuSiPolicy || customPostInstallScriptPath.isNotBlank()
+    fun needsSpecializeScript(): Boolean = externalUnattendXmlPath.isBlank() && (qolImprovements || disableSponsoredApps ||
+        applySkuSiPolicy || customPostInstallScriptPath.isNotBlank())
     fun hasUnattendTweaks(): Boolean = bypassRequirements || hasPostSetupTweaks()
     fun hasAnyActive(): Boolean = hasUnattendTweaks() || useCa2023Bootloaders
     fun activeCount(): Int = listOf(bypassRequirements, bypassMicrosoftAccount, disableDataCollection, disableBitLocker,
         qolImprovements, disableSponsoredApps, skipWifiSetup, skipOobe,
-        sanitizedLocalUsername.isNotEmpty(), useCa2023Bootloaders, applySkuSiPolicy, customPostInstallScriptPath.isNotBlank()).count { it }
+        sanitizedLocalUsername.isNotEmpty(), useCa2023Bootloaders, applySkuSiPolicy, customPostInstallScriptPath.isNotBlank(),
+        externalUnattendXmlPath.isNotBlank(), validatedProductKey != null).count { it }
     companion object {
         fun stock(): WindowsExperienceConfig = WindowsExperienceConfig(
             bypassRequirements = false, bypassMicrosoftAccount = false, disableDataCollection = false,
@@ -626,7 +636,7 @@ object WindowsCustomizationEngine {
         sb.appendLine("if exist \"%PB_FLAG%\" exit /b 0")
         sb.appendLine("mkdir \"C:\\Windows\\Setup\\Scripts\" >nul 2>&1")
         sb.appendLine("echo [PocketBoot] Specialize configuration started...")
-        sb.appendLine("echo [PocketBoot v4.12.0] Specialize started %DATE% %TIME% >> \"%PB_LOG%\"")
+        sb.appendLine("echo [PocketBoot v4.13.0] Specialize started %DATE% %TIME% >> \"%PB_LOG%\"")
         sb.appendLine("set \"PB_BUILD=0\"")
         sb.appendLine("for /f \"tokens=3\" %%B in ('reg query \"HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\" /v CurrentBuildNumber 2^>nul ^| findstr /i CurrentBuildNumber') do set \"PB_BUILD=%%B\"")
 
@@ -906,7 +916,7 @@ object WindowsCustomizationEngine {
         // OEM BIOS-keyed laptop safeguard: register SetupComplete.cmd under FirstBoot\PostOobe
         sb.appendLine("if exist \"C:\\Windows\\Setup\\Scripts\\SetupComplete.cmd\" reg add \"HKLM\\SYSTEM\\Setup\\FirstBoot\\PostOobe\" /v \"00\" /t REG_SZ /d \"cmd.exe /c C:\\Windows\\Setup\\Scripts\\SetupComplete.cmd & exit /b 0\" /f >> \"%PB_LOG%\" 2>&1")
         sb.appendLine("echo done > \"%PB_FLAG%\"")
-        sb.appendLine("echo [PocketBoot v4.12.0] Specialize finished %DATE% %TIME% >> \"%PB_LOG%\"")
+        sb.appendLine("echo [PocketBoot v4.13.0] Specialize finished %DATE% %TIME% >> \"%PB_LOG%\"")
         sb.appendLine("exit /b 0")
         return sb.toString().replace("\r\n", "\n").replace("\n", "\r\n")
     }
@@ -958,7 +968,7 @@ object WindowsCustomizationEngine {
             }
         }
         sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\" rmdir /s /q \"C:\\Windows\\Setup\\Custom\" >nul 2>&1")
-        sb.appendLine("echo [PocketBoot v4.12.0] SetupComplete finished %DATE% %TIME% >> \"%PB_LOG%\"")
+        sb.appendLine("echo [PocketBoot v4.13.0] SetupComplete finished %DATE% %TIME% >> \"%PB_LOG%\"")
         sb.appendLine("start \"\" /b cmd /c \"ping -n 4 127.0.0.1 >nul & rmdir /s /q C:\\Windows\\Setup\\Scripts >nul 2>&1\"")
         sb.appendLine("exit /b 0")
         return sb.toString().replace("\r\n", "\n").replace("\n", "\r\n")
@@ -974,7 +984,7 @@ object WindowsCustomizationEngine {
         sb.appendLine("  exit /b 0")
         sb.appendLine(")")
         sb.appendLine("echo =======================================================")
-        sb.appendLine("echo   PocketBoot v4.12.0 - Revert Applied System Tweaks")
+        sb.appendLine("echo   PocketBoot v4.13.0 - Revert Applied System Tweaks")
         sb.appendLine("echo =======================================================")
         sb.appendLine("echo.")
         if (winUtil.disableConsumerFeatures || experience.disableSponsoredApps) {
@@ -1163,6 +1173,75 @@ object WindowsCustomizationEngine {
         return Base64.getEncoder().encodeToString(baos.toByteArray())
     }
 
+    internal const val MAX_EXTERNAL_XML_BYTES = 512 * 1024
+    private val PRODUCT_KEY_RE = Regex("^[A-Z0-9]{5}(-[A-Z0-9]{5}){4}$")
+
+    val GENERIC_SETUP_KEYS: List<Pair<String, String>> = listOf(
+        "Home" to "YTMG3-N6DKC-DKB77-7M9GH-8HVX7",
+        "Pro" to "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
+        "Pro Workstation" to "DXG7C-N36C4-C4HTG-X4T3X-2YV77"
+    )
+
+    fun validateProductKey(raw: String): String? {
+        val norm = raw.trim().uppercase().replace(" ", "")
+        if (norm.isEmpty()) return null
+        return norm.takeIf { PRODUCT_KEY_RE.matches(it) }
+    }
+
+    fun validateExternalUnattendXml(raw: String): Pair<Boolean, String> {
+        if (raw.isBlank()) return false to "XML file is empty."
+        val byteLen = raw.toByteArray(Charsets.UTF_8).size
+        if (byteLen > MAX_EXTERNAL_XML_BYTES) {
+            return false to "XML exceeds 512 KB safety limit (${byteLen / 1024} KB)."
+        }
+        return runCatching {
+            val dbf = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+                runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+                isXIncludeAware = false
+                isExpandEntityReferences = false
+            }
+            val doc = dbf.newDocumentBuilder().parse(InputSource(StringReader(raw)))
+            val rootName = (doc.documentElement?.localName ?: doc.documentElement?.nodeName.orEmpty()).lowercase()
+            if (rootName != "unattend") {
+                false to "Root XML element must be <unattend> (found <$rootName>)."
+            } else {
+                true to "Valid autounattend.xml (${(byteLen / 1024).coerceAtLeast(1)} KB)"
+            }
+        }.getOrElse { e ->
+            false to "Invalid XML: ${e.message?.take(90) ?: "parse error"}"
+        }
+    }
+
+    fun loadValidatedExternalXml(path: String): Pair<String?, String?> {
+        val clean = path.trim()
+        if (clean.isEmpty()) return null to null
+        val direct = UsbGadgetEngine.resolveDirectPath(clean)
+        val directFile = File(direct).takeIf { it.exists() && it.isFile && it.canRead() }
+            ?: File(clean).takeIf { it.exists() && it.isFile && it.canRead() }
+        val content = if (directFile != null) {
+            if (directFile.length() > MAX_EXTERNAL_XML_BYTES) {
+                return null to "External XML exceeds 512 KB limit."
+            }
+            runCatching { directFile.readText(Charsets.UTF_8) }.getOrNull()
+        } else {
+            val qPath = ShellSafety.shellQuote(direct)
+            val sz = runCatching {
+                Shell.cmd("stat -c '%s' $qPath 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: -1L
+            }.getOrDefault(-1L)
+            if (sz <= 0L) return null to "Could not read external XML file."
+            if (sz > MAX_EXTERNAL_XML_BYTES) return null to "External XML exceeds 512 KB limit."
+            runCatching {
+                Shell.cmd("cat $qPath 2>/dev/null").exec().out.joinToString("\n")
+            }.getOrNull()
+        } ?: return null to "Failed to read external XML."
+        val (ok, msg) = validateExternalUnattendXml(content)
+        return if (ok) content to null else null to msg
+    }
+
     fun generateAutounattendXml(
         experience: WindowsExperienceConfig,
         winUtil: WinUtilTweaksConfig,
@@ -1176,7 +1255,12 @@ object WindowsCustomizationEngine {
         includeLabConfigInPe: Boolean = true,
         extraSpecializeCommands: List<Pair<String, String>> = emptyList()
     ): String {
+        if (experience.externalUnattendXmlPath.isNotBlank()) {
+            val (extXml, _) = loadValidatedExternalXml(experience.externalUnattendXmlPath)
+            if (!extXml.isNullOrBlank()) return extXml
+        }
         val safeArch = if (arch.lowercase() in setOf("x86", "arm64", "amd64")) arch.lowercase() else "amd64"
+        val validKey = validateProductKey(experience.productKey)
         val peCommands = mutableListOf<Pair<String, String>>()
         if (includeLabConfigInPe && experience.bypassRequirements) {
             peCommands.add("Bypass TPM Check" to """reg add "HKLM\SYSTEM\Setup\LabConfig" /v BypassTPMCheck /t REG_DWORD /d 1 /f""")
@@ -1203,7 +1287,7 @@ object WindowsCustomizationEngine {
         sb.appendLine("""<unattend xmlns="urn:schemas-microsoft-com:unattend">""")
         val cleanUiLang = uiLang.trim().takeIf { it.matches(Regex("^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4}){1,2}$")) }.orEmpty()
         val addIntlPe = experience.skipOobe && cleanUiLang.isNotEmpty()
-        if (includeWindowsPePass && (peCommands.isNotEmpty() || selectedEditionIndex != null || addIntlPe)) {
+        if (includeWindowsPePass && (peCommands.isNotEmpty() || selectedEditionIndex != null || validKey != null || addIntlPe)) {
             sb.appendLine("""  <settings pass="windowsPE">""")
             if (addIntlPe) {
                 sb.appendLine("""    <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="$safeArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">""")
@@ -1211,11 +1295,14 @@ object WindowsCustomizationEngine {
                 sb.appendLine("""      <UILanguage>$cleanUiLang</UILanguage>""")
                 sb.appendLine("""    </component>""")
             }
-            if (peCommands.isNotEmpty() || selectedEditionIndex != null) {
+            if (peCommands.isNotEmpty() || selectedEditionIndex != null || validKey != null) {
                 sb.appendLine("""    <component name="Microsoft-Windows-Setup" processorArchitecture="$safeArch" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">""")
                 if (selectedEditionIndex != null) {
                     sb.appendLine("""      <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>$selectedEditionIndex</Value></MetaData></InstallFrom></OSImage></ImageInstall>""")
-                    sb.appendLine("""      <UserData><AcceptEula>true</AcceptEula><ProductKey><Key></Key><WillShowUI>Never</WillShowUI></ProductKey></UserData>""")
+                }
+                if (selectedEditionIndex != null || validKey != null) {
+                    val keyTag = validKey ?: ""
+                    sb.appendLine("""      <UserData><AcceptEula>true</AcceptEula><ProductKey><Key>$keyTag</Key><WillShowUI>Never</WillShowUI></ProductKey></UserData>""")
                 }
                 if (peCommands.isNotEmpty()) {
                     sb.appendLine("""      <RunSynchronous>""")
@@ -1273,6 +1360,10 @@ object WindowsCustomizationEngine {
      * and post-OOBE tasks (Restore Point, Cleanup, Undo Script) achieve 100% parity with Windows USB Builder.
      */
     fun generateVentoySelfContainedXml(experience: WindowsExperienceConfig, winUtil: WinUtilTweaksConfig, arch: String = "amd64"): String {
+        if (experience.externalUnattendXmlPath.isNotBlank()) {
+            val (extXml, _) = loadValidatedExternalXml(experience.externalUnattendXmlPath)
+            if (!extXml.isNullOrBlank()) return extXml
+        }
         val safeArch = if (arch.lowercase() in setOf("amd64", "x86", "arm64")) arch.lowercase() else "amd64"
         val needScript = experience.needsSpecializeScript() || winUtil.hasAnyActive()
         if (!needScript) {
@@ -1531,6 +1622,18 @@ fun WindowsTwoPaneCustomizer(
     val density = LocalDensity.current
     var showPreviewDialog by remember { mutableStateOf(false) }
     var showScriptPicker by remember { mutableStateOf(false) }
+    var showExternalXmlPicker by remember { mutableStateOf(false) }
+    var externalXmlStatus by remember(experience.externalUnattendXmlPath) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    LaunchedEffect(experience.externalUnattendXmlPath) {
+        if (experience.externalUnattendXmlPath.isBlank()) {
+            externalXmlStatus = null
+        } else {
+            val (xmlBody, errMsg) = withContext(Dispatchers.IO) {
+                WindowsCustomizationEngine.loadValidatedExternalXml(experience.externalUnattendXmlPath)
+            }
+            externalXmlStatus = if (xmlBody != null) (true to "Validated external autounattend.xml") else (false to (errMsg ?: "Invalid XML"))
+        }
+    }
     var hoveringPresetName by remember { mutableStateOf<String?>(null) }
     var dragOffsetX by remember { mutableFloatStateOf(0f) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
@@ -1847,6 +1950,113 @@ fun WindowsTwoPaneCustomizer(
                             "Apply SkuSiPolicy.p7b (KB5042562)", "Auto-enables CA 2023 bootloaders · revokes pre-2023 boot media on target PC", experience.applySkuSiPolicy, warningAccent = true,
                             onLongClick = { optionInfoTarget = FeatureInfoSpec("Apply SkuSiPolicy.p7b (KB5042562)", "Copies Microsoft's Secure Boot revocation policy onto the installed PC's EFI System Partition.", "Only for advanced security hardening after confirming your BIOS supports CA 2023.", "Revokes older 2011-signed Windows boot media on that PC.") }
                         ) { onExperienceChange(experience.copy(applySkuSiPolicy = it, useCa2023Bootloaders = if (it) true else experience.useCa2023Bootloaders)) }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().bounceClick { showExternalXmlPicker = true },
+                            shape = RoundedCornerShape(10.dp),
+                            color = PocketColors.surfaceCard,
+                            border = BorderStroke(
+                                0.75.dp,
+                                when {
+                                    externalXmlStatus?.first == false -> PocketColors.danger
+                                    experience.externalUnattendXmlPath.isNotBlank() -> PocketColors.accent
+                                    else -> PocketColors.border
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Code, null, tint = PocketColors.infoBlue, modifier = Modifier.size(17.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Import External autounattend.xml (Optional)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
+                                    Text(
+                                        text = when {
+                                            externalXmlStatus?.first == false -> externalXmlStatus?.second ?: "Invalid XML"
+                                            experience.externalUnattendXmlPath.isNotBlank() -> "${experience.externalUnattendXmlPath.substringAfterLast('/')} · Validated"
+                                            else -> "Use your own XML (e.g., Schneegans generator, <=512 KB)"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = when {
+                                            externalXmlStatus?.first == false -> PocketColors.danger
+                                            experience.externalUnattendXmlPath.isNotBlank() -> PocketColors.success
+                                            else -> PocketColors.textSecondary
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (experience.externalUnattendXmlPath.isNotBlank()) {
+                                    IconButton(
+                                        onClick = { onExperienceChange(experience.copy(externalUnattendXmlPath = "")) },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Close, "Clear external XML", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp))
+                                    }
+                                } else {
+                                    Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
+                                }
+                            }
+                        }
+
+                        if (experience.externalUnattendXmlPath.isBlank()) {
+                            val keyInvalid = experience.productKey.isNotBlank() && experience.validatedProductKey == null
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = PocketColors.surfaceCard,
+                                border = BorderStroke(0.5.dp, if (keyInvalid) PocketColors.warning else if (experience.validatedProductKey != null) PocketColors.accent else PocketColors.border)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(Icons.Rounded.Lock, null, tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                                        Text("Product Key (Optional · Local Only)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
+                                    }
+                                    OutlinedTextField(
+                                        value = experience.productKey,
+                                        onValueChange = { raw ->
+                                            val clean = raw.uppercase().filter { it.isLetterOrDigit() || it == '-' }.take(29)
+                                            onExperienceChange(experience.copy(productKey = clean))
+                                        },
+                                        placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", fontSize = 11.5.sp) },
+                                        singleLine = true,
+                                        isError = keyInvalid,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(9.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = PocketColors.accent,
+                                            unfocusedBorderColor = PocketColors.border,
+                                            focusedTextColor = PocketColors.textPrimary,
+                                            unfocusedTextColor = PocketColors.textPrimary
+                                        )
+                                    )
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        WindowsCustomizationEngine.GENERIC_SETUP_KEYS.forEach { (label, gKey) ->
+                                            val isSel = experience.validatedProductKey == gKey
+                                            Surface(
+                                                modifier = Modifier.weight(1f).bounceClick {
+                                                    onExperienceChange(experience.copy(productKey = if (isSel) "" else gKey))
+                                                },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                                                border = BorderStroke(0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                                            ) {
+                                                Box(modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                                    Text(label, fontSize = 11.sp, color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = if (keyInvalid) "Format must be 5 groups of 5 characters (XXXXX-XXXXX-XXXXX-XXXXX-XXXXX)."
+                                        else "Generic keys install the edition only — they do not activate Windows. Excluded from backups.",
+                                        fontSize = 11.sp,
+                                        color = if (keyInvalid) PocketColors.warning else PocketColors.textMuted
+                                    )
+                                }
+                            }
+                        }
+
                         if (showCustomScriptOption) {
                             Surface(modifier = Modifier.fillMaxWidth().bounceClick { showScriptPicker = true }, shape = RoundedCornerShape(10.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, if (experience.customPostInstallScriptPath.isNotBlank()) PocketColors.accent else PocketColors.border)) {
                                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1910,30 +2120,87 @@ fun WindowsTwoPaneCustomizer(
         )
     }
     if (showScriptPicker) RootSingleFilePickerSheet("Select Post-Install Script", "Runs automatically at end of SetupComplete.cmd", setOf("cmd", "bat", "ps1"), defaultBrowseDir, { showScriptPicker = false }) { onExperienceChange(experience.copy(customPostInstallScriptPath = it)); showScriptPicker = false }
+    if (showExternalXmlPicker) RootSingleFilePickerSheet("Import autounattend.xml", "Select a valid Windows answer file (<=512 KB)", setOf("xml"), defaultBrowseDir, { showExternalXmlPicker = false }) { onExperienceChange(experience.copy(externalUnattendXmlPath = it)); showExternalXmlPicker = false }
     if (showSavePresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false }, containerColor = PocketColors.surfaceCard,
-            title = { Text("Save Unified Preset", color = PocketColors.textPrimary) },
-            text = { Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("Saves both Windows Experience bypasses and System Tweaks together.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary); OutlinedTextField(value = newPresetName, onValueChange = { newPresetName = it.take(26) }, label = { Text("Preset name") }, placeholder = { Text("e.g., Gaming PC or Clean Laptop") }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
-            confirmButton = { Button(onClick = { val n = newPresetName.trim(); if (n.isNotEmpty()) { onSavePreset(n); newPresetName = ""; showSavePresetDialog = false } }, enabled = newPresetName.trim().isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) { Text("Save", fontWeight = FontWeight.SemiBold) } },
-            dismissButton = { TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) } }
-        )
+        ModalBottomSheet(
+            onDismissRequest = { showSavePresetDialog = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.BookmarkAdd,
+                    tint = PocketColors.accentSoft,
+                    iconBg = PocketColors.accentBg,
+                    title = "Save Unified Preset",
+                    subtitle = "Saves Windows Experience bypasses and System Tweaks together"
+                )
+                OutlinedTextField(
+                    value = newPresetName,
+                    onValueChange = { newPresetName = it.take(26) },
+                    label = { Text("Preset name") },
+                    placeholder = { Text("e.g., Gaming PC or Clean Laptop") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Button(
+                    onClick = {
+                        val n = newPresetName.trim()
+                        if (n.isNotEmpty()) {
+                            onSavePreset(n)
+                            newPresetName = ""
+                            showSavePresetDialog = false
+                        }
+                    },
+                    enabled = newPresetName.trim().isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                ) {
+                    Text("Save Preset", fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
     }
     if (showPreviewDialog) {
         var previewTab by remember { mutableIntStateOf(0) }
-        val previewUnattended = selectedEditionIndex != null
+        var copiedPreview by remember(previewTab) { mutableStateOf(false) }
+        val previewUnattended = selectedEditionIndex != null || experience.externalUnattendXmlPath.isNotBlank() || experience.validatedProductKey != null
         val previewHasXml = previewUnattended || experience.hasPostSetupTweaks() || winUtil.hasAnyActive()
         val previewNeedsScript = experience.needsSpecializeScript() || winUtil.hasAnyActive()
         val showUndoTab = winUtil.addUndoScript && winUtil.hasAnyActive()
-        val xmlText = remember(experience, winUtil, arch, selectedEditionIndex) {
-            if (!previewHasXml) {
-                if (experience.bypassRequirements) {
-                    "<!-- boot.wim LabConfig patch only — no unattend.xml or scripts written (100% native Windows Setup & OOBE) -->"
-                } else {
-                    "<!-- Pure Stock ISO — no unattend.xml, boot.wim patch, or scripts written (100% untouched Microsoft Setup & OOBE) -->"
+        var preloadedExtXml by remember(experience.externalUnattendXmlPath) { mutableStateOf<String?>(null) }
+        var preloadedExtErr by remember(experience.externalUnattendXmlPath) { mutableStateOf<String?>(null) }
+        LaunchedEffect(showPreviewDialog, experience.externalUnattendXmlPath) {
+            if (experience.externalUnattendXmlPath.isNotBlank()) {
+                val (loaded, err) = withContext(Dispatchers.IO) {
+                    WindowsCustomizationEngine.loadValidatedExternalXml(experience.externalUnattendXmlPath)
                 }
+                preloadedExtXml = loaded
+                preloadedExtErr = err
             } else {
-                WindowsCustomizationEngine.generateAutounattendXml(
+                preloadedExtXml = null
+                preloadedExtErr = null
+            }
+        }
+        val xmlText = remember(experience, winUtil, arch, selectedEditionIndex, preloadedExtXml, preloadedExtErr) {
+            when {
+                experience.externalUnattendXmlPath.isNotBlank() && preloadedExtXml != null -> preloadedExtXml.orEmpty()
+                experience.externalUnattendXmlPath.isNotBlank() && preloadedExtErr != null -> "<!-- External XML error: $preloadedExtErr -->"
+                experience.externalUnattendXmlPath.isNotBlank() -> "<!-- Loading external autounattend.xml... -->"
+                !previewHasXml -> {
+                    if (experience.bypassRequirements) {
+                        "<!-- boot.wim LabConfig patch only — no unattend.xml or scripts written (100% native Windows Setup & OOBE) -->"
+                    } else {
+                        "<!-- Pure Stock ISO — no unattend.xml, boot.wim patch, or scripts written (100% untouched Microsoft Setup & OOBE) -->"
+                    }
+                }
+                else -> WindowsCustomizationEngine.generateAutounattendXml(
                     experience, winUtil, arch,
                     selectedEditionIndex = selectedEditionIndex,
                     hasSpecializeScript = previewNeedsScript,
@@ -1991,7 +2258,7 @@ fun WindowsTwoPaneCustomizer(
                             modifier = Modifier.bounceClick {
                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText(tabs.getOrElse(previewTab) { "Setup Preview" }, activeContent))
-                                Toast.makeText(context, "Copied ${tabs.getOrElse(previewTab) { "preview" }}.", Toast.LENGTH_SHORT).show()
+                                copiedPreview = true
                             },
                             shape = RoundedCornerShape(9.dp),
                             color = PocketColors.accentBg,
@@ -2003,7 +2270,7 @@ fun WindowsTwoPaneCustomizer(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(Icons.Rounded.ContentCopy, "Copy", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
-                                Text("Copy", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                                Text(if (copiedPreview) "Copied!" else "Copy", style = MaterialTheme.typography.labelSmall, color = if (copiedPreview) PocketColors.success else PocketColors.accentSoft)
                             }
                         }
                     }

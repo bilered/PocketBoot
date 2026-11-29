@@ -1126,6 +1126,9 @@ object UsbGadgetEngine {
             val mode = requestedMode.resolveForFile(img, settings.fileModes)
             val qImg = shellQuote(img)
             val targetLun = if (lunIndex == 1) 1 else 0
+            val biosCompatBlock = if (settings.usbBiosCompatProfile) {
+                "[ -w \"\$TARGET_LUN/inquiry_string\" ] && printf 'Generic Flash Disk      1.00' > \"\$TARGET_LUN/inquiry_string\" 2>/dev/null || true"
+            } else ""
 
             val selinuxBlock = if (settings.autoPatchSelinux) {
                 """
@@ -1254,6 +1257,7 @@ object UsbGadgetEngine {
                     echo ${mode.ro} > "${'$'}TARGET_LUN/ro" 2>/dev/null
                     echo ${mode.cdrom} > "${'$'}TARGET_LUN/cdrom" 2>/dev/null
                     [ -f "${'$'}TARGET_LUN/nofua" ] && echo 1 > "${'$'}TARGET_LUN/nofua" 2>/dev/null
+                    $biosCompatBlock
 
                     ACTUAL_CDROM=${'$'}(cat "${'$'}TARGET_LUN/cdrom" 2>/dev/null)
                     ACTUAL_RO=${'$'}(cat "${'$'}TARGET_LUN/ro" 2>/dev/null)
@@ -1342,6 +1346,24 @@ object UsbGadgetEngine {
      * Atomically mounts both LUN 0 and LUN 1 in a single USB ConfigFS controller rebind,
      * avoiding double disconnect/reconnect chimes on the host PC.
      */
+    suspend fun remountReadOnlyToggle(
+        lunIndex: Int,
+        settings: AppSettings
+    ): ActionResult = withContext(Dispatchers.IO) {
+        val st = getStatus()
+        val targetPath = if (lunIndex == 1) st.secondaryMountedFile else st.mountedFile
+        val isCd = if (lunIndex == 1) st.secondaryIsCdrom else st.isCdrom
+        val currentlyRo = if (lunIndex == 1) st.secondaryIsReadOnly else st.isReadOnly
+        if (targetPath.isBlank()) {
+            return@withContext ActionResult(false, "No drive is currently mounted on LUN $lunIndex.")
+        }
+        if (isCd || targetPath.endsWith(".iso", ignoreCase = true)) {
+            return@withContext ActionResult(false, "ISO / CD-ROM images are always Read-Only and cannot be switched to Writable.")
+        }
+        val nextMode = if (currentlyRo) MountMode.USB_RW else MountMode.USB_RO
+        mountImage(targetPath, nextMode, settings, lunIndex)
+    }
+
     suspend fun mountDualLunCombo(
         combo: DualLunCombo,
         settings: AppSettings

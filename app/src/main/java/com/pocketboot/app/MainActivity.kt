@@ -1,15 +1,12 @@
 package com.pocketboot.app
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.Spacer
+import android.net.Uri
+import androidx.compose.material.icons.rounded.Link
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -17,7 +14,6 @@ import android.graphics.drawable.Icon as AndroidIcon
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
@@ -26,80 +22,37 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DriveFileRenameOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Eject
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Source
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Usb
-import androidx.compose.material.icons.rounded.UsbOff
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -107,16 +60,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarDuration
@@ -134,8 +83,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -145,7 +92,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -154,10 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -169,14 +112,34 @@ class MainActivity : ComponentActivity() {
     }
 
     private var shortcutRequest by mutableStateOf<Pair<String, Int>?>(null)
-    private var shortcutNonce = 0
+    private var sharedUrlRequest by mutableStateOf<Pair<String, Int>?>(null)
+    private var sharedFileUriRequest by mutableStateOf<Pair<Uri, Int>?>(null)
+    private var intentNonce = 0
 
-    private fun handleQuickMountIntent(intent: Intent?) {
-        if (intent?.action == ACTION_QUICK_MOUNT) {
-            val path = intent.getStringExtra(EXTRA_SHORTCUT_PATH)?.trim().orEmpty()
-            if (path.isNotBlank()) {
-                shortcutNonce++
-                shortcutRequest = path to shortcutNonce
+    private fun handleIncomingIntent(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_QUICK_MOUNT -> {
+                val path = intent.getStringExtra(EXTRA_SHORTCUT_PATH)?.trim().orEmpty()
+                if (path.isNotBlank()) {
+                    intentNonce++
+                    shortcutRequest = path to intentNonce
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+                    ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+                val url = ShareIntentParser.extractSharedHttpUrl(sharedText)
+                if (url != null) {
+                    intentNonce++
+                    sharedUrlRequest = url to intentNonce
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data
+                if (uri != null) {
+                    intentNonce++
+                    sharedFileUriRequest = uri to intentNonce
+                }
             }
         }
     }
@@ -184,16 +147,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleQuickMountIntent(intent)
+        handleIncomingIntent(intent)
         setContent {
-            PocketBootApp(shortcutRequest = shortcutRequest)
+            PocketBootApp(
+                shortcutRequest = shortcutRequest,
+                sharedUrlRequest = sharedUrlRequest,
+                sharedFileUriRequest = sharedFileUriRequest
+            )
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleQuickMountIntent(intent)
+        handleIncomingIntent(intent)
     }
 }
 
@@ -203,47 +170,50 @@ private enum class NavTab(val title: String, val navLabel: String, val index: In
     SETTINGS("Settings", "Settings", 2)
 }
 
-private enum class SortBy(val label: String) {
-    NAME("Name"),
-    SIZE("Size"),
-    FOLDER("Folder")
-}
-
-private enum class DriveFilter(val label: String) {
-    ALL("All"),
-    WINDOWS("Windows"),
-    LINUX("Linux"),
-    MULTIBOOT("Multi-Boot"),
-    IMAGES("Images")
-}
+private data class PendingDuplicateDownload(
+    val title: String,
+    val url: String,
+    val fileName: String,
+    val approxBytes: Long,
+    val expectedSha256: String,
+    val refreshSourceKey: String,
+    val existingFile: ImageFile
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
+fun PocketBootApp(
+    shortcutRequest: Pair<String, Int>? = null,
+    sharedUrlRequest: Pair<String, Int>? = null,
+    sharedFileUriRequest: Pair<Uri, Int>? = null,
+    vm: PocketBootViewModel = viewModel()
+) {
     val context = LocalContext.current
     val view = LocalView.current
-    val prefs = remember { AppPrefs(context) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var activeTab by rememberSaveable { mutableStateOf(NavTab.HOME) }
     var showDownloadsScreen by rememberSaveable { mutableStateOf(false) }
     var autoMountDownload by rememberSaveable { mutableStateOf(false) }
-    var pendingResumablesCount by remember { mutableIntStateOf(0) }
     var catalogSyncNonce by remember { mutableIntStateOf(0) }
     var catalogReposNonce by remember { mutableIntStateOf(0) }
     BackHandler(enabled = activeTab != NavTab.HOME && !showDownloadsScreen) { activeTab = NavTab.HOME }
-    var settings by remember { mutableStateOf(prefs.load()) }
-    var status by remember { mutableStateOf(GadgetStatus()) }
-    var images by remember { mutableStateOf<List<ImageFile>>(emptyList()) }
-    val isoTypes = remember { mutableStateMapOf<String, IsoOsType>() }
+
+    val settings by vm.settings.collectAsState()
+    val status by vm.status.collectAsState()
+    val images by vm.images.collectAsState()
+    val isoTypes by vm.isoTypes.collectAsState()
+    val logs by vm.logs.collectAsState()
+    val busy by vm.busy.collectAsState()
+    val refreshingDrives by vm.refreshingDrives.collectAsState()
+    val statusBannerError by vm.statusBannerError.collectAsState()
+    val drivesFreeBytes by vm.drivesFreeBytes.collectAsState()
+    val tempCacheBytes by vm.tempCacheBytes.collectAsState()
+    val pendingResumablesCount by vm.pendingResumablesCount.collectAsState()
     val watchdogStatus by LinkWatchdogTracker.state.collectAsState()
 
-    var busy by remember { mutableStateOf(false) }
-    var refreshingDrives by remember { mutableStateOf(false) }
-    var statusBannerError by remember { mutableStateOf<String?>(null) }
     var forceExpandSettingsLog by remember { mutableStateOf(false) }
-    val logs = remember { mutableStateListOf<LogEntry>() }
 
     var showCreateSheet by remember { mutableStateOf(false) }
     var showRootBrowserSheet by remember { mutableStateOf(false) }
@@ -258,6 +228,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     var imageExplorerBusy by remember { mutableStateOf(false) }
     var showDualLunCombosSheet by remember { mutableStateOf(false) }
     var decompressTarget by remember { mutableStateOf<ImageFile?>(null) }
+    var compressTarget by remember { mutableStateOf<ImageFile?>(null) }
+    var showStorageHygieneSheet by remember { mutableStateOf(false) }
     var showOtgFlasherSheet by remember { mutableStateOf(false) }
     var otgFlashInitialSource by remember { mutableStateOf<ImageFile?>(null) }
     var selectedInfoFile by remember { mutableStateOf<ImageFile?>(null) }
@@ -265,9 +237,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     var confirmDeleteFile by remember { mutableStateOf<ImageFile?>(null) }
     var showQuickDiagnostics by remember { mutableStateOf(false) }
     var lastHandledShortcutNonce by remember { mutableIntStateOf(0) }
-    var refreshJob by remember { mutableStateOf<Job?>(null) }
-    var drivesFreeBytes by remember { mutableStateOf(0L) }
-    var tempCacheBytes by remember { mutableStateOf(0L) }
+    var lastHandledSharedUrlNonce by remember { mutableIntStateOf(0) }
+    var lastHandledSharedUriNonce by remember { mutableIntStateOf(0) }
+    var pendingSharedUrl by remember { mutableStateOf<String?>(null) }
+    var pendingDuplicateDl by remember { mutableStateOf<PendingDuplicateDownload?>(null) }
 
     val isLightSurface = settings.surfaceMode == SurfaceMode.LIGHT
     val activeTurboDl by FastIsoDownloader.state.collectAsState()
@@ -292,21 +265,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
     }
 
-    LaunchedEffect(settings.buildThermalProfile, settings.autoThermalCooldown) {
-        BuildThermalHelper.configureThermal(settings.buildThermalProfile, settings.autoThermalCooldown)
-    }
-
     LaunchedEffect(images.size, settings.defaultDir, activeUsbBuild != null) {
-        withContext(Dispatchers.IO) {
-            drivesFreeBytes = UsbGadgetEngine.getFreeSpaceBytes(settings.defaultDir)
-            tempCacheBytes = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir).totalBytes
-        }
+        vm.refreshStorageMetrics()
     }
 
     LaunchedEffect(activeTurboDl != null, settings.defaultDir, showDownloadsScreen) {
-        pendingResumablesCount = withContext(Dispatchers.IO) {
-            FastIsoDownloader.scanPendingResumableDownloads(context).size
-        }
+        vm.refreshPendingResumablesCount()
     }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -319,129 +283,56 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
     }
 
-    // Mirror watchdog recovery logs into Settings Activity Log
-    LaunchedEffect(watchdogStatus.recentLogs) {
-        watchdogStatus.recentLogs.forEach { entry ->
-            if (logs.none { it.timestamp == entry.timestamp && it.message == entry.message }) {
-                logs.add(entry)
-            }
-        }
-    }
-
-    // Refresh live Home telemetry immediately when hot-plug or UDC watchdog fires
-    LaunchedEffect(watchdogStatus.refreshSignal) {
-        if (watchdogStatus.refreshSignal > 0) {
-            status = UsbGadgetEngine.getStatus()
-        }
-    }
-
-    // Auto-inspect ISO architecture / OS type (Windows / Linux / Utility)
-    LaunchedEffect(images) {
-        images.forEach { img ->
-            if (!isoTypes.containsKey(img.path)) {
-                isoTypes[img.path] = IsoInspector.inspect(context, img.path, img.sizeBytes)
-            }
-        }
-    }
-
-    fun syncKeepAlive(st: GadgetStatus, forceRestart: Boolean = false) {
-        if (st.isAnyMounted) {
-            if (!forceRestart && LinkWatchdogTracker.state.value.serviceActive) return
-            val primaryName = st.mountedFile.substringAfterLast('/').ifBlank { st.secondaryMountedFile.substringAfterLast('/') }
-            val title = if (st.isMounted && st.isSecondaryMounted) "Dual LUN: $primaryName +1" else "Mounted: $primaryName"
-            val sub = "${st.activeProtocolLabel} • Keep-Alive active"
-            UsbKeepAliveService.start(context, title, sub, settings.keepAdbActive)
-        } else {
-            UsbKeepAliveService.stop(context)
-            NotificationHelper.cancel(context)
-        }
-    }
-
-    fun updateSettings(updated: AppSettings, rescan: Boolean = true) {
-        settings = updated
-        prefs.save(updated)
-        if (rescan) {
-            scope.launch {
-                busy = true
-                status = UsbGadgetEngine.getStatus()
-                images = UsbGadgetEngine.scanImages(updated.scanDirs, updated.pinnedFiles, updated.hiddenFiles)
-                syncKeepAlive(status)
-                busy = false
-            }
-        }
-    }
-
-    fun refreshAll() {
-        refreshJob?.cancel()
-        refreshJob = scope.launch {
-            busy = true
-            refreshingDrives = true
-            try {
-                status = UsbGadgetEngine.getStatus()
-                images = UsbGadgetEngine.scanImages(settings.scanDirs, settings.pinnedFiles, settings.hiddenFiles)
-                syncKeepAlive(status, forceRestart = false)
-            } finally {
-                busy = false
-                refreshingDrives = false
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { refreshAll() }
-
-    fun showFeedback(
-        message: String,
-        isError: Boolean = false,
-        actionLabel: String? = if (isError) "View Log" else null,
-        onAction: (() -> Unit)? = null
-    ) {
-        statusBannerError = if (isError) message else null
-        scope.launch {
+    LaunchedEffect(Unit) {
+        vm.feedbackEvents.collect { evt ->
             val res = snackbarHostState.showSnackbar(
-                message = message,
-                actionLabel = actionLabel,
-                duration = if (isError || actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+                message = evt.message,
+                actionLabel = evt.actionLabel,
+                duration = if (evt.isError || evt.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
             )
             if (res == SnackbarResult.ActionPerformed) {
-                if (onAction != null) {
-                    onAction()
-                } else {
-                    forceExpandSettingsLog = true
-                    activeTab = NavTab.SETTINGS
+                when (evt.actionKind) {
+                    FeedbackActionKind.OPEN_DOWNLOADS -> showDownloadsScreen = true
+                    FeedbackActionKind.VIEW_LOG, FeedbackActionKind.NONE -> {
+                        forceExpandSettingsLog = true
+                        activeTab = NavTab.SETTINGS
+                    }
                 }
             }
         }
     }
 
-    val multiBootDrives = remember(images, isoTypes.toMap()) {
+    LaunchedEffect(watchdogStatus.recentLogs) {
+        vm.mirrorWatchdogLogs(watchdogStatus.recentLogs)
+    }
+
+    LaunchedEffect(watchdogStatus.refreshSignal) {
+        if (watchdogStatus.refreshSignal > 0) {
+            vm.refreshStatusOnly()
+        }
+    }
+
+    LaunchedEffect(images) {
+        vm.inspectMissingIsoTypes(images)
+    }
+
+    fun updateSettings(updated: AppSettings, rescan: Boolean = true) = vm.updateSettings(updated, rescan)
+    fun refreshAll() = vm.refreshAll()
+    fun showFeedback(
+        message: String,
+        isError: Boolean = false,
+        actionLabel: String? = if (isError) "View Log" else null,
+        actionKind: FeedbackActionKind = if (isError) FeedbackActionKind.VIEW_LOG else FeedbackActionKind.NONE
+    ) = vm.emitFeedback(message, isError, actionLabel, actionKind)
+
+    val multiBootDrives = remember(images, isoTypes) {
         images.filter {
             (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.VENTOY_IMAGE
         }
     }
 
-    fun addBrowsedFiles(paths: List<String>) {
-        val valid = paths.filter {
-            val n = it.substringAfterLast('/')
-            IsoInspector.isSupportedDriveFileName(n)
-        }.distinct()
-        if (valid.isEmpty()) {
-            showFeedback("Only .iso, .img, and compressed (.xz/.gz/.zst) images are supported.", true)
-            return
-        }
-        val updated = settings.copy(
-            pinnedFiles = (settings.pinnedFiles + valid).distinct(),
-            hiddenFiles = settings.hiddenFiles - valid.toSet()
-        )
-        updateSettings(updated, rescan = true)
-        val msg = if (valid.size == 1) {
-            "Added ${valid.first().substringAfterLast('/')} to Your Drives."
-        } else {
-            "Added ${valid.size} files to Your Drives."
-        }
-        showFeedback(msg)
-    }
-
-    fun addBrowsedFile(resolvedPath: String) = addBrowsedFiles(listOf(resolvedPath))
+    fun addBrowsedFiles(paths: List<String>) = vm.addBrowsedFiles(paths)
+    fun addBrowsedFile(resolvedPath: String) = vm.addBrowsedFiles(listOf(resolvedPath))
 
     val systemPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -497,85 +388,12 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
     }
 
-    fun mountPath(path: String, chosenMode: MountMode, lunIndex: Int = 0, rememberMode: Boolean = false) {
-        scope.launch {
-            busy = true
-            try {
-                val resolvedMode = chosenMode.resolveForFile(path, settings.fileModes)
-                val res = UsbGadgetEngine.mountImage(path, chosenMode, settings, lunIndex)
-                logs.addAll(res.entries)
-                status = UsbGadgetEngine.getStatus()
-                if (res.success) {
-                    if (rememberMode && chosenMode != MountMode.AUTO) {
-                        val updatedModes = settings.fileModes.toMutableMap().apply { put(path, resolvedMode.name) }
-                        updateSettings(settings.copy(fileModes = updatedModes), rescan = false)
-                    }
-                    syncKeepAlive(status)
-                }
-                showFeedback(res.userMessage, !res.success)
-            } catch (e: Exception) {
-                logs.add(LogEntry("now", "crash-guard", e.message ?: "Mount failed", true))
-                showFeedback("Mount failed: ${e.message}", true)
-            } finally {
-                busy = false
-            }
-        }
-    }
+    fun mountPath(path: String, chosenMode: MountMode, lunIndex: Int = 0, rememberMode: Boolean = false) =
+        vm.mountPath(path, chosenMode, lunIndex, rememberMode)
 
-    fun mountCombo(combo: DualLunCombo) {
-        scope.launch {
-            busy = true
-            try {
-                val res = UsbGadgetEngine.mountDualLunCombo(combo, settings)
-                logs.addAll(res.entries)
-                status = UsbGadgetEngine.getStatus()
-                if (res.success) {
-                    syncKeepAlive(status, forceRestart = true)
-                }
-                showFeedback(res.userMessage, !res.success)
-            } catch (e: Exception) {
-                logs.add(LogEntry("now", "crash-guard", e.message ?: "Dual-LUN mount failed", true))
-                showFeedback("Dual-LUN mount failed: ${e.message}", true)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun unmountSlot(lunIndex: Int? = null) {
-        refreshJob?.cancel()
-        scope.launch {
-            busy = true
-            try {
-                if (lunIndex == null) {
-                    UsbGadgetEngine.requestAbortWatchdog()
-                    UsbKeepAliveService.stop(context)
-                }
-                val res = UsbGadgetEngine.unmountImage(lunIndex)
-                logs.addAll(res.entries)
-                status = UsbGadgetEngine.getStatus()
-                syncKeepAlive(status, forceRestart = false)
-                showFeedback(res.userMessage, !res.success)
-            } finally {
-                busy = false
-            }
-        }
-    }
-
-    fun forceReconnectUsb() {
-        if (busy) return
-        scope.launch {
-            busy = true
-            try {
-                val res = UsbGadgetEngine.forceUsbReconnect(settings.keepAdbActive)
-                logs.addAll(res.entries)
-                status = UsbGadgetEngine.getStatus()
-                showFeedback(res.userMessage, !res.success)
-            } finally {
-                busy = false
-            }
-        }
-    }
+    fun mountCombo(combo: DualLunCombo) = vm.mountCombo(combo)
+    fun unmountSlot(lunIndex: Int? = null) = vm.unmountSlot(lunIndex)
+    fun forceReconnectUsb() = vm.forceReconnectUsb()
 
     LaunchedEffect(shortcutRequest, status.hasRoot) {
         val req = shortcutRequest ?: return@LaunchedEffect
@@ -591,11 +409,43 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
     }
 
+    LaunchedEffect(sharedUrlRequest) {
+        val req = sharedUrlRequest ?: return@LaunchedEffect
+        val (url, nonce) = req
+        if (url.isNotBlank() && nonce != lastHandledSharedUrlNonce) {
+            lastHandledSharedUrlNonce = nonce
+            pendingSharedUrl = url
+        }
+    }
+
+    LaunchedEffect(sharedFileUriRequest) {
+        val req = sharedFileUriRequest ?: return@LaunchedEffect
+        val (uri, nonce) = req
+        if (nonce != lastHandledSharedUriNonce) {
+            lastHandledSharedUriNonce = nonce
+            val resolved = UsbGadgetEngine.resolveUriToPath(context, uri)
+            if (resolved != null && IsoInspector.isSupportedDriveFileName(resolved.substringAfterLast('/'))) {
+                addBrowsedFile(resolved)
+                val leaf = resolved.substringAfterLast('/')
+                val sz = withContext(Dispatchers.IO) { UsbGadgetEngine.querySize(resolved) }
+                selectedInfoFile = ImageFile(
+                    path = resolved,
+                    name = leaf,
+                    sizeBytes = sz,
+                    folderLabel = UsbGadgetEngine.friendlyFolderName(resolved.substringBeforeLast('/')),
+                    isPinned = true
+                )
+            } else {
+                showFeedback("Could not open that file directly. Import it via PocketBoot Root Browser.", true)
+            }
+        }
+    }
+
     LaunchedEffect(usbBuildCompletion?.id) {
         val evt = usbBuildCompletion ?: return@LaunchedEffect
         UsbBuildManager.consumeCompletion(evt.id)
         val res = evt.result
-        logs.addAll(res.entries)
+        vm.appendLogs(res.entries)
         if (evt.cancelled) {
             showFeedback(res.userMessage, false)
         } else if (res.success && evt.kind == UsbBuildKind.OTG_FLASH) {
@@ -610,12 +460,15 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                 UsbBuildKind.MULTIBOOT -> {
                     showVentoyBuilder = false
                     ventoyBuilderInitialIso = null
-                    isoTypes[res.createdPath] = IsoOsType.VENTOY_IMAGE
+                    vm.markIsoType(res.createdPath, IsoOsType.VENTOY_IMAGE)
                 }
                 UsbBuildKind.DECOMPRESS -> {
                     decompressTarget = null
                 }
-                UsbBuildKind.OTG_FLASH -> {
+                UsbBuildKind.COMPRESS -> {
+                    compressTarget = null
+                }
+                UsbBuildKind.OTG_FLASH, UsbBuildKind.OTG_BACKUP -> {
                     showOtgFlasherSheet = false
                     otgFlashInitialSource = null
                 }
@@ -636,31 +489,9 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
     }
 
     fun handleDownloadCompleted(evt: DownloadCompletionEvent) {
-        val targetPath = evt.injectedMultiBootPath ?: evt.savedPath
-        val newVerified = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH && evt.injectedMultiBootPath == null) {
-            (settings.verifiedIsoPaths + evt.savedPath).distinct()
-        } else {
-            settings.verifiedIsoPaths
-        }
-        val updated = settings.copy(
-            pinnedFiles = (settings.pinnedFiles + targetPath).distinct(),
-            hiddenFiles = settings.hiddenFiles - targetPath,
-            verifiedIsoPaths = newVerified
-        )
-        updateSettings(updated, rescan = true)
-
-        if (evt.checksumStatus == ChecksumVerifyStatus.MISMATCH) {
-            showFeedback("Warning: SHA-256 mismatch on ${evt.fileName}!", true)
-        } else if (evt.autoMount && status.hasRoot) {
+        vm.handleDownloadCompleted(evt) {
             showDownloadsScreen = false
             activeTab = NavTab.HOME
-            val mode = if (evt.injectedMultiBootPath != null) MountMode.USB_RW else MountMode.AUTO
-            mountPath(targetPath, mode, lunIndex = 0)
-        } else if (evt.injectedMultiBootPath != null) {
-            showFeedback("Added ${evt.fileName} directly into ${evt.injectedMultiBootPath.substringAfterLast('/')}.")
-        } else {
-            val vTag = if (evt.checksumStatus == ChecksumVerifyStatus.VERIFIED_MATCH) " (Verified SHA-256)" else ""
-            showFeedback("Downloaded ${evt.fileName}$vTag.", actionLabel = "View") { showDownloadsScreen = true }
         }
     }
 
@@ -670,75 +501,36 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         fileName: String,
         approxBytes: Long = 0L,
         expectedSha256: String = "",
-        refreshSourceKey: String = ""
+        refreshSourceKey: String = "",
+        bypassDuplicateCheck: Boolean = false
     ) {
-        val cleanUrl = url.trim()
-        if (!ShellSafety.isValidHttpUrl(cleanUrl)) {
-            showFeedback("Please enter a valid http:// or https:// download link.", true)
-            return
-        }
-        val cleanName = fileName.trim().ifBlank { "downloaded-image.iso" }
-            .replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val activeMb = settings.downloadTargetMultiBootPath.takeIf { it.isNotBlank() }?.let { t ->
-            multiBootDrives.firstOrNull { UsbGadgetEngine.resolveDirectPath(it.path) == UsbGadgetEngine.resolveDirectPath(t) }
-        }
-        val existingDl = FastIsoDownloader.state.value
-        if (existingDl != null) {
-            val queued = FastIsoDownloader.enqueue(
-                QueuedDownloadRequest(
-                    id = "${System.currentTimeMillis()}_${cleanName.hashCode()}",
+        if (!bypassDuplicateCheck) {
+            val dup = vm.findDuplicateImage(fileName)
+            if (dup != null) {
+                pendingDuplicateDl = PendingDuplicateDownload(
                     title = title,
-                    url = cleanUrl,
-                    fileName = cleanName,
-                    targetDir = settings.defaultDir,
-                    targetMultiBootPath = activeMb?.path.orEmpty(),
+                    url = url,
+                    fileName = fileName,
                     approxBytes = approxBytes,
                     expectedSha256 = expectedSha256,
                     refreshSourceKey = refreshSourceKey,
-                    connections = settings.downloadConnections,
-                    autoMount = autoMountDownload,
-                    autoVerifySha256 = settings.autoVerifySha256
+                    existingFile = dup
                 )
-            )
-            if (queued) {
-                showFeedback("Added $cleanName to download queue.", actionLabel = "Queue") { showDownloadsScreen = true }
-            } else {
-                showFeedback("$cleanName is already in the download queue.")
+                return
             }
-            return
         }
-        FastIsoDownloader.start(
-            context = context,
+        vm.startManagedTurboDownload(
             title = title,
-            url = cleanUrl,
-            fileName = cleanName,
-            targetDir = settings.defaultDir,
-            targetMultiBootPath = activeMb?.path.orEmpty(),
+            url = url,
+            fileName = fileName,
             approxBytes = approxBytes,
             expectedSha256 = expectedSha256,
             refreshSourceKey = refreshSourceKey,
-            connections = settings.downloadConnections,
             autoMount = autoMountDownload,
-            autoVerifySha256 = settings.autoVerifySha256,
-            onComplete = { evt -> scope.launch { handleDownloadCompleted(evt) } },
-            onError = { err ->
-                scope.launch {
-                    pendingResumablesCount = withContext(Dispatchers.IO) {
-                        FastIsoDownloader.scanPendingResumableDownloads(context).size
-                    }
-                    showFeedback(err, true)
-                }
-            },
-            onLog = { entry -> scope.launch { logs.add(entry) } }
-        )
-        val destLabel = if (activeMb != null) " → ${activeMb.name}" else ""
-        if (showDownloadsScreen) {
-            showFeedback("Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel")
-        } else {
-            showFeedback(
-                "Started Turbo (${settings.downloadConnections}x): $cleanName$destLabel",
-                actionLabel = "View"
-            ) { showDownloadsScreen = true }
+            isDownloadsScreenOpen = showDownloadsScreen
+        ) {
+            showDownloadsScreen = false
+            activeTab = NavTab.HOME
         }
     }
 
@@ -1028,7 +820,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             busy = busy,
                             isRefreshing = refreshingDrives,
                             errorBanner = statusBannerError,
-                            onDismissError = { statusBannerError = null },
+                            onDismissError = { vm.dismissErrorBanner() },
                             onDismissWatchdogBanner = { LinkWatchdogTracker.dismissBanner() },
                             onViewLog = {
                                 forceExpandSettingsLog = true
@@ -1055,6 +847,11 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             dualLunCombos = settings.dualLunCombos,
                             onMountDualLunCombo = { combo -> mountCombo(combo) },
                             onOpenDualLunCombos = { showDualLunCombosSheet = true },
+                            onToggleMountedReadOnly = { lun -> vm.toggleMountedReadOnly(lun) },
+                            onBatchHide = { paths -> vm.batchHideImages(paths) },
+                            onBatchDelete = { filesToDel -> vm.batchDeleteImages(filesToDel) },
+                            onBatchCopyToMultiBoot = { filesToCopy, mbPath -> vm.batchCopyToMultiBoot(filesToCopy, mbPath) },
+                            onOpenStorageHygiene = { showStorageHygieneSheet = true },
                             onTapFileCard = { img -> selectedInfoFile = img },
                             onOpenCatalog = { activeTab = NavTab.DOWNLOAD },
                             freeSpaceBytes = drivesFreeBytes
@@ -1073,7 +870,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             onStartTurboDownload = { title, url, fileName, approxBytes, sha, refreshKey ->
                                 startManagedTurboDownload(title, url, fileName, approxBytes, sha, refreshKey)
                             },
-                            onAppendLog = { entry -> logs.add(entry) },
+                            onAppendLog = { entry -> vm.appendLog(entry) },
                             onMessage = { msg, isErr -> showFeedback(msg, isErr) }
                         )
                     }
@@ -1087,7 +884,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                             isOperationActive = anyBuildActive || activeTurboDl != null,
                             onUpdateSettings = { updated -> updateSettings(updated, rescan = true) },
                             onResetNormalUsb = { unmountSlot(null) },
-                            onClearLogs = { logs.clear() },
+                            onClearLogs = { vm.clearLogs() },
+                            onOpenStorageHygiene = { showStorageHygieneSheet = true },
                             onMessage = { msg, isErr -> showFeedback(msg, isErr) }
                         )
                     }
@@ -1159,8 +957,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     showDownloadsScreen = false
                     activeTab = NavTab.DOWNLOAD
                 },
-                onResumablesCountChanged = { count -> pendingResumablesCount = count },
-                onAppendLog = { entry -> logs.add(entry) },
+                onResumablesCountChanged = { count -> vm.setPendingResumablesCount(count) },
+                onAppendLog = { entry -> vm.appendLog(entry) },
                 onMessage = { msg, isErr -> showFeedback(msg, isErr) },
                 onClose = { showDownloadsScreen = false }
             )
@@ -1410,7 +1208,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
         }
 
         if (showOtgFlasherSheet) {
-            val isOtgActive = activeUsbBuild?.kind == UsbBuildKind.OTG_FLASH
+            val isOtgActive = activeUsbBuild?.kind == UsbBuildKind.OTG_FLASH || activeUsbBuild?.kind == UsbBuildKind.OTG_BACKUP
             val otgProgress = if (isOtgActive) activeUsbBuild?.progress ?: WindowsBuildProgress() else WindowsBuildProgress()
             OtgFlasherSheet(
                 initialSource = otgFlashInitialSource,
@@ -1472,6 +1270,11 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     if (!UsbBuildManager.startOtgMultiBootFlash(context, cfg)) {
                         showFeedback("Another build or flash job is already running.", true)
                     }
+                },
+                onStartOtgBackup = { cfg ->
+                    if (!UsbBuildManager.startOtgBackup(context, cfg)) {
+                        showFeedback("Another build or backup job is already running.", true)
+                    }
                 }
             )
         }
@@ -1488,9 +1291,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                 },
                 onUnmountFirst = { unmountSlot(expMountedLun) },
                 onImageModified = {
-                    scope.launch {
-                        images = UsbGadgetEngine.scanImages(settings.scanDirs, settings.pinnedFiles, settings.hiddenFiles)
-                    }
+                    vm.rescanImagesOnly()
                 },
                 onMessage = { msg, err -> showFeedback(msg, err) },
                 onBusyChanged = { imageExplorerBusy = it }
@@ -1590,19 +1391,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     defaultDir = settings.defaultDir,
                     busy = busy,
                     onCreate = { dir, name, sizeMb, mountNow ->
-                        scope.launch {
-                            busy = true
-                            val createRes = UsbGadgetEngine.createBlankImage(dir, name, sizeMb, context)
-                            logs.addAll(createRes.entries)
-                            images = UsbGadgetEngine.scanImages(settings.scanDirs, settings.pinnedFiles, settings.hiddenFiles)
+                        vm.createBlankDrive(dir, name, sizeMb, mountNow) {
                             showCreateSheet = false
-                            if (createRes.success && mountNow && createRes.createdPath != null) {
-                                busy = false
-                                mountPath(createRes.createdPath, MountMode.USB_RW, lunIndex = 0)
-                            } else {
-                                busy = false
-                                showFeedback(createRes.userMessage, !createRes.success)
-                            }
                         }
                     }
                 )
@@ -1649,6 +1439,10 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     selectedInfoFile = null
                     decompressTarget = file
                 },
+                onOpenCompress = {
+                    selectedInfoFile = null
+                    compressTarget = file
+                },
                 onOpenOtgFlasherForFile = {
                     selectedInfoFile = null
                     otgFlashInitialSource = file
@@ -1674,7 +1468,8 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                 onRequestDelete = {
                     selectedInfoFile = null
                     confirmDeleteFile = file
-                }
+                },
+                onMessage = { msg, isErr -> showFeedback(msg, isErr) }
             )
         }
 
@@ -1724,40 +1519,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                     Button(
                         onClick = {
                             renameTargetFile = null
-                            scope.launch {
-                                busy = true
-                                val res = UsbGadgetEngine.renameImageFile(file.path, newName, isMounted, context)
-                                logs.addAll(res.entries)
-                                if (res.success && res.createdPath != null) {
-                                    val newPath = res.createdPath
-                                    UsbGadgetEngine.fixUserStoragePermissions(context, newPath, isDir = false)
-                                    val oldResolved = UsbGadgetEngine.resolveDirectPath(file.path)
-                                    val updatedPinned = settings.pinnedFiles.map { if (UsbGadgetEngine.resolveDirectPath(it) == oldResolved) newPath else it }
-                                    val updatedModes = settings.fileModes.toMutableMap().apply {
-                                        remove(file.path)?.let { put(newPath, it) }
-                                    }
-                                    val updatedCombos = settings.dualLunCombos.map { c ->
-                                        c.copy(
-                                            lun0Path = if (UsbGadgetEngine.resolveDirectPath(c.lun0Path) == oldResolved) newPath else c.lun0Path,
-                                            lun1Path = if (UsbGadgetEngine.resolveDirectPath(c.lun1Path) == oldResolved) newPath else c.lun1Path
-                                        )
-                                    }
-                                    val updatedFav = if (UsbGadgetEngine.resolveDirectPath(settings.favoriteQuickMountPath) == oldResolved) newPath else settings.favoriteQuickMountPath
-                                    val updatedMbTarget = if (UsbGadgetEngine.resolveDirectPath(settings.downloadTargetMultiBootPath) == oldResolved) newPath else settings.downloadTargetMultiBootPath
-                                    updateSettings(
-                                        settings.copy(
-                                            pinnedFiles = updatedPinned,
-                                            fileModes = updatedModes,
-                                            dualLunCombos = updatedCombos,
-                                            favoriteQuickMountPath = updatedFav,
-                                            downloadTargetMultiBootPath = updatedMbTarget
-                                        ),
-                                        rescan = true
-                                    )
-                                }
-                                busy = false
-                                showFeedback(res.userMessage, !res.success)
-                            }
+                            vm.renameImage(file, newName, isMounted)
                         },
                         enabled = !isMounted && newName.trim().isNotEmpty() && !newName.contains('/'),
                         colors = ButtonDefaults.buttonColors(
@@ -1794,22 +1556,7 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
                         onClick = {
                             val delLun = status.mountedLunFor(file.path)
                             confirmDeleteFile = null
-                            scope.launch {
-                                busy = true
-                                val res = UsbGadgetEngine.deleteImageFile(file.path, delLun, context)
-                                logs.addAll(res.entries)
-                                if (delLun != null) {
-                                    val afterStatus = UsbGadgetEngine.getStatus()
-                                    if (!afterStatus.isAnyMounted) UsbKeepAliveService.stop(context)
-                                }
-                                val updated = settings.copy(
-                                    pinnedFiles = settings.pinnedFiles - file.path,
-                                    hiddenFiles = settings.hiddenFiles - file.path
-                                )
-                                updateSettings(updated, rescan = true)
-                                busy = false
-                                showFeedback(res.userMessage, !res.success)
-                            }
+                            vm.deleteImage(file, delLun)
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = PocketColors.danger,
@@ -1827,2406 +1574,131 @@ fun PocketBootApp(shortcutRequest: Pair<String, Int>? = null) {
             )
         }
 
+        compressTarget?.let { cFile ->
+            val compActive = activeUsbBuild?.kind == UsbBuildKind.COMPRESS
+            CompressImageSheet(
+                sourceFile = cFile,
+                defaultDir = settings.defaultDir,
+                compressing = compActive,
+                progress = if (compActive) activeUsbBuild?.progress ?: WindowsBuildProgress() else WindowsBuildProgress(),
+                onDismiss = { if (!compActive) compressTarget = null },
+                onCancelCompress = { UsbBuildManager.cancelActiveBuild(context) },
+                onStartCompress = { cfg ->
+                    if (!UsbBuildManager.startCompress(context, cfg)) {
+                        showFeedback("Another build or archive job is already running.", true)
+                    }
+                }
+            )
+        }
+
+        if (showStorageHygieneSheet) {
+            StorageHygieneSheet(
+                images = images,
+                isoTypes = isoTypes,
+                status = status,
+                settings = settings,
+                isOperationActive = anyBuildActive || activeTurboDl != null,
+                onDismiss = { showStorageHygieneSheet = false },
+                onLibraryChanged = { refreshAll() },
+                onMessage = { msg, isErr -> showFeedback(msg, isErr) }
+            )
+        }
+
+        pendingSharedUrl?.let { sharedUrl ->
+            var sharedName by remember(sharedUrl) { mutableStateOf(ShareIntentParser.deriveFileNameFromUrl(sharedUrl)) }
+            ModalBottomSheet(
+                onDismissRequest = { pendingSharedUrl = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = PocketColors.surfaceCard
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    PocketSheetHeader(
+                        icon = Icons.Rounded.Link,
+                        tint = PocketColors.accentSoft,
+                        iconBg = PocketColors.accentBg,
+                        title = "Download Shared Link",
+                        subtitle = sharedUrl,
+                        subtitleMono = true
+                    )
+                    OutlinedTextField(
+                        value = sharedName,
+                        onValueChange = { sharedName = it },
+                        label = { Text("Save filename") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Button(
+                        onClick = {
+                            val cleanF = sharedName.trim().ifBlank { "shared-image.iso" }
+                            pendingSharedUrl = null
+                            showDownloadsScreen = true
+                            startManagedTurboDownload(
+                                title = cleanF.substringBeforeLast('.'),
+                                url = sharedUrl,
+                                fileName = cleanF
+                            )
+                        },
+                        enabled = sharedName.trim().isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                    ) {
+                        Text(
+                            if (activeTurboDl != null) "Add to Download Queue" else "Start Turbo Download",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
+                }
+            }
+        }
+
+        pendingDuplicateDl?.let { dupReq ->
+            AlertDialog(
+                onDismissRequest = { pendingDuplicateDl = null },
+                containerColor = PocketColors.surfaceCard,
+                title = { Text("ISO Already in Drives", color = PocketColors.warning) },
+                text = {
+                    Text(
+                        "${dupReq.existingFile.name} (${UsbGadgetEngine.formatBytes(dupReq.existingFile.sizeBytes)}) already exists in ${dupReq.existingFile.folderLabel}. Download another copy anyway?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PocketColors.textPrimary
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            pendingDuplicateDl = null
+                            startManagedTurboDownload(
+                                title = dupReq.title,
+                                url = dupReq.url,
+                                fileName = dupReq.fileName,
+                                approxBytes = dupReq.approxBytes,
+                                expectedSha256 = dupReq.expectedSha256,
+                                refreshSourceKey = dupReq.refreshSourceKey,
+                                bypassDuplicateCheck = true
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                    ) {
+                        Text("Download Anyway", fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDuplicateDl = null }) {
+                        Text("Cancel", color = PocketColors.textSecondary)
+                    }
+                }
+            )
+        }
+
         if (showQuickDiagnostics) {
             DiagnosticsSheet(onDismiss = { showQuickDiagnostics = false })
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MountProtocolSheet(
-    file: ImageFile,
-    osType: IsoOsType,
-    mountedLun: Int?,
-    multiLunSupported: Boolean,
-    primaryOccupied: Boolean,
-    secondaryOccupied: Boolean,
-    existingVentoyDrive: ImageFile?,
-    initialRememberMode: Boolean,
-    onDismiss: () -> Unit,
-    onSelectProtocol: (MountMode, Int, Boolean) -> Unit,
-    onUnmountThis: (Int) -> Unit,
-    onOpenWindowsBuilder: () -> Unit,
-    onOpenLinuxBuilder: () -> Unit,
-    onOpenVentoyForIso: () -> Unit,
-    onOpenVentoyManager: () -> Unit
-) {
-    val isIso = file.name.endsWith(".iso", ignoreCase = true)
-    val isWindows = osType == IsoOsType.WINDOWS
-    val isLinux = osType == IsoOsType.LINUX || osType == IsoOsType.UTILITY
-    val isVentoy = osType == IsoOsType.VENTOY_IMAGE
-    val exceedsKernelCdLimit = isIso && file.sizeBytes > IsoInspector.KERNEL_CDROM_MAX_BYTES
-
-    val recommendedMode = when {
-        isVentoy -> MountMode.USB_RW
-        isLinux -> MountMode.USB_RO
-        isIso && !exceedsKernelCdLimit -> MountMode.CDROM
-        isIso -> MountMode.USB_RO
-        else -> MountMode.USB_RW
-    }
-    var selectedLun by remember(file.path, mountedLun, primaryOccupied, secondaryOccupied) {
-        mutableIntStateOf(
-            when {
-                mountedLun != null -> mountedLun
-                primaryOccupied && multiLunSupported && !secondaryOccupied -> 1
-                else -> 0
-            }
-        )
-    }
-    var showOtherModes by remember(osType) { mutableStateOf(!isWindows && !isLinux && !isVentoy) }
-    var rememberForQuickMount by remember(file.path) { mutableStateOf(initialRememberMode) }
-    val options = listOf(MountMode.CDROM, MountMode.USB_RO, MountMode.USB_RW)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            val mountSpec = PocketSmartIcons.forFile(osType, file.name, isActive = mountedLun != null)
-            PocketSheetHeader(
-                icon = mountSpec.icon,
-                tint = mountSpec.tint,
-                iconBg = mountSpec.bg,
-                title = when {
-                    mountedLun != null -> "Mounted on LUN $mountedLun"
-                    isVentoy -> "Multi-Boot Drive"
-                    isWindows -> "Windows ISO"
-                    isLinux -> "Linux ISO"
-                    else -> "Mount Drive"
-                },
-                subtitle = "${file.name} · ${UsbGadgetEngine.formatBytes(file.sizeBytes)}",
-                subtitleMono = true
-            )
-
-            if (mountedLun != null) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PocketColors.successBg,
-                    border = BorderStroke(0.5.dp, PocketColors.success)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(Icons.Rounded.CheckCircle, null, tint = PocketColors.success, modifier = Modifier.size(19.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Active on LUN $mountedLun", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                            Text("Eject or select another mode to switch", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        }
-                        Button(
-                            onClick = { onUnmountThis(mountedLun) },
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
-                        ) {
-                            Text("Eject", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            // Segmented Multi-LUN Slot Picker
-            if (multiLunSupported) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = PocketColors.surfaceInput,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        listOf(0 to "Primary (LUN 0)", 1 to "Secondary (LUN 1)").forEach { (slot, label) ->
-                            val selected = selectedLun == slot
-                            val occupied = if (slot == 0) primaryOccupied else secondaryOccupied
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) PocketColors.surfaceSubtle else Color.Transparent)
-                                    .clickable { selectedLun = slot }
-                                    .padding(vertical = 8.dp, horizontal = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (selected) PocketColors.textPrimary else PocketColors.textSecondary
-                                )
-                                Text(
-                                    text = if (occupied) "In use" else "Free",
-                                    fontSize = 11.sp,
-                                    color = if (occupied) PocketColors.warning else PocketColors.textMuted
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (isVentoy) {
-                MountActionCard(
-                    icon = Icons.Rounded.Usb,
-                    title = "Mount to PC",
-                    badge = "Recommended",
-                    subtitle = "Writable USB · boots all over 2.2 GB Windows & Linux ISOs cleanly",
-                    highlighted = true,
-                    onClick = { onSelectProtocol(MountMode.USB_RW, selectedLun, rememberForQuickMount) }
-                )
-                MountActionCard(
-                    icon = Icons.Rounded.Layers,
-                    title = "Manage ISOs",
-                    badge = null,
-                    subtitle = "Add, move, or remove ISOs and Win 11 bypasses",
-                    highlighted = false,
-                    onClick = onOpenVentoyManager
-                )
-                TextButton(
-                    onClick = { showOtherModes = !showOtherModes },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = if (showOtherModes) "Hide read-only mode" else "Mount as Read-Only USB (write-protected)",
-                        fontSize = 12.sp,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            } else if (isWindows) {
-                if (exceedsKernelCdLimit) {
-                    Text(
-                        text = "Over 2.2 GB — use Windows USB Builder or Multi-Boot (Android caps raw Virtual CD at 2.2 GB).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.warning
-                    )
-                }
-
-                MountActionCard(
-                    icon = Icons.Rounded.Window,
-                    title = "Windows USB Builder",
-                    badge = "NTFS Boot",
-                    subtitle = "GPT (UEFI) or MBR (Legacy BIOS) with Win 11 bypasses",
-                    highlighted = exceedsKernelCdLimit,
-                    onClick = onOpenWindowsBuilder
-                )
-                MountActionCard(
-                    icon = Icons.Rounded.Layers,
-                    title = if (existingVentoyDrive != null) "Add to Multi-Boot Drive" else "Create Multi-Boot Drive",
-                    badge = "No Extract",
-                    subtitle = if (existingVentoyDrive != null) {
-                        "Copy or move into ${existingVentoyDrive.name}"
-                    } else {
-                        "Boot raw over 2.2 GB ISOs directly in UEFI & BIOS"
-                    },
-                    highlighted = false,
-                    onClick = onOpenVentoyForIso
-                )
-                if (!exceedsKernelCdLimit) {
-                    MountActionCard(
-                        icon = Icons.Rounded.Album,
-                        title = "Mount as Virtual CD",
-                        badge = "Instant",
-                        subtitle = "Under 2.2 GB — boots directly with zero extra space",
-                        highlighted = true,
-                        onClick = { onSelectProtocol(MountMode.CDROM, selectedLun, rememberForQuickMount) }
-                    )
-                }
-                TextButton(
-                    onClick = { showOtherModes = !showOtherModes },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = if (showOtherModes) "Hide raw mount modes" else "Raw mount modes",
-                        fontSize = 12.sp,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            } else if (isLinux) {
-                MountActionCard(
-                    icon = Icons.Rounded.Usb,
-                    title = "Mount as Read-Only USB",
-                    badge = "Recommended",
-                    subtitle = "No size cap · boots hybrid Linux ISOs on UEFI & BIOS",
-                    highlighted = true,
-                    onClick = { onSelectProtocol(MountMode.USB_RO, selectedLun, rememberForQuickMount) }
-                )
-                MountActionCard(
-                    icon = Icons.Rounded.Terminal,
-                    title = "Linux & Tool USB Builder",
-                    badge = "2 Modes",
-                    subtitle = "With Persistence (ext4) or Without Persistence (FAT32/DD)",
-                    highlighted = false,
-                    onClick = onOpenLinuxBuilder
-                )
-                MountActionCard(
-                    icon = Icons.Rounded.Layers,
-                    title = if (existingVentoyDrive != null) "Add to ${existingVentoyDrive.name}" else "Create Multi-Boot Drive",
-                    badge = null,
-                    subtitle = "Keep multiple OS ISOs in one bootable image",
-                    highlighted = false,
-                    onClick = onOpenVentoyForIso
-                )
-                TextButton(
-                    onClick = { showOtherModes = !showOtherModes },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                ) {
-                    Text(
-                        text = if (showOtherModes) "Hide other modes" else "Other mount modes",
-                        fontSize = 12.sp,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = showOtherModes) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val modesToShow = when {
-                        isVentoy -> listOf(MountMode.USB_RO)
-                        isWindows && exceedsKernelCdLimit -> listOf(MountMode.CDROM, MountMode.USB_RO, MountMode.USB_RW)
-                        isWindows -> listOf(MountMode.USB_RO, MountMode.USB_RW)
-                        isLinux -> listOf(MountMode.CDROM, MountMode.USB_RW)
-                        else -> options
-                    }
-                    modesToShow.forEach { mode ->
-                        val isRec = !isWindows && !isLinux && !isVentoy && mode == recommendedMode
-                        val isTruncatedCd = mode == MountMode.CDROM && exceedsKernelCdLimit
-                        val icon = when (mode) {
-                            MountMode.CDROM -> Icons.Rounded.Album
-                            MountMode.USB_RO -> Icons.Rounded.Usb
-                            else -> Icons.Rounded.Edit
-                        }
-                        MountActionCard(
-                            icon = icon,
-                            title = mode.friendlyTitle,
-                            badge = when {
-                                isTruncatedCd -> ">2.2 GB Cap"
-                                isRec -> "Recommended"
-                                else -> null
-                            },
-                            subtitle = if (isTruncatedCd) "Android truncates Virtual CD at 2.2 GB" else mode.helperText,
-                            highlighted = isRec,
-                            warning = isTruncatedCd,
-                            onClick = { onSelectProtocol(mode, selectedLun, rememberForQuickMount) }
-                        )
-                    }
-                }
-            }
-
-            PocketGroupedCard {
-                PocketToggleRow(
-                    title = "Remember mode for 1-tap mount",
-                    subtitle = "Tap Mount on Drives to reuse this mode next time",
-                    checked = rememberForQuickMount,
-                    onCheckedChange = { rememberForQuickMount = it }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-        }
-    }
-}
-
-@Composable
-private fun MountActionCard(
-    icon: ImageVector,
-    title: String,
-    badge: String?,
-    subtitle: String,
-    highlighted: Boolean,
-    warning: Boolean = false,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .bounceClick { onClick() },
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlighted) PocketColors.accentBg else PocketColors.surfaceInput,
-        border = BorderStroke(
-            if (highlighted) 1.dp else 0.5.dp,
-            when {
-                warning -> PocketColors.warning
-                highlighted -> PocketColors.accent
-                else -> PocketColors.border
-            }
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (highlighted) PocketColors.accent else PocketColors.surfaceSubtle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (highlighted) PocketColors.onAccent else PocketColors.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                    if (!badge.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = if (warning) PocketColors.warningBg else PocketColors.successBg
-                        ) {
-                            Text(
-                                text = badge,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (warning) PocketColors.warning else PocketColors.success
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (warning) PocketColors.warning else PocketColors.textSecondary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirstLaunchFolderDialog(
-    onConfirm: (String) -> Unit
-) {
-    val presets = listOf(
-        "Downloads" to "/data/media/0/Download",
-        "Create \"PocketBoot\" folder" to "/data/media/0/PocketBoot",
-        "Create \"ISOs\" folder" to "/data/media/0/ISOs",
-        "Custom folder path" to "CUSTOM"
-    )
-    var selectedOption by remember { mutableStateOf(presets[1].second) }
-    var customPath by remember { mutableStateOf("/sdcard/MyISOs") }
-    var showFolderBrowser by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = {},
-        containerColor = PocketColors.surfaceCard,
-        title = { Text("Choose Default Folder", color = PocketColors.textPrimary) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Where should PocketBoot save downloaded ISOs and blank drives? You can change this anytime in Settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PocketColors.textSecondary
-                )
-                presets.forEach { (label, value) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedOption = value },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(selected = selectedOption == value, onClick = { selectedOption = value })
-                        Text(label, style = MaterialTheme.typography.bodyMedium, color = PocketColors.textPrimary)
-                    }
-                }
-                if (selectedOption == "CUSTOM") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = customPath,
-                            onValueChange = { customPath = it },
-                            label = { Text("Folder path") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = { showFolderBrowser = true },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.75.dp, PocketColors.accent)
-                        ) {
-                            Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Browse", fontSize = 12.sp, color = PocketColors.accentSoft)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val chosen = if (selectedOption == "CUSTOM") {
-                        UsbGadgetEngine.resolveDirectPath(customPath).ifBlank { "/data/media/0/Download" }
-                    } else {
-                        selectedOption
-                    }
-                    onConfirm(chosen)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PocketColors.accent,
-                    contentColor = PocketColors.onAccent
-                )
-            ) {
-                Text("Continue", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    )
-    if (showFolderBrowser) {
-        RootFolderPickerSheet(
-            title = "Select Startup Folder",
-            subtitle = "Choose or create your PocketBoot ISO folder",
-            initialDir = UsbGadgetEngine.resolveDirectPath(customPath).ifBlank { "/data/media/0" },
-            onDismiss = { showFolderBrowser = false },
-            onSelectFolder = { chosen ->
-                customPath = chosen.replaceFirst("/data/media/0", "/sdcard")
-                selectedOption = "CUSTOM"
-                showFolderBrowser = false
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FileInfoBottomSheet(
-    file: ImageFile,
-    mountedLun: Int?,
-    osType: IsoOsType,
-    hasRoot: Boolean,
-    busy: Boolean,
-    rememberedModeLabel: String?,
-    onDismiss: () -> Unit,
-    onOpenMountSheet: () -> Unit,
-    onUnmountThis: (Int) -> Unit,
-    onOpenWindowsBuilder: () -> Unit,
-    onOpenLinuxBuilder: () -> Unit,
-    onOpenVentoyManager: () -> Unit,
-    onOpenImageExplorer: () -> Unit,
-    onOpenDecompress: () -> Unit,
-    onOpenOtgFlasherForFile: () -> Unit,
-    onClearRememberedMode: () -> Unit,
-    onRequestRename: () -> Unit,
-    onRemoveFromList: () -> Unit,
-    onRequestDelete: () -> Unit
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var sha256 by remember { mutableStateOf<String?>(null) }
-    var hashing by remember { mutableStateOf(false) }
-    var bootReport by remember(file.path) { mutableStateOf<BootReadinessReport?>(null) }
-    val isActive = mountedLun != null
-    val isIso = file.name.endsWith(".iso", true)
-    val isCompressed = osType == IsoOsType.COMPRESSED_IMAGE || IsoInspector.isCompressedImageName(file.name)
-
-    LaunchedEffect(file.path, isCompressed) {
-        bootReport = if (isCompressed) null else IsoInspector.inspectBootReadiness(context, file.path, file.sizeBytes)
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = { if (!hashing) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            val fileSpec = PocketSmartIcons.forFile(osType, file.name, isActive = isActive)
-            PocketSheetHeader(
-                icon = fileSpec.icon,
-                tint = fileSpec.tint,
-                iconBg = fileSpec.bg,
-                title = file.name,
-                subtitle = if (isActive) "Mounted · LUN $mountedLun" else "${osType.displayType} · ${UsbGadgetEngine.formatBytes(file.sizeBytes)}",
-                subtitleMono = true
-            )
-
-            // Primary Action Row
-            if (isCompressed) {
-                Button(
-                    onClick = onOpenDecompress,
-                    enabled = !busy && hasRoot,
-                    modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
-                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                ) {
-                    Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text("Decompress to ${CompressedImageEngine.targetExtensionFor(file.name)}", fontWeight = FontWeight.SemiBold)
-                }
-            } else if (mountedLun != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onUnmountThis(mountedLun) },
-                        enabled = !busy && hasRoot,
-                        modifier = Modifier.weight(1.2f).height(PocketTokens.PrimaryButtonHeight),
-                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                        colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
-                    ) {
-                        Icon(Icons.Rounded.Eject, null, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Eject LUN $mountedLun", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenMountSheet,
-                        enabled = !busy && hasRoot,
-                        modifier = Modifier.weight(1f).height(PocketTokens.PrimaryButtonHeight),
-                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                        border = BorderStroke(0.5.dp, PocketColors.border)
-                    ) {
-                        Icon(Icons.Rounded.SwapHoriz, null, tint = PocketColors.textPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Switch", color = PocketColors.textPrimary, fontSize = 13.sp)
-                    }
-                }
-            } else {
-                Button(
-                    onClick = onOpenMountSheet,
-                    enabled = !busy && hasRoot,
-                    modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
-                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                ) {
-                    Icon(Icons.Rounded.Usb, null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(7.dp))
-                    Text("Mount to PC", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // OS-Specific Tool (shown cleanly without clutter)
-            when (osType) {
-                IsoOsType.WINDOWS -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Build,
-                        title = "Windows USB Builder",
-                        badge = "NTFS",
-                        subtitle = "GPT or MBR with bypasses & Driver folder injection",
-                        highlighted = false,
-                        onClick = onOpenWindowsBuilder
-                    )
-                }
-                IsoOsType.LINUX, IsoOsType.UTILITY -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Terminal,
-                        title = "Linux & Tool USB Builder",
-                        badge = "Live / Persist",
-                        subtitle = "With Persistence (writable/persistence) or Standard FAT32/DD",
-                        highlighted = false,
-                        onClick = onOpenLinuxBuilder
-                    )
-                }
-                IsoOsType.VENTOY_IMAGE -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Layers,
-                        title = "Manage ISOs",
-                        badge = null,
-                        subtitle = "Add, move, or remove ISOs inside this drive",
-                        highlighted = false,
-                        onClick = onOpenVentoyManager
-                    )
-                }
-                else -> {}
-            }
-
-            if (!isCompressed && file.name.endsWith(".img", ignoreCase = true)) {
-                MountActionCard(
-                    icon = Icons.Rounded.FolderOpen,
-                    title = "Explore / Edit Files Inside .img",
-                    badge = "On-Phone",
-                    subtitle = "Mount Partition 1 on your phone to browse, import, export, or delete files",
-                    highlighted = false,
-                    onClick = onOpenImageExplorer
-                )
-            }
-
-            if (hasRoot) {
-                MountActionCard(
-                    icon = Icons.Rounded.Usb,
-                    title = "Flash to USB-C OTG Pen Drive",
-                    badge = if (isCompressed) "Stream" else "Physical USB",
-                    subtitle = if (isCompressed) "Decompresses on-the-fly directly onto a physical USB pen drive" else "Erase & write directly to a physical USB-C OTG drive with verification",
-                    highlighted = false,
-                    onClick = onOpenOtgFlasherForFile
-                )
-            }
-
-            // Boot Readiness Inspector Card (hidden for compressed archives)
-            if (!isCompressed) Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = PocketColors.surfaceInput,
-                border = BorderStroke(0.5.dp, if (bootReport?.isBootReady == true) PocketColors.success.copy(alpha = 0.6f) else PocketColors.border)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("BOOT READINESS", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = PocketColors.textMuted)
-                        val rpt = bootReport
-                        if (rpt == null) {
-                            Text("Inspecting...", style = PocketColors.monoStyle, color = PocketColors.textMuted)
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(5.dp),
-                                color = if (rpt.isBootReady) PocketColors.successBg else PocketColors.warningBg
-                            ) {
-                                Text(
-                                    text = if (rpt.isBootReady) "Boot Ready" else "Data / Unformatted",
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (rpt.isBootReady) PocketColors.success else PocketColors.warning
-                                )
-                            }
-                        }
-                    }
-                    bootReport?.let { rpt ->
-                        Text("${rpt.partitionScheme} · ${rpt.filesystem}", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(
-                                "UEFI x64" to rpt.hasUefiX64,
-                                "UEFI ARM64" to rpt.hasUefiArm64,
-                                "Legacy BIOS" to rpt.hasLegacyBios
-                            ).forEach { (lbl, ok) ->
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (ok) PocketColors.successBg else PocketColors.surfaceSubtle
-                                ) {
-                                    Text(
-                                        text = if (ok) "✓ $lbl" else lbl,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (ok) PocketColors.success else PocketColors.textMuted
-                                    )
-                                }
-                            }
-                        }
-                        Text(rpt.summaryNote, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                    }
-                }
-            }
-
-            if (rememberedModeLabel != null) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = PocketColors.accentBg,
-                    border = BorderStroke(0.5.dp, PocketColors.accent)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("1-Tap Quick Mount: $rememberedModeLabel", style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft)
-                        TextButton(onClick = onClearRememberedMode, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
-                            Text("Clear", fontSize = 11.5.sp, color = PocketColors.textPrimary)
-                        }
-                    }
-                }
-            }
-
-            // Compact Metadata Surface
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = PocketColors.surfaceInput,
-                border = BorderStroke(0.5.dp, PocketColors.border)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    InfoRow("Path", file.path)
-                    val sizeLine = if (file.isSparseSaved) {
-                        "${UsbGadgetEngine.formatBytes(file.actualDiskBytes)} on disk · ${UsbGadgetEngine.formatBytes(file.sizeBytes)} virtual"
-                    } else {
-                        UsbGadgetEngine.formatBytes(file.sizeBytes)
-                    }
-                    InfoRow("Folder & Size", "${file.folderLabel} · $sizeLine")
-                }
-            }
-
-            // Checksum Row
-            val resolvedSha = sha256
-            if (resolvedSha != null) {
-                var expectedShaInput by remember(file.path) { mutableStateOf("") }
-                val shaCompareResult = remember(resolvedSha, expectedShaInput) {
-                    IsoInspector.compareSha256(resolvedSha, expectedShaInput)
-                }
-                PocketGroupedCard(
-                    borderColor = when (shaCompareResult) {
-                        true -> PocketColors.success
-                        false -> PocketColors.danger
-                        null -> PocketColors.border
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("SHA-256", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
-                                when (shaCompareResult) {
-                                    true -> PocketStatusBadge("MATCH", PocketColors.success, PocketColors.successBg)
-                                    false -> PocketStatusBadge("MISMATCH", PocketColors.danger, PocketColors.dangerBg)
-                                    null -> Unit
-                                }
-                            }
-                            Text(resolvedSha, style = PocketColors.monoStyle, color = PocketColors.textPrimary)
-                        }
-                        IconButton(
-                            onClick = {
-                                val cm = context.getSystemService(ClipboardManager::class.java)
-                                cm?.setPrimaryClip(ClipData.newPlainText("SHA-256", resolvedSha))
-                                Toast.makeText(context, "SHA-256 copied.", Toast.LENGTH_SHORT).show()
-                            }
-                        ) {
-                            Icon(Icons.Rounded.ContentCopy, "Copy", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
-                        }
-                    }
-                    PocketHairlineDivider()
-                    OutlinedTextField(
-                        value = expectedShaInput,
-                        onValueChange = { expectedShaInput = it },
-                        placeholder = { Text("Paste expected SHA-256 to compare...", fontSize = 12.sp, color = PocketColors.textMuted) },
-                        trailingIcon = {
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(ClipboardManager::class.java)
-                                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
-                                    if (clip.isNotBlank()) expectedShaInput = clip
-                                }
-                            ) {
-                                Icon(Icons.Rounded.ContentPaste, "Paste hash", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
-                            }
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PocketColors.accent,
-                            unfocusedBorderColor = PocketColors.border,
-                            focusedContainerColor = PocketColors.surfaceInput,
-                            unfocusedContainerColor = PocketColors.surfaceInput
-                        )
-                    )
-                }
-            } else {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            hashing = true
-                            sha256 = UsbGadgetEngine.computeSha256(file.path)
-                            hashing = false
-                            if (sha256 == null) Toast.makeText(context, "Could not calculate SHA-256.", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    enabled = !hashing,
-                    modifier = Modifier.fillMaxWidth().height(42.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    if (hashing) {
-                        CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = PocketColors.accent)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Calculating SHA-256...", fontSize = 12.5.sp, color = PocketColors.textPrimary)
-                    } else {
-                        Icon(Icons.Rounded.Fingerprint, null, tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Verify SHA-256", fontSize = 12.5.sp, color = PocketColors.textPrimary)
-                    }
-                }
-            }
-
-            PocketHairlineDivider()
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onRequestRename,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Icon(Icons.Rounded.DriveFileRenameOutline, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rename", color = PocketColors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-
-                OutlinedButton(
-                    onClick = onRemoveFromList,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
-                ) {
-                    Icon(Icons.Rounded.VisibilityOff, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Hide", color = PocketColors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-
-                Button(
-                    onClick = onRequestDelete,
-                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.dangerBg, contentColor = PocketColors.danger)
-                ) {
-                    Icon(Icons.Rounded.DeleteForever, null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Delete", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
-        Text(value, style = PocketColors.monoStyle, color = PocketColors.textPrimary)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeScreen(
-    status: GadgetStatus,
-    watchdogStatus: LinkWatchdogStatus,
-    activeUsbBuild: UsbBuildState? = null,
-    onCancelUsbBuild: () -> Unit = {},
-    images: List<ImageFile>,
-    isoTypes: Map<String, IsoOsType>,
-    busy: Boolean,
-    isRefreshing: Boolean = false,
-    errorBanner: String?,
-    onDismissError: () -> Unit,
-    onDismissWatchdogBanner: () -> Unit,
-    onViewLog: () -> Unit,
-    onRetryRoot: () -> Unit,
-    verifiedPaths: Set<String>,
-    rememberedModes: Map<String, String>,
-    onQuickMount: (ImageFile, MountMode) -> Unit,
-    onRequestMount: (ImageFile) -> Unit,
-    onUnmountSlot: (Int?) -> Unit,
-    onForceReconnect: () -> Unit,
-    onOpenCreateBlank: () -> Unit,
-    onOpenCreateVentoy: () -> Unit,
-    onOpenBrowse: () -> Unit,
-    onOpenOtgFlasher: () -> Unit = {},
-    onOpenDecompress: (ImageFile) -> Unit = {},
-    dualLunCombos: List<DualLunCombo> = emptyList(),
-    onMountDualLunCombo: (DualLunCombo) -> Unit = {},
-    onOpenDualLunCombos: () -> Unit = {},
-    onTapFileCard: (ImageFile) -> Unit,
-    onOpenCatalog: () -> Unit = {},
-    freeSpaceBytes: Long = 0L
-) {
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var sortBy by rememberSaveable { mutableStateOf(SortBy.NAME) }
-    var activeFilter by rememberSaveable { mutableStateOf(DriveFilter.ALL) }
-
-    val filteredImages = remember(images, searchQuery, sortBy, activeFilter, isoTypes.toMap()) {
-        val q = searchQuery.trim().lowercase()
-        val byQuery = if (q.isEmpty()) images else images.filter {
-            it.name.lowercase().contains(q) || it.folderLabel.lowercase().contains(q)
-        }
-        val byFilter = when (activeFilter) {
-            DriveFilter.ALL -> byQuery
-            DriveFilter.WINDOWS -> byQuery.filter { (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.WINDOWS }
-            DriveFilter.LINUX -> byQuery.filter { (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.LINUX }
-            DriveFilter.MULTIBOOT -> byQuery.filter { (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.VENTOY_IMAGE }
-            DriveFilter.IMAGES -> byQuery.filter { it.name.endsWith(".img", true) || IsoInspector.isCompressedImageName(it.name) }
-        }
-        when (sortBy) {
-            SortBy.NAME -> byFilter.sortedBy { it.name.lowercase() }
-            SortBy.SIZE -> byFilter.sortedByDescending { it.sizeBytes }
-            SortBy.FOLDER -> byFilter.sortedBy { it.folderLabel.lowercase() }
-        }
-    }
-
-    var dockInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = { if (!busy) onRetryRoot() },
-        modifier = Modifier.fillMaxSize()
-    ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item(key = "home_top_section") {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Animated Error Banner
-        AnimatedVisibility(
-            visible = !errorBanner.isNullOrBlank(),
-            enter = fadeIn(tween(200)) + expandVertically(),
-            exit = fadeOut(tween(150)) + shrinkVertically()
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = PocketColors.dangerBg,
-                border = BorderStroke(1.dp, PocketColors.danger)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
-                ) {
-                    Icon(Icons.Rounded.ErrorOutline, null, tint = PocketColors.danger, modifier = Modifier.size(19.dp))
-                    Text(errorBanner.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary, modifier = Modifier.weight(1f))
-                    Text(
-                        text = "View Log",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = PocketColors.accentSoft,
-                        modifier = Modifier.clickable {
-                            onDismissError()
-                            onViewLog()
-                        }
-                    )
-                }
-            }
-        }
-
-        // Live Background USB Build Progress Banner
-        AnimatedVisibility(
-            visible = activeUsbBuild != null,
-            enter = fadeIn(tween(200)) + expandVertically(),
-            exit = fadeOut(tween(150)) + shrinkVertically()
-        ) {
-            activeUsbBuild?.let { b ->
-                val pct = (b.progress.progress * 100f).toInt().coerceIn(0, 100)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.dp, PocketColors.accent)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = PocketColors.accent
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (b.progress.isIndeterminate) "${b.kind.label} · ${b.progress.stage}" else "${b.kind.label} · $pct%",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = PocketColors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = b.progress.detail.ifBlank { b.targetName },
-                                    style = PocketColors.monoStyle,
-                                    color = PocketColors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "Cancel",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = PocketColors.danger,
-                                modifier = Modifier.clickable { onCancelUsbBuild() }.padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                        }
-                        if (b.progress.isIndeterminate) {
-                            LinearProgressIndicator(
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                color = PocketColors.accent,
-                                trackColor = PocketColors.surfaceSubtle
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                progress = { b.progress.progress.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
-                                color = PocketColors.accent,
-                                trackColor = PocketColors.surfaceSubtle
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Animated Hot-Plug / Watchdog Pill
-        val alertText = when {
-            status.isAnyMounted && watchdogStatus.cableDisconnected -> "Waiting for USB-C cable · plug in anytime"
-            !watchdogStatus.lastEventMessage.isNullOrBlank() -> watchdogStatus.lastEventMessage
-            else -> null
-        }
-        AnimatedVisibility(
-            visible = alertText != null,
-            enter = fadeIn(tween(200)) + expandVertically(),
-            exit = fadeOut(tween(150)) + shrinkVertically()
-        ) {
-            val isDisconnect = watchdogStatus.cableDisconnected
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isDisconnect) PocketColors.warningBg else PocketColors.accentBg,
-                border = BorderStroke(1.dp, if (isDisconnect) PocketColors.warning else PocketColors.accent)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isDisconnect) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = if (isDisconnect) PocketColors.warning else PocketColors.success,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Text(alertText.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(
-                        onClick = onDismissWatchdogBanner,
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Dismiss",
-                            tint = PocketColors.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Rich Hero Connection Card (restored telemetry depth + gradient glow + spring animations)
-        ConnectionStatusCard(
-            status = status,
-            watchdogStatus = watchdogStatus,
-            busy = busy,
-            onRetryRoot = onRetryRoot,
-            onUnmountSlot = onUnmountSlot,
-            onForceReconnect = onForceReconnect
-        )
-
-        // Compact 1-row 4-action dock
-        if (status.hasRoot) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CommandActionTile(
-                    Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Multi-Boot Drive", "Creates a sparse Ventoy-powered virtual USB image that holds multiple Windows, Linux & rescue ISOs on one drive.", "Best when you want one bootable drive with a menu for multiple operating systems.") },
-                    onClick = onOpenCreateVentoy
-                )
-                CommandActionTile(
-                    Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Blank Virtual USB", "Creates an empty sparse .img drive formatted as FAT32, exFAT, or NTFS.", "Useful for transferring files to a PC, BIOS updates, or storing drivers.") },
-                    onClick = onOpenCreateBlank
-                )
-                CommandActionTile(
-                    Icons.Rounded.Usb, "OTG Flash", "", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("USB-C OTG Flasher", "Directly flashes a physical USB pen drive plugged into your phone via OTG (Windows NTFS, Linux Persistent, Multi-Boot, or Raw DD).", "Use when you need a standalone physical bootable pen drive.") },
-                    onClick = onOpenOtgFlasher
-                )
-                CommandActionTile(
-                    Icons.Rounded.FolderOpen, "Import", "", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Import / Root Browser", "Browse any folder on your phone storage to import existing .iso, .img, or compressed archives into PocketBoot.", "Use if you downloaded an ISO in a browser outside your default PocketBoot folder.") },
-                    onClick = onOpenBrowse
-                )
-            }
-
-            if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
-                val availablePaths = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        PocketSectionHeader("Dual-LUN Combos", modifier = Modifier.weight(1f))
-                        Text("Manage", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft, modifier = Modifier.bounceClick { onOpenDualLunCombos() }.padding(horizontal = 4.dp, vertical = 2.dp))
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        items(dualLunCombos, key = { it.id }) { combo ->
-                            val hasBoth = UsbGadgetEngine.resolveDirectPath(combo.lun0Path) in availablePaths &&
-                                UsbGadgetEngine.resolveDirectPath(combo.lun1Path) in availablePaths
-                            Surface(
-                                modifier = Modifier.bounceClick(enabled = !busy && activeUsbBuild == null) {
-                                    if (hasBoth) onMountDualLunCombo(combo) else onOpenDualLunCombos()
-                                },
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (hasBoth) PocketColors.accentBg else PocketColors.warningBg,
-                                border = BorderStroke(0.75.dp, if (hasBoth) PocketColors.accent.copy(alpha = 0.6f) else PocketColors.warning)
-                            ) {
-                                Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Icon(if (hasBoth) Icons.Rounded.Bolt else Icons.Rounded.WarningAmber, null, tint = if (hasBoth) PocketColors.accentSoft else PocketColors.warning, modifier = Modifier.size(14.dp))
-                                    Text(if (hasBoth) combo.name else "${combo.name} (missing)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (hasBoth) PocketColors.accentSoft else PocketColors.warning, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                val freeTag = if (status.hasRoot && freeSpaceBytes > 0L) " · ${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else ""
-                PocketSectionHeader(title = "Drives (${filteredImages.size})$freeTag", modifier = Modifier.weight(1f))
-                if (status.hasRoot && dualLunCombos.isEmpty()) {
-                    Surface(shape = RoundedCornerShape(8.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, PocketColors.border), modifier = Modifier.bounceClick { onOpenDualLunCombos() }) {
-                        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Rounded.SwapHoriz, null, tint = PocketColors.textSecondary, modifier = Modifier.size(13.dp))
-                            Text("Dual-LUN", style = MaterialTheme.typography.labelSmall, color = PocketColors.textSecondary)
-                        }
-                    }
-                }
-                if (images.size >= 2) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, PocketColors.border),
-                        modifier = Modifier.bounceClick {
-                            val nextIdx = (SortBy.entries.indexOf(sortBy) + 1) % SortBy.entries.size
-                            sortBy = SortBy.entries[nextIdx]
-                        }
-                    ) {
-                        Text("Sort: ${sortBy.label}", modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
-                    }
-                }
-            }
-
-            if (images.size >= 4) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search drives...", fontSize = 13.sp, color = PocketColors.textMuted) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = if (searchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, "Clear", tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    } else null,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PocketColors.accent,
-                        unfocusedBorderColor = PocketColors.border,
-                        focusedContainerColor = PocketColors.surfaceCard,
-                        unfocusedContainerColor = PocketColors.surfaceCard,
-                        focusedTextColor = PocketColors.textPrimary,
-                        unfocusedTextColor = PocketColors.textPrimary
-                    )
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    DriveFilter.entries.forEach { f ->
-                        val selected = activeFilter == f
-                        val chipBg by animateColorAsState(
-                            if (selected) PocketColors.accentBg else PocketColors.surfaceCard,
-                            tween(180),
-                            label = "fltBg"
-                        )
-                        val chipBorder by animateColorAsState(
-                            if (selected) PocketColors.accent else PocketColors.border,
-                            tween(180),
-                            label = "fltBorder"
-                        )
-                        val chipText by animateColorAsState(
-                            if (selected) PocketColors.accentSoft else PocketColors.textSecondary,
-                            tween(180),
-                            label = "fltText"
-                        )
-                        Surface(
-                            modifier = Modifier.bounceClick { activeFilter = f },
-                            shape = RoundedCornerShape(999.dp),
-                            color = chipBg,
-                            border = BorderStroke(if (selected) 1.dp else 0.75.dp, chipBorder)
-                        ) {
-                            Text(
-                                text = f.label,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = chipText
-                            )
-                        }
-                    }
-                }
-            }
-
-        }
-        }
-        }
-
-        if (filteredImages.isEmpty()) {
-            item(key = "home_empty_drives") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.dp, PocketColors.border)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.size(52.dp).clip(CircleShape).background(PocketColors.accentBg),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Usb, null, tint = PocketColors.accentSoft, modifier = Modifier.size(26.dp))
-                        }
-                        Text(
-                            text = if (images.isEmpty()) "No Drive Files Yet" else "No Matching Drives",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = PocketColors.textPrimary
-                        )
-                        Text(
-                            text = if (images.isEmpty()) {
-                                "Import an ISO, create a Multi-Boot drive, or grab an OS from Catalog."
-                            } else {
-                                "Try clearing your search or switching the filter."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PocketColors.textSecondary
-                        )
-                        if (images.isEmpty()) {
-                            Row(
-                                modifier = Modifier.padding(top = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = onOpenCatalog,
-                                    shape = RoundedCornerShape(11.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                                ) {
-                                    Text("Open Catalog", fontWeight = FontWeight.SemiBold)
-                                }
-                                if (status.hasRoot) {
-                                    OutlinedButton(
-                                        onClick = onOpenBrowse,
-                                        shape = RoundedCornerShape(11.dp),
-                                        border = BorderStroke(0.75.dp, PocketColors.border)
-                                    ) {
-                                        Text("Import File", color = PocketColors.textPrimary)
-                                    }
-                                }
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = {
-                                    searchQuery = ""
-                                    activeFilter = DriveFilter.ALL
-                                },
-                                shape = RoundedCornerShape(11.dp),
-                                border = BorderStroke(0.75.dp, PocketColors.border)
-                            ) {
-                                Text("Clear Filters", color = PocketColors.textPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            itemsIndexed(filteredImages, key = { idx, img -> "drive_${idx}_${img.path}" }) { _, img ->
-                        val mountedLun = status.mountedLunFor(img.path)
-                        val isActive = mountedLun != null
-                        val isIso = img.name.endsWith(".iso", ignoreCase = true)
-                        val osType = isoTypes[img.path] ?: IsoInspector.quickGuessByName(img.name)
-
-                        val smartSpec = PocketSmartIcons.forFile(osType, img.name, isActive = isActive)
-                        val osIcon = smartSpec.icon
-                        val osTint = smartSpec.tint
-                        val osBg = smartSpec.bg
-
-                        val cardBorder by animateColorAsState(
-                            if (isActive) PocketColors.success else PocketColors.border,
-                            tween(220),
-                            label = "cardBorder"
-                        )
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .bounceClick { onTapFileCard(img) },
-                            shape = RoundedCornerShape(14.dp),
-                            color = PocketColors.surfaceCard,
-                            border = BorderStroke(if (isActive) 1.5.dp else 1.dp, cardBorder)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        if (isActive) PocketColors.successBg.copy(alpha = 0.25f) else PocketColors.surfaceCard
-                                    )
-                                    .padding(horizontal = 13.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(osBg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = osIcon,
-                                        contentDescription = null,
-                                        tint = osTint,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = img.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = PocketColors.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        if (osType == IsoOsType.WINDOWS || osType == IsoOsType.LINUX || osType == IsoOsType.VENTOY_IMAGE || osType == IsoOsType.COMPRESSED_IMAGE) {
-                                            Surface(shape = RoundedCornerShape(6.dp), color = osBg) {
-                                                Text(
-                                                    text = osType.badgeLabel,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = osTint
-                                                )
-                                            }
-                                        }
-                                        if (verifiedPaths.contains(img.path)) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.VerifiedUser,
-                                                contentDescription = "Verified SHA-256",
-                                                tint = PocketColors.success,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    }
-                                    val lunPrefix = if (mountedLun != null) "LUN $mountedLun · " else ""
-                                    val sizeDisplay = if (img.isSparseSaved) {
-                                        "${UsbGadgetEngine.formatBytes(img.actualDiskBytes)} on disk / ${UsbGadgetEngine.formatBytes(img.sizeBytes)}"
-                                    } else {
-                                        UsbGadgetEngine.formatBytes(img.sizeBytes)
-                                    }
-                                    Text(
-                                        text = "$lunPrefix$sizeDisplay · ${img.folderLabel}",
-                                        style = PocketColors.monoStyle,
-                                        color = if (isActive) PocketColors.success else PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                if (mountedLun != null) {
-                                    Surface(
-                                        modifier = Modifier.bounceClick(enabled = !busy) { onUnmountSlot(mountedLun) },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = PocketColors.dangerBg,
-                                        border = BorderStroke(1.dp, PocketColors.danger)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.Eject, null, tint = PocketColors.danger, modifier = Modifier.size(14.dp))
-                                            Text(
-                                                text = "Eject",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = PocketColors.danger
-                                            )
-                                        }
-                                    }
-                                } else if (osType == IsoOsType.COMPRESSED_IMAGE || IsoInspector.isCompressedImageName(img.name)) {
-                                    Surface(
-                                        modifier = Modifier.bounceClick(enabled = !busy && status.hasRoot) {
-                                            onOpenDecompress(img)
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (!busy && status.hasRoot) PocketColors.infoBlueBg else PocketColors.surfaceSubtle,
-                                        border = BorderStroke(0.75.dp, if (!busy && status.hasRoot) PocketColors.infoBlue else PocketColors.border)
-                                    ) {
-                                        Text(
-                                            text = "Extract",
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (!busy && status.hasRoot) PocketColors.infoBlue else PocketColors.textMuted
-                                        )
-                                    }
-                                } else {
-                                    val savedMode = rememberedModes[img.path]?.let { mName ->
-                                        runCatching { MountMode.valueOf(mName) }.getOrNull()?.takeIf { it != MountMode.AUTO }
-                                    }
-                                    Surface(
-                                        modifier = Modifier.bounceClick(enabled = !busy && status.hasRoot) {
-                                            if (savedMode != null) onQuickMount(img, savedMode) else onRequestMount(img)
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (!busy && status.hasRoot) PocketColors.accentBg else PocketColors.surfaceSubtle,
-                                        border = BorderStroke(0.75.dp, if (!busy && status.hasRoot) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = if (savedMode != null) 10.dp else 13.dp, vertical = 7.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            if (savedMode != null) {
-                                                Icon(Icons.Rounded.Bolt, "1-Tap Quick Mount", tint = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(13.dp))
-                                            }
-                                            Text("Mount", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-            }
-        }
-
-
-
-        item(key = "home_bottom_spacer") {
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-    }
-    dockInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { dockInfoTarget = null }) }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CommandActionTile(
-    icon: ImageVector,
-    label: String,
-    subtitle: String,
-    tint: Color,
-    iconBg: Color,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .combinedClickable(
-                enabled = enabled,
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClick()
-                },
-                onLongClick = onLongClick?.let { cb ->
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        cb()
-                    }
-                }
-            ),
-        shape = RoundedCornerShape(14.dp),
-        color = PocketColors.surfaceCard,
-        border = BorderStroke(1.dp, PocketColors.border)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(PocketColors.surfaceCard)
-                .padding(horizontal = 10.dp, vertical = 11.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 11.sp, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConnectionStatusCard(
-    status: GadgetStatus,
-    watchdogStatus: LinkWatchdogStatus,
-    busy: Boolean,
-    onRetryRoot: () -> Unit,
-    onUnmountSlot: (Int?) -> Unit,
-    onForceReconnect: () -> Unit
-) {
-    var techExpanded by remember { mutableStateOf(false) }
-    var ioBytesPerSec by remember { mutableStateOf(0L) }
-    var peakBytesPerSec by remember { mutableStateOf(0L) }
-    var sessionTransferredBytes by remember { mutableStateOf(0L) }
-    var hasByteCounter by remember { mutableStateOf(false) }
-    var usbIrqsPerSec by remember { mutableStateOf(0L) }
-    var peakIrqsPerSec by remember { mutableStateOf(0L) }
-    var sessionUsbIrqs by remember { mutableStateOf(0L) }
-    var pcReadingActive by remember { mutableStateOf(false) }
-    var liveLinkState by remember(status.usbLinkState) { mutableStateOf(status.usbLinkState) }
-    var liveLinkSpeed by remember(status.usbLinkSpeed) { mutableStateOf(status.usbLinkSpeed) }
-
-    LaunchedEffect(status.isAnyMounted, status.mountedFile, status.secondaryMountedFile) {
-        if (!status.isAnyMounted) {
-            ioBytesPerSec = 0L
-            peakBytesPerSec = 0L
-            sessionTransferredBytes = 0L
-            hasByteCounter = false
-            usbIrqsPerSec = 0L
-            peakIrqsPerSec = 0L
-            sessionUsbIrqs = 0L
-            pcReadingActive = false
-            return@LaunchedEffect
-        }
-        ioBytesPerSec = 0L
-        peakBytesPerSec = 0L
-        sessionTransferredBytes = 0L
-        hasByteCounter = false
-        usbIrqsPerSec = 0L
-        peakIrqsPerSec = 0L
-        sessionUsbIrqs = 0L
-        var baselineBytes = -1L
-        var prevBytes = -1L
-        var baselineIrqs = -1L
-        var prevIrqs = -1L
-        var prevCpu = -1L
-        var prevMs = System.currentTimeMillis()
-        while (isActive) {
-            if (busy) { delay(800L); continue }
-            val sample = UsbGadgetEngine.readUsbActivitySample()
-            val nowMs = System.currentTimeMillis()
-            if (sample.linkState.isNotBlank()) liveLinkState = sample.linkState
-            if (sample.speed.isNotBlank()) liveLinkSpeed = sample.speed
-
-            val dt = (nowMs - prevMs).coerceAtLeast(1L)
-
-            if (sample.ioBytesTotal > 0L) {
-                hasByteCounter = true
-                if (baselineBytes < 0L) baselineBytes = sample.ioBytesTotal
-                if (sample.ioBytesTotal >= baselineBytes) {
-                    sessionTransferredBytes = sample.ioBytesTotal - baselineBytes
-                }
-            }
-            var byteDelta = 0L
-            if (prevBytes >= 0L && sample.ioBytesTotal >= prevBytes) {
-                byteDelta = sample.ioBytesTotal - prevBytes
-                val rate = (byteDelta * 1000L) / dt
-                ioBytesPerSec = rate
-                if (rate > peakBytesPerSec) peakBytesPerSec = rate
-            } else {
-                ioBytesPerSec = 0L
-            }
-
-            var irqDelta = 0L
-            if (sample.usbIrqCount > 0L) {
-                if (baselineIrqs < 0L) baselineIrqs = sample.usbIrqCount
-                if (sample.usbIrqCount >= baselineIrqs) {
-                    sessionUsbIrqs = sample.usbIrqCount - baselineIrqs
-                }
-                if (prevIrqs >= 0L && sample.usbIrqCount >= prevIrqs) {
-                    irqDelta = sample.usbIrqCount - prevIrqs
-                    val irqRate = (irqDelta * 1000L) / dt
-                    usbIrqsPerSec = irqRate
-                    if (irqRate > peakIrqsPerSec) peakIrqsPerSec = irqRate
-                }
-            }
-            val cpuDelta = if (prevCpu >= 0L && sample.threadCpuTicks >= prevCpu) sample.threadCpuTicks - prevCpu else 0L
-            pcReadingActive = sample.kernelReadingActive || byteDelta > 4096L || cpuDelta > 0L || irqDelta > 25L
-
-            prevBytes = sample.ioBytesTotal
-            prevIrqs = sample.usbIrqCount
-            prevCpu = sample.threadCpuTicks
-            prevMs = nowMs
-            delay(1500L)
-        }
-    }
-
-    val cardStateKey = when {
-        !status.hasRoot -> 0
-        status.isAnyMounted -> 2
-        else -> 1
-    }
-
-    AnimatedContent(
-        targetState = cardStateKey,
-        transitionSpec = {
-            (fadeIn(tween(240)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
-                (fadeOut(tween(160)) + shrinkVertically())
-        },
-        label = "statusHeroTransition"
-    ) { stateMode ->
-        when (stateMode) {
-            0 -> {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.5.dp, PocketColors.warning)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PocketColors.warningBg.copy(alpha = 0.28f))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(PocketColors.warningBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.UsbOff, null, tint = PocketColors.warning, modifier = Modifier.size(22.dp))
-                            }
-                            Column {
-                                Text("Root Access Required", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                                Text("Grant root in Magisk, KernelSU, or APatch to emulate USB drives.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                            }
-                        }
-                        Button(
-                            onClick = onRetryRoot,
-                            enabled = !busy,
-                            modifier = Modifier.fillMaxWidth().height(44.dp),
-                            shape = RoundedCornerShape(11.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PocketColors.warning, contentColor = PocketColors.onBrightSurface)
-                        ) {
-                            Text("Check Root Again", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            // Rich Standby Hardware Hero (brings back v3.6.3 presence + sleek compact telemetry)
-            1 -> {
-                val isLinked = status.usbLinkState.equals("configured", true)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-                        .bounceClick { techExpanded = !techExpanded },
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.dp, PocketColors.border)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PocketColors.surfaceCard)
-                            .padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(11.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PulsingStatusDot(
-                                    color = if (isLinked) PocketColors.success else PocketColors.accentSoft,
-                                    pulsing = isLinked,
-                                    dotSize = 7.dp
-                                )
-                                Text(
-                                    text = "READY TO MOUNT",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
-                                    color = PocketColors.accentSoft
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (isLinked) PocketColors.successBg else PocketColors.surfaceSubtle
-                                ) {
-                                    Text(
-                                        text = if (isLinked) "PC Linked" else "Unplugged",
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLinked) PocketColors.success else PocketColors.textSecondary
-                                    )
-                                }
-                                Icon(
-                                    imageVector = if (techExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = "Tech Details",
-                                    tint = PocketColors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-
-
-                        AnimatedVisibility(
-                            visible = techExpanded,
-                            enter = fadeIn(tween(180)) + expandVertically(),
-                            exit = fadeOut(tween(140)) + shrinkVertically()
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = PocketColors.surfaceInput,
-                                border = BorderStroke(0.5.dp, PocketColors.border)
-                            ) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    TelemetryLine(
-                                        label = "Hardware Port",
-                                        value = if (status.udcName.isNotBlank()) "USB-C (${status.udcName})" else "Not detected",
-                                        valueColor = PocketColors.textPrimary
-                                    )
-                                    TelemetryLine(
-                                        label = "Link & Mode",
-                                        value = if (isLinked) status.friendlySpeedLabel else "Hot-plug auto-connect ready",
-                                        valueColor = if (isLinked) PocketColors.success else PocketColors.textSecondary
-                                    )
-                                    TelemetryLine(
-                                        label = "ConfigFS",
-                                        value = if (status.configFsReady) "${status.gadgetPath} · Multi-LUN=${if (status.multiLunSupported) "Yes" else "No"}" else "Unavailable",
-                                        valueColor = PocketColors.textSecondary
-                                    )
-                                    TelemetryLine(
-                                        label = "USB Daemon",
-                                        value = "sys.usb.config=${status.activeUsbConfig.ifBlank { "none" }}",
-                                        valueColor = PocketColors.textSecondary
-                                    )
-                                    TelemetryLine(
-                                        label = "Security / Root",
-                                        value = "${status.rootManager} · SELinux ${status.selinuxMode}",
-                                        valueColor = PocketColors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Rich Active Emerald Hero Card when MOUNTED (Single or Dual LUN)
-            else -> {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.5.dp, PocketColors.success)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PocketColors.successBg.copy(alpha = 0.28f))
-                            .padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                PulsingStatusDot(color = PocketColors.success, pulsing = true, dotSize = 7.dp)
-                                Text(
-                                    text = if (status.isMounted && status.isSecondaryMounted) "DUAL-LUN MOUNTED" else "MOUNTED TO PC",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
-                                    color = PocketColors.success
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.bounceClick(enabled = !busy) { onForceReconnect() },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = PocketColors.surfaceSubtle,
-                                    border = BorderStroke(0.5.dp, PocketColors.border)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Sync, "Force USB Re-Connect", tint = PocketColors.accentSoft, modifier = Modifier.size(13.dp))
-                                        Text("Reconnect", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { techExpanded = !techExpanded }
-                                        .padding(horizontal = 5.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text("Details", style = MaterialTheme.typography.labelSmall, color = PocketColors.textSecondary)
-                                    Icon(
-                                        imageVector = if (techExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                        contentDescription = "Toggle details",
-                                        tint = PocketColors.textSecondary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        if (status.isMounted) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = status.mountedFile.substringAfterLast('/'),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontSize = 17.sp,
-                                        color = PocketColors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "LUN 0 · ${UsbGadgetEngine.formatBytes(status.mountedSizeBytes)} · ${status.activeModeLabel}",
-                                        style = PocketColors.monoStyle,
-                                        color = PocketColors.textSecondary
-                                    )
-                                }
-                                if (status.isSecondaryMounted) {
-                                    TextButton(onClick = { onUnmountSlot(0) }, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                        Text("Eject 0", fontSize = 12.sp, color = PocketColors.danger)
-                                    }
-                                }
-                            }
-                        }
-
-                        if (status.isSecondaryMounted) {
-                            PocketHairlineDivider()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = status.secondaryMountedFile.substringAfterLast('/'),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = PocketColors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "LUN 1 · ${UsbGadgetEngine.formatBytes(status.secondaryMountedSizeBytes)} · ${status.activeSecondaryModeLabel}",
-                                        style = PocketColors.monoStyle,
-                                        color = PocketColors.textSecondary
-                                    )
-                                }
-                                if (status.isMounted) {
-                                    TextButton(onClick = { onUnmountSlot(1) }, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                                        Text("Eject 1", fontSize = 12.sp, color = PocketColors.danger)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Live Hardware Telemetry Box
-                        Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = PocketColors.surfaceInput,
-                            border = BorderStroke(0.5.dp, PocketColors.border)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                TelemetryLine("USB Protocol", status.activeProtocolLabel, PocketColors.success)
-                                val isConfiguredLive = liveLinkState.equals("configured", true)
-                                val liveSpeedLabel = status.copy(usbLinkState = liveLinkState, usbLinkSpeed = liveLinkSpeed).friendlySpeedLabel
-                                TelemetryLine(
-                                    label = "Link Speed",
-                                    value = liveSpeedLabel,
-                                    valueColor = if (isConfiguredLive) PocketColors.success else PocketColors.warning
-                                )
-                                val activityLabel = when {
-                                    !isConfiguredLive -> "Waiting for PC host"
-                                    ioBytesPerSec >= 1024L -> "PC Transferring · ${FastIsoDownloader.formatSpeed(ioBytesPerSec)}"
-                                    pcReadingActive && usbIrqsPerSec >= 20L -> "PC Transferring · $usbIrqsPerSec irq/s"
-                                    pcReadingActive -> "PC Actively Reading"
-                                    else -> "Connected · Idle"
-                                }
-                                TelemetryLine(
-                                    label = "USB-C Activity",
-                                    value = activityLabel,
-                                    valueColor = when {
-                                        !isConfiguredLive -> PocketColors.warning
-                                        pcReadingActive || ioBytesPerSec >= 1024L -> PocketColors.infoBlue
-                                        else -> PocketColors.success
-                                    }
-                                )
-                                if (isConfiguredLive || sessionTransferredBytes > 0L || sessionUsbIrqs > 0L) {
-                                    val statsValue = if (hasByteCounter || sessionTransferredBytes >= 1024L || peakBytesPerSec >= 1024L) {
-                                        "Session ${UsbGadgetEngine.formatBytes(sessionTransferredBytes)} · Peak ${FastIsoDownloader.formatSpeed(peakBytesPerSec)}"
-                                    } else {
-                                        "USB IRQs: $sessionUsbIrqs · Peak $peakIrqsPerSec/s"
-                                    }
-                                    TelemetryLine(
-                                        label = "Transfer Stats",
-                                        value = statsValue,
-                                        valueColor = PocketColors.textSecondary
-                                    )
-                                }
-
-                                AnimatedVisibility(
-                                    visible = techExpanded,
-                                    enter = fadeIn(tween(180)) + expandVertically(),
-                                    exit = fadeOut(tween(140)) + shrinkVertically()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(top = 4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        PocketHairlineDivider()
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        TelemetryLine("Hardware Port", status.udcName.ifBlank { "None" }, PocketColors.textPrimary)
-                                        TelemetryLine("Keep-Alive", if (watchdogStatus.serviceActive) "Active · ${watchdogStatus.recoveryCount} recoveries" else "Standby", PocketColors.textSecondary)
-                                        TelemetryLine("LUN 0 Flags", if (status.isMounted) "ro=${if (status.isReadOnly) 1 else 0}, cdrom=${if (status.isCdrom) 1 else 0}" else "Empty", PocketColors.textSecondary)
-                                        if (status.isSecondaryMounted) {
-                                            TelemetryLine("LUN 1 Flags", "ro=${if (status.secondaryIsReadOnly) 1 else 0}, cdrom=${if (status.secondaryIsCdrom) 1 else 0}", PocketColors.textSecondary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .bounceClick(enabled = !busy) { onUnmountSlot(null) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = PocketColors.danger
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize(),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.Eject, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(7.dp))
-                                Text(
-                                    text = if (status.isMounted && status.isSecondaryMounted) "Eject All USB Drives" else "Eject USB Drive",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryLine(
-    label: String,
-    value: String,
-    valueColor: Color
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = PocketColors.textMuted)
-        Text(
-            text = value,
-            style = PocketColors.monoStyle,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 12.dp)
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DualLunCombosSheet(
-    combos: List<DualLunCombo>,
-    images: List<ImageFile>,
-    multiLunSupported: Boolean,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onMountCombo: (DualLunCombo) -> Unit,
-    onSaveCombo: (DualLunCombo) -> Unit,
-    onDeleteCombo: (String) -> Unit
-) {
-    var showCreateDialog by remember { mutableStateOf(false) }
-    var editingCombo by remember { mutableStateOf<DualLunCombo?>(null) }
-    val availablePathSet = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = PocketColors.surfaceCard
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            PocketSheetHeader(
-                icon = Icons.Rounded.SwapHoriz,
-                tint = PocketColors.accentSoft,
-                iconBg = PocketColors.accentBg,
-                title = "Dual-LUN Quick-Mount Combos",
-                subtitle = "Mount two images (LUN 0 + LUN 1) in a single USB rebind"
-            )
-
-            if (!multiLunSupported) {
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.warningBg, border = BorderStroke(0.75.dp, PocketColors.warning)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Icon(Icons.Rounded.WarningAmber, null, tint = PocketColors.warning, modifier = Modifier.size(18.dp))
-                        Text(
-                            "Your phone kernel reported single-LUN only. Dual-LUN mounting requires a kernel that allows creating mass_storage/lun.1.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = PocketColors.textPrimary
-                        )
-                    }
-                }
-            }
-
-            Button(
-                onClick = { showCreateDialog = true },
-                enabled = images.size >= 2,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-            ) {
-                Icon(Icons.Rounded.AddCircleOutline, null, modifier = Modifier.size(17.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (images.size < 2) "Add at least 2 images to create a combo" else "New Dual-LUN Combo", fontWeight = FontWeight.SemiBold)
-            }
-
-            if (combos.isEmpty()) {
-                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {
-                    Text(
-                        "No saved combos yet. Example: Pair Windows 11 ISO on LUN 0 (CD-ROM) with a Writable Drivers/Tools .img on LUN 1.",
-                        modifier = Modifier.padding(14.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.textSecondary
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    combos.forEach { combo ->
-                        val l0Name = combo.lun0Path.substringAfterLast('/')
-                        val l1Name = combo.lun1Path.substringAfterLast('/')
-                        val m0Label = runCatching { MountMode.valueOf(combo.lun0Mode).shortLabel }.getOrDefault("Auto")
-                        val m1Label = runCatching { MountMode.valueOf(combo.lun1Mode).shortLabel }.getOrDefault("USB RW")
-                        val l0Missing = UsbGadgetEngine.resolveDirectPath(combo.lun0Path) !in availablePathSet
-                        val l1Missing = UsbGadgetEngine.resolveDirectPath(combo.lun1Path) !in availablePathSet
-                        val anyMissing = l0Missing || l1Missing
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = PocketColors.surfaceInput,
-                            border = BorderStroke(0.5.dp, if (anyMissing) PocketColors.warning else PocketColors.border)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(combo.name, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        "LUN 0 ($m0Label): $l0Name" + if (l0Missing) " [Missing]" else "",
-                                        fontSize = 11.sp,
-                                        color = if (l0Missing) PocketColors.warning else PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        "LUN 1 ($m1Label): $l1Name" + if (l1Missing) " [Missing]" else "",
-                                        fontSize = 11.sp,
-                                        color = if (l1Missing) PocketColors.warning else PocketColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Button(
-                                    onClick = { onMountCombo(combo) },
-                                    enabled = !busy && multiLunSupported && !anyMissing,
-                                    shape = RoundedCornerShape(9.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                                ) {
-                                    Text("Mount", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                if (images.size >= 2) {
-                                    IconButton(
-                                        onClick = {
-                                            editingCombo = combo
-                                            showCreateDialog = true
-                                        },
-                                        modifier = Modifier.size(44.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Edit, "Edit combo", tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                                IconButton(
-                                    onClick = { onDeleteCombo(combo.id) },
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Icon(Icons.Rounded.DeleteOutline, "Delete combo", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-
-    if (showCreateDialog && images.size >= 2) {
-        val editTarget = editingCombo
-        var comboName by remember(editTarget?.id) { mutableStateOf(editTarget?.name.orEmpty()) }
-        var lun0Path by remember(editTarget?.id) {
-            mutableStateOf(
-                editTarget?.lun0Path?.takeIf { UsbGadgetEngine.resolveDirectPath(it) in availablePathSet } ?: images[0].path
-            )
-        }
-        var lun1Path by remember(editTarget?.id) {
-            mutableStateOf(
-                editTarget?.lun1Path?.takeIf { UsbGadgetEngine.resolveDirectPath(it) in availablePathSet } ?: images[1].path
-            )
-        }
-        var lun0Mode by remember(editTarget?.id) {
-            mutableStateOf(runCatching { MountMode.valueOf(editTarget?.lun0Mode.orEmpty()) }.getOrDefault(MountMode.AUTO))
-        }
-        var lun1Mode by remember(editTarget?.id) {
-            mutableStateOf(runCatching { MountMode.valueOf(editTarget?.lun1Mode.orEmpty()) }.getOrDefault(MountMode.USB_RW))
-        }
-        val validationErr = UsbGadgetEngine.validateDualLunComboPaths(lun0Path, lun1Path)
-        val canSave = comboName.trim().isNotEmpty() && validationErr == null
-
-        AlertDialog(
-            onDismissRequest = {
-                showCreateDialog = false
-                editingCombo = null
-            },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text(if (editTarget != null) "Edit Dual-LUN Combo" else "Create Dual-LUN Combo", color = PocketColors.textPrimary) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedTextField(
-                        value = comboName,
-                        onValueChange = { comboName = it.take(32) },
-                        label = { Text("Combo Name") },
-                        placeholder = { Text("e.g., Win11 + Drivers") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Text("LUN 0 (Primary Boot Drive · ${images.size} files)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 156.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        images.forEach { img ->
-                            val sel = lun0Path == img.path
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().bounceClick { lun0Path = img.path },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Text(img.name, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontSize = 11.5.sp, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(MountMode.AUTO, MountMode.CDROM, MountMode.USB_RW).forEach { m ->
-                            val sel = lun0Mode == m
-                            Surface(
-                                modifier = Modifier.weight(1f).bounceClick { lun0Mode = m },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                                    Text(m.shortLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                }
-                            }
-                        }
-                    }
-
-                    Text("LUN 1 (Secondary Data / Tools Drive · ${images.size} files)", style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary)
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 156.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        images.forEach { img ->
-                            val sel = lun1Path == img.path
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().bounceClick { lun1Path = img.path },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Text(img.name, modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), fontSize = 11.5.sp, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(MountMode.USB_RW, MountMode.USB_RO, MountMode.CDROM).forEach { m ->
-                            val sel = lun1Mode == m
-                            Surface(
-                                modifier = Modifier.weight(1f).bounceClick { lun1Mode = m },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                                border = BorderStroke(if (sel) 1.25.dp else 0.5.dp, if (sel) PocketColors.accent else PocketColors.border)
-                            ) {
-                                Box(modifier = Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
-                                    Text(m.shortLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary)
-                                }
-                            }
-                        }
-                    }
-
-                    if (validationErr != null) {
-                        Text(validationErr, fontSize = 11.sp, color = PocketColors.danger)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = comboName.trim()
-                        val targetId = editTarget?.id ?: "combo_${System.currentTimeMillis()}"
-                        showCreateDialog = false
-                        editingCombo = null
-                        onSaveCombo(
-                            DualLunCombo(
-                                id = targetId,
-                                name = trimmed,
-                                lun0Path = lun0Path,
-                                lun0Mode = lun0Mode.name,
-                                lun1Path = lun1Path,
-                                lun1Mode = lun1Mode.name
-                            )
-                        )
-                    },
-                    enabled = canSave,
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
-                ) { Text(if (editTarget != null) "Update Combo" else "Save Combo", fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showCreateDialog = false
-                    editingCombo = null
-                }) { Text("Cancel", color = PocketColors.textSecondary) }
-            }
-        )
-    }
-}

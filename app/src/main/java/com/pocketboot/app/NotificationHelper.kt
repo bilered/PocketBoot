@@ -175,7 +175,7 @@ class DisconnectReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try { UsbKeepAliveService.stop(context); UsbGadgetEngine.unmountImage(null); NotificationHelper.cancel(context) } finally { pendingResult.finish() }
+            try { UsbKeepAliveService.stop(context); UsbGadgetEngine.unmountImage(null); NotificationHelper.cancel(context); PocketBootWidgetProvider.requestRefresh(context) } finally { pendingResult.finish() }
         }
     }
 }

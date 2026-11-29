@@ -25,7 +25,9 @@ enum class UsbBuildKind(val label: String) {
     LINUX("Linux USB"),
     MULTIBOOT("Multi-Boot Drive"),
     DECOMPRESS("Decompress Image"),
-    OTG_FLASH("USB-C OTG Flash")
+    COMPRESS("Archive Image (.zst)"),
+    OTG_FLASH("USB-C OTG Flash"),
+    OTG_BACKUP("USB-C OTG Backup")
 }
 
 data class UsbBuildState(
@@ -277,6 +279,19 @@ object UsbBuildManager {
         }
     }
 
+    fun startCompress(context: Context, config: CompressConfig): Boolean {
+        val appCtx = context.applicationContext
+        return launchBuild(
+            context = appCtx,
+            kind = UsbBuildKind.COMPRESS,
+            targetName = config.outputName.ifBlank { CompressedImageEngine.deriveCompressedFileName(config.sourceFile.name) },
+            autoMountAfterBuild = false,
+            autoMountMode = MountMode.AUTO
+        ) { onProgress ->
+            CompressedImageEngine.compressImageToZst(appCtx, config, onProgress)
+        }
+    }
+
     fun startOtgFlash(context: Context, config: OtgFlashConfig): Boolean {
         val appCtx = context.applicationContext
         return launchBuild(
@@ -332,6 +347,20 @@ object UsbBuildManager {
         }
     }
 
+    fun startOtgBackup(context: Context, config: OtgBackupConfig): Boolean {
+        val appCtx = context.applicationContext
+        val name = config.outputName.ifBlank { OtgUsbFlasher.deriveBackupFileName(config.sourceDevice, config.compressZst) }
+        return launchBuild(
+            context = appCtx,
+            kind = UsbBuildKind.OTG_BACKUP,
+            targetName = "${config.sourceDevice.devName} -> $name",
+            autoMountAfterBuild = false,
+            autoMountMode = MountMode.AUTO
+        ) { onProgress ->
+            OtgUsbFlasher.backupOtgDeviceToImage(appCtx, config, onProgress)
+        }
+    }
+
     fun cancelActiveBuild(context: Context? = null) {
         val activeKind = _state.value?.kind
         cancelRequested.set(true)
@@ -352,8 +381,8 @@ object UsbBuildManager {
                     UsbBuildKind.WINDOWS -> WindowsImageBuilder.cancelActiveBuild()
                     UsbBuildKind.LINUX -> LinuxImageBuilder.cancelActiveBuild()
                     UsbBuildKind.MULTIBOOT -> VentoyImageBuilder.cancelActiveBuild()
-                    UsbBuildKind.DECOMPRESS -> CompressedImageEngine.cancelActiveDecompress()
-                    UsbBuildKind.OTG_FLASH -> OtgUsbFlasher.cancelActiveFlash()
+                    UsbBuildKind.DECOMPRESS, UsbBuildKind.COMPRESS -> CompressedImageEngine.cancelActiveDecompress()
+                    UsbBuildKind.OTG_FLASH, UsbBuildKind.OTG_BACKUP -> OtgUsbFlasher.cancelActiveFlash()
                     null -> BuildThermalHelper.cancelActiveBuildProcess()
                 }
             }

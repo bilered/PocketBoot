@@ -12,17 +12,34 @@ android {
         applicationId = "com.pocketboot.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 43
-        versionName = "4.12.0"
+        versionCode = 44
+        versionName = "4.13.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("SIGNING_STORE_FILE").orEmpty()
+            if (ksPath.isNotBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD").orEmpty()
+            }
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val ksPath = System.getenv("SIGNING_STORE_FILE").orEmpty()
+            if (ksPath.isNotBlank() && file(ksPath).exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -59,6 +76,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.04.01"))
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")

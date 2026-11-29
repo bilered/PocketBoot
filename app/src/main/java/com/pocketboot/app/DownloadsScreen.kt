@@ -1,5 +1,10 @@
 package com.pocketboot.app
 
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material3.CircularProgressIndicator
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -17,7 +22,6 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -167,6 +171,14 @@ fun DownloadsScreen(
     var folderMenuExpanded by remember { mutableStateOf(false) }
     var showAddFolderDialog by remember { mutableStateOf(false) }
     var showSpeedSettingsDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var historyEntries by remember { mutableStateOf<List<DownloadHistoryEntry>>(emptyList()) }
+    var verifyingHistoryId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(showHistorySheet, lastCompletion) {
+        if (showHistorySheet) {
+            historyEntries = withContext(Dispatchers.IO) { DownloadHistoryStore.load(context) }
+        }
+    }
     var freeBytes by remember(defaultDir) { mutableStateOf(0L) }
     var dirFreeMap by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
@@ -222,15 +234,31 @@ fun DownloadsScreen(
                 iconBg = PocketColors.accentBg,
                 onBack = onClose,
                 trailing = {
-                    Surface(
-                        modifier = Modifier.padding(end = 6.dp).bounceClick { showSpeedSettingsDialog = true },
-                        shape = RoundedCornerShape(9.dp),
-                        color = PocketColors.surfaceSubtle,
-                        border = BorderStroke(0.75.dp, PocketColors.border)
-                    ) {
-                        Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Icon(Icons.Rounded.Bolt, "Turbo Speed", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
-                            Text("${settings.downloadConnections}x", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            modifier = Modifier.bounceClick { showHistorySheet = true },
+                            shape = RoundedCornerShape(9.dp),
+                            color = PocketColors.surfaceSubtle,
+                            border = BorderStroke(0.75.dp, PocketColors.border)
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.History, "Download History", tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.padding(end = 6.dp).bounceClick { showSpeedSettingsDialog = true },
+                            shape = RoundedCornerShape(9.dp),
+                            color = PocketColors.surfaceSubtle,
+                            border = BorderStroke(0.75.dp, PocketColors.border)
+                        ) {
+                            Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Rounded.Bolt, "Turbo Settings", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                                Text(
+                                    if (settings.downloadSpeedLimitMbSec > 0) "${settings.downloadConnections}x · ${settings.downloadSpeedLimitMbSec}M" else "${settings.downloadConnections}x",
+                                    style = PocketColors.monoStyle,
+                                    color = PocketColors.textPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -477,7 +505,7 @@ fun DownloadsScreen(
                                             onClick = {
                                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                                 cm?.setPrimaryClip(ClipData.newPlainText("SHA-256", done.computedSha256))
-                                                Toast.makeText(context, "SHA-256 copied.", Toast.LENGTH_SHORT).show()
+                                                onMessage("SHA-256 copied.", false)
                                             },
                                             modifier = Modifier.size(44.dp)
                                         ) {
@@ -605,9 +633,17 @@ fun DownloadsScreen(
                                         Text(qItem.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(qItem.fileName, style = PocketColors.monoStyle, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
+                                    if (qIdx > 0) {
+                                        IconButton(
+                                            onClick = { FastIsoDownloader.moveQueueItemToTop(qItem.id) },
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ExpandLess, "Move to top of queue", tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
+                                        }
+                                    }
                                     IconButton(
                                         onClick = { FastIsoDownloader.removeFromQueue(qItem.id) },
-                                        modifier = Modifier.size(44.dp)
+                                        modifier = Modifier.size(38.dp)
                                     ) {
                                         Icon(Icons.Rounded.Close, "Remove from queue", tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
                                     }
@@ -983,43 +1019,252 @@ fun DownloadsScreen(
     }
 
     if (showSpeedSettingsDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showSpeedSettingsDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Turbo Settings", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Background Foreground Service with automatic pause/resume and single-stream fallback.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PocketColors.textSecondary
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Bolt,
+                    tint = PocketColors.warning,
+                    iconBg = PocketColors.warningBg,
+                    title = "Turbo Settings",
+                    subtitle = "Connections, bandwidth cap & network resilience"
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
+                    PocketSegmentedControl(
+                        options = listOf(4, 8, 12, 16),
+                        selected = settings.downloadConnections,
+                        labelFor = { "${it}x" },
+                        onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
-                        PocketSegmentedControl(
-                            options = listOf(4, 8, 12, 16),
-                            selected = settings.downloadConnections,
-                            labelFor = { "${it}x" },
-                            onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
-                        )
-                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader(
+                        "Bandwidth Limit",
+                        trailing = if (settings.downloadSpeedLimitMbSec == 0) "Unlimited" else "${settings.downloadSpeedLimitMbSec} MB/s"
+                    )
+                    PocketSegmentedControl(
+                        options = listOf(0, 5, 10, 20),
+                        selected = settings.downloadSpeedLimitMbSec,
+                        labelFor = { if (it == 0) "Max" else "${it}M" },
+                        onSelect = { onUpdateSettings(settings.copy(downloadSpeedLimitMbSec = it)) }
+                    )
+                }
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Wi-Fi Only Guard",
+                        subtitle = "Auto-pause on cellular and resume when Wi-Fi returns",
+                        checked = settings.pauseDownloadOnCellular,
+                        onCheckedChange = { onUpdateSettings(settings.copy(pauseDownloadOnCellular = it)) },
+                        activeColor = PocketColors.infoBlue
+                    )
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-Wait on Network Drop",
+                        subtitle = "Wait up to 2 min for signal recovery before failing",
+                        checked = settings.autoWaitOnNetworkDrop,
+                        onCheckedChange = { onUpdateSettings(settings.copy(autoWaitOnNetworkDrop = it)) },
+                        activeColor = PocketColors.accent
+                    )
                     PocketHairlineDivider()
                     PocketToggleRow(
                         title = "Auto-Verify SHA-256",
-                        subtitle = "Verify integrity right after download finishes",
+                        subtitle = "Verify integrity & probe .sha256 sidecars automatically",
                         checked = settings.autoVerifySha256,
                         onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
-                        activeColor = PocketColors.success,
-                        padding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                        activeColor = PocketColors.success
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSpeedSettingsDialog = false }) {
-                    Text("Done", color = PocketColors.accentSoft)
-                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
-        )
+        }
+    }
+
+    if (showHistorySheet) {
+        val dateFmt = remember { SimpleDateFormat("MMM d · HH:mm", Locale.US) }
+        ModalBottomSheet(
+            onDismissRequest = { if (verifyingHistoryId == null) showHistorySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.History,
+                    tint = PocketColors.infoBlue,
+                    iconBg = PocketColors.infoBlueBg,
+                    title = "Download History & SHA-256 Ledger",
+                    subtitle = "${historyEntries.size} recorded transfer${if (historyEntries.size == 1) "" else "s"}",
+                    trailing = if (historyEntries.isNotEmpty()) {
+                        {
+                            TextButton(
+                                onClick = {
+                                    DownloadHistoryStore.clear(context)
+                                    historyEntries = emptyList()
+                                    onMessage("Cleared download history.", false)
+                                },
+                                enabled = verifyingHistoryId == null
+                            ) {
+                                Text("Clear", fontSize = 12.sp, color = PocketColors.danger)
+                            }
+                        }
+                    } else null
+                )
+                if (historyEntries.isEmpty()) {
+                    PocketGroupedCard {
+                        Text(
+                            "Completed ISO downloads and their verified SHA-256 hashes will appear here automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PocketColors.textSecondary,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else {
+                    historyEntries.forEach { item ->
+                        val st = item.checksumStatus
+                        val isVerifyingItem = verifyingHistoryId == item.id
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = PocketColors.surfaceInput,
+                            border = BorderStroke(
+                                0.5.dp,
+                                when (st) {
+                                    ChecksumVerifyStatus.VERIFIED_MATCH -> PocketColors.success.copy(alpha = 0.55f)
+                                    ChecksumVerifyStatus.MISMATCH -> PocketColors.danger.copy(alpha = 0.6f)
+                                    else -> PocketColors.border
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(item.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${UsbGadgetEngine.formatBytes(item.sizeBytes)} · ${item.host.ifBlank { "Direct" }} · ${dateFmt.format(Date(item.timestampMs))}",
+                                            style = PocketColors.monoStyle,
+                                            color = PocketColors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    when (st) {
+                                        ChecksumVerifyStatus.VERIFIED_MATCH -> PocketStatusBadge("Verified", PocketColors.success, PocketColors.successBg)
+                                        ChecksumVerifyStatus.MISMATCH -> PocketStatusBadge("Mismatch", PocketColors.danger, PocketColors.dangerBg)
+                                        ChecksumVerifyStatus.COMPUTED_ONLY -> PocketStatusBadge("Hashed", PocketColors.infoBlue, PocketColors.infoBlueBg)
+                                        ChecksumVerifyStatus.NONE -> Unit
+                                    }
+                                }
+                                if (item.computedSha256.isNotBlank()) {
+                                    Text(
+                                        "SHA-256: ${item.computedSha256.take(20)}…${item.computedSha256.takeLast(8)}",
+                                        style = PocketColors.monoStyle,
+                                        color = PocketColors.textMuted
+                                    )
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f).bounceClick(enabled = verifyingHistoryId == null) {
+                                            scope.launch {
+                                                verifyingHistoryId = item.id
+                                                val liveHash = UsbGadgetEngine.computeSha256(item.savedPath)
+                                                verifyingHistoryId = null
+                                                if (liveHash == null) {
+                                                    onMessage("File no longer exists at ${item.savedPath.substringAfterLast('/')}.", true)
+                                                } else {
+                                                    val nextSt = when {
+                                                        item.expectedSha256.isNotBlank() && liveHash.equals(item.expectedSha256, true) -> ChecksumVerifyStatus.VERIFIED_MATCH
+                                                        item.expectedSha256.isNotBlank() -> ChecksumVerifyStatus.MISMATCH
+                                                        item.computedSha256.isNotBlank() && liveHash.equals(item.computedSha256, true) -> ChecksumVerifyStatus.VERIFIED_MATCH
+                                                        else -> ChecksumVerifyStatus.COMPUTED_ONLY
+                                                    }
+                                                    historyEntries = withContext(Dispatchers.IO) {
+                                                        DownloadHistoryStore.updateVerification(context, item.id, liveHash, nextSt)
+                                                    }
+                                                    onMessage(
+                                                        if (nextSt == ChecksumVerifyStatus.MISMATCH) "SHA-256 mismatch on ${item.fileName}!" else "SHA-256 verified on ${item.fileName}.",
+                                                        nextSt == ChecksumVerifyStatus.MISMATCH
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = PocketColors.surfaceCard,
+                                        border = BorderStroke(0.5.dp, PocketColors.border)
+                                    ) {
+                                        Row(modifier = Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                            if (isVerifyingItem) {
+                                                CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 1.8.dp, color = PocketColors.accent)
+                                            } else {
+                                                Icon(Icons.Rounded.Fingerprint, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                                            }
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(if (isVerifyingItem) "Checking..." else "Re-Verify", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
+                                        }
+                                    }
+                                    if (item.computedSha256.isNotBlank()) {
+                                        Surface(
+                                            modifier = Modifier.bounceClick {
+                                                val cm = context.getSystemService(ClipboardManager::class.java)
+                                                cm?.setPrimaryClip(ClipData.newPlainText("SHA-256", item.computedSha256))
+                                                onMessage("SHA-256 copied.", false)
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = PocketColors.surfaceCard,
+                                            border = BorderStroke(0.5.dp, PocketColors.border)
+                                        ) {
+                                            Box(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Rounded.ContentCopy, "Copy hash", tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
+                                    if (ShellSafety.isValidHttpUrl(item.url)) {
+                                        Surface(
+                                            modifier = Modifier.weight(1f).bounceClick(enabled = verifyingHistoryId == null) {
+                                                showHistorySheet = false
+                                                onStartTurboDownload(item.title, item.url, item.fileName, item.sizeBytes, item.expectedSha256, "")
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = PocketColors.accentBg,
+                                            border = BorderStroke(0.5.dp, PocketColors.accent)
+                                        ) {
+                                            Row(modifier = Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Rounded.Download, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Re-Download", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
+        }
     }
 
     if (showInspectorSheet && turboState != null) {

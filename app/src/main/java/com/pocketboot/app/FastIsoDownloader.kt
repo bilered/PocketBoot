@@ -1,5 +1,8 @@
 package com.pocketboot.app
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import java.util.concurrent.CopyOnWriteArrayList
 import android.app.Service
 import android.content.Context
@@ -287,11 +290,177 @@ object FastIsoDownloader {
     private var cachedOnError: ((String) -> Unit)? = null
     private var cachedOnLog: ((LogEntry) -> Unit)? = null
     @Volatile private var cachedUserAgent: String = BROWSER_UA
-    private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 15) PocketBoot/4.12.0"
+    private const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 15) PocketBoot/4.13.0"
     private const val WGET_UA = "Wget/1.21.4"
     private const val CURL_UA = "curl/8.5.0"
     private fun logDl(msg: String, isError: Boolean = false) { cachedOnLog?.invoke(LogEntry(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()), "download", msg, isError)) }
     private var cachedContext: Context? = null
+    @Volatile private var policyPauseOnCellular: Boolean = false
+    @Volatile private var policyAutoWaitOnDrop: Boolean = true
+    @Volatile private var policySpeedLimitBytesPerSec: Long = 0L
+    private val autoPausedForWifiFlag = AtomicBoolean(false)
+    @Volatile private var activeNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private val throttleLock = Any()
+    private var throttleWindowStartMs: Long = 0L
+    private var throttleWindowBytes: Long = 0L
+
+    fun configureTransferPolicy(
+        pauseOnCellular: Boolean,
+        autoWaitOnDrop: Boolean,
+        speedLimitMbSec: Int
+    ) {
+        policyPauseOnCellular = pauseOnCellular
+        policyAutoWaitOnDrop = autoWaitOnDrop
+        policySpeedLimitBytesPerSec = speedLimitMbSec.coerceIn(0, 100).toLong() * 1024L * 1024L
+        if (!pauseOnCellular && autoPausedForWifiFlag.compareAndSet(true, false)) {
+            if (_state.value?.isPaused == true) resume()
+        }
+    }
+
+    internal fun computeThrottleDelayMs(
+        bytesJustRead: Long,
+        limitBytesPerSec: Long,
+        windowBytesUsed: Long,
+        windowElapsedMs: Long
+    ): Long {
+        if (limitBytesPerSec <= 0L || bytesJustRead <= 0L) return 0L
+        val totalWindowBytes = windowBytesUsed + bytesJustRead
+        val expectedMs = (totalWindowBytes * 1000L) / limitBytesPerSec
+        return (expectedMs - windowElapsedMs).coerceIn(0L, 1000L)
+    }
+
+    private suspend fun throttleReadBytes(bytesRead: Long) {
+        val limit = policySpeedLimitBytesPerSec
+        if (limit <= 0L || bytesRead <= 0L) return
+        val sleepMs = synchronized(throttleLock) {
+            val now = System.currentTimeMillis()
+            if (throttleWindowStartMs == 0L || (now - throttleWindowStartMs) >= 1000L) {
+                throttleWindowStartMs = now
+                throttleWindowBytes = 0L
+            }
+            val delayMs = computeThrottleDelayMs(
+                bytesJustRead = bytesRead,
+                limitBytesPerSec = limit,
+                windowBytesUsed = throttleWindowBytes,
+                windowElapsedMs = (now - throttleWindowStartMs).coerceAtLeast(0L)
+            )
+            throttleWindowBytes += bytesRead
+            delayMs
+        }
+        if (sleepMs > 0L) delay(sleepMs)
+    }
+
+    private fun isWifiConnected(context: Context?): Boolean {
+        val ctx = context ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return@runCatching true
+            val net = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(net) ?: return@runCatching false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }.getOrDefault(true)
+    }
+
+    private fun hasInternetConnectivity(context: Context?): Boolean {
+        val ctx = context ?: return true
+        return runCatching {
+            val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return@runCatching true
+            val net = cm.activeNetwork ?: return@runCatching false
+            val caps = cm.getNetworkCapabilities(net) ?: return@runCatching false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }.getOrDefault(true)
+    }
+
+    private fun registerNetworkGuard(context: Context) {
+        unregisterNetworkGuard(context)
+        runCatching {
+            val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    val onWifi = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    if (policyPauseOnCellular && !onWifi && _state.value?.isPaused == false) {
+                        logDl("Switched off Wi-Fi — auto-pausing download (Wi-Fi Only Guard)")
+                        pauseInternal("Paused · Waiting for Wi-Fi", autoForWifi = true)
+                    } else if (onWifi && autoPausedForWifiFlag.compareAndSet(true, false)) {
+                        if (_state.value?.isPaused == true) {
+                            logDl("Wi-Fi restored — auto-resuming download")
+                            resume()
+                        }
+                    }
+                }
+
+                override fun onLost(network: Network) {
+                    if (policyPauseOnCellular && !isWifiConnected(context) && _state.value?.isPaused == false) {
+                        logDl("Wi-Fi lost — auto-pausing download (Wi-Fi Only Guard)")
+                        pauseInternal("Paused · Waiting for Wi-Fi", autoForWifi = true)
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            activeNetworkCallback = cb
+        }
+    }
+
+    private fun unregisterNetworkGuard(context: Context?) {
+        val cb = activeNetworkCallback ?: return
+        activeNetworkCallback = null
+        runCatching {
+            context?.applicationContext?.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+        }
+    }
+
+    internal fun parseSha256SidecarText(raw: String, targetFileName: String): String? {
+        if (raw.isBlank()) return null
+        val leaf = targetFileName.trim().substringAfterLast('/')
+        val hexRe = Regex("""\b([0-9a-fA-F]{64})\b""")
+        val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
+        if (lines.isEmpty()) return null
+        if (leaf.isNotBlank()) {
+            lines.firstOrNull { it.contains(leaf, ignoreCase = true) }?.let { matched ->
+                hexRe.find(matched)?.groupValues?.get(1)?.lowercase()?.let { return it }
+            }
+        }
+        if (lines.size == 1) {
+            hexRe.find(lines.first())?.groupValues?.get(1)?.lowercase()?.let { return it }
+        }
+        return null
+    }
+
+    private fun probeSiblingSha256Sidecar(finalUrl: String, fileName: String): String? {
+        if (!ShellSafety.isValidHttpUrl(finalUrl)) return null
+        val baseUrl = finalUrl.substringBefore('?').substringBefore('#')
+        if (baseUrl.endsWith(".sha256", ignoreCase = true)) return null
+        val sidecarUrl = "$baseUrl.sha256"
+        return runCatching {
+            val conn = (URL(sidecarUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 3000
+                readTimeout = 3000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", BROWSER_UA)
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val cType = conn.contentType.orEmpty().lowercase()
+                if (cType.contains("text/html")) return@runCatching null
+                val buf = ByteArray(65_536)
+                val sb = StringBuilder()
+                conn.inputStream.use { inp ->
+                    var total = 0
+                    while (total < buf.size) {
+                        val r = inp.read(buf, total, buf.size - total)
+                        if (r <= 0) break
+                        total += r
+                    }
+                    sb.append(String(buf, 0, total, Charsets.UTF_8))
+                }
+                parseSha256SidecarText(sb.toString(), fileName)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
 
     private fun sanitizeDownloadFileName(raw: String, fallback: String = "downloaded-image.iso"): String {
         val cleaned = raw
@@ -360,7 +529,7 @@ object FastIsoDownloader {
                         downloadedBytes = done,
                         totalBytes = obj.optLong("totalBytes", 0L),
                         expectedSha256 = obj.optString("expectedSha256", ""),
-                        autoMount = obj.optBoolean("autoMount", true),
+                        autoMount = obj.optBoolean("autoMount", false),
                         refreshSourceKey = obj.optString("refreshSourceKey", "")
                     )
                 }.getOrNull()
@@ -392,19 +561,132 @@ object FastIsoDownloader {
         }.getOrDefault(false)
     }
 
-    fun enqueue(req: QueuedDownloadRequest): Boolean {
+    private const val QUEUE_FILE_NAME = "download_queue.json"
+    private val queueInitialized = AtomicBoolean(false)
+
+    internal fun encodeQueueJson(items: List<QueuedDownloadRequest>): String {
+        val arr = JSONArray()
+        items.forEach { q ->
+            arr.put(JSONObject().apply {
+                put("id", q.id)
+                put("title", q.title)
+                put("url", q.url)
+                put("fileName", q.fileName)
+                put("targetDir", q.targetDir)
+                put("targetMultiBootPath", q.targetMultiBootPath)
+                put("approxBytes", q.approxBytes)
+                put("expectedSha256", q.expectedSha256)
+                put("refreshSourceKey", q.refreshSourceKey)
+                put("connections", q.connections)
+                put("autoMount", q.autoMount)
+                put("autoVerifySha256", q.autoVerifySha256)
+            })
+        }
+        return JSONObject().put("version", 1).put("items", arr).toString()
+    }
+
+    internal fun parseQueueJson(raw: String): List<QueuedDownloadRequest> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val root = JSONObject(raw)
+            val arr = root.optJSONArray("items") ?: return@runCatching emptyList()
+            val out = mutableListOf<QueuedDownloadRequest>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url", "").trim()
+                val fileName = o.optString("fileName", "").trim()
+                if (url.isEmpty() || fileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+                val id = o.optString("id", "").ifBlank { "${i}_${fileName.hashCode()}" }
+                out.add(
+                    QueuedDownloadRequest(
+                        id = id,
+                        title = o.optString("title", fileName).ifBlank { fileName },
+                        url = url,
+                        fileName = fileName,
+                        targetDir = o.optString("targetDir", "/data/media/0/Download"),
+                        targetMultiBootPath = o.optString("targetMultiBootPath", ""),
+                        approxBytes = o.optLong("approxBytes", 0L).coerceAtLeast(0L),
+                        expectedSha256 = o.optString("expectedSha256", ""),
+                        refreshSourceKey = o.optString("refreshSourceKey", ""),
+                        connections = o.optInt("connections", 8).coerceIn(1, 16),
+                        autoMount = o.optBoolean("autoMount", false),
+                        autoVerifySha256 = o.optBoolean("autoVerifySha256", true)
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    fun initQueue(context: Context) {
+        val appCtx = context.applicationContext
+        cachedContext = appCtx
+        if (!queueInitialized.compareAndSet(false, true)) return
+        runCatching {
+            val qFile = File(stagingDir(appCtx), QUEUE_FILE_NAME)
+            if (qFile.exists() && qFile.isFile) {
+                val loaded = parseQueueJson(qFile.readText(Charsets.UTF_8))
+                if (loaded.isNotEmpty() && _queue.value.isEmpty()) {
+                    _queue.value = loaded
+                }
+            }
+        }
+    }
+
+    private fun persistQueue(context: Context? = cachedContext) {
+        val ctx = context ?: return
+        runCatching {
+            val qFile = File(stagingDir(ctx), QUEUE_FILE_NAME)
+            val items = _queue.value
+            if (items.isEmpty()) {
+                if (qFile.exists()) qFile.delete()
+            } else {
+                writeSidecarAtomically(qFile, encodeQueueJson(items))
+            }
+        }
+    }
+
+    fun enqueue(req: QueuedDownloadRequest, context: Context? = null): Boolean {
+        if (context != null) cachedContext = context.applicationContext
         val cur = _queue.value
         if (cur.any { it.fileName.equals(req.fileName, ignoreCase = true) || it.url == req.url }) return false
         _queue.value = cur + req
+        persistQueue()
+        return true
+    }
+
+    fun moveQueueItemUp(id: String): Boolean {
+        val cur = _queue.value
+        val idx = cur.indexOfFirst { it.id == id }
+        if (idx <= 0) return false
+        val mut = cur.toMutableList()
+        val item = mut.removeAt(idx)
+        mut.add(idx - 1, item)
+        _queue.value = mut
+        persistQueue()
+        return true
+    }
+
+    fun moveQueueItemToTop(id: String): Boolean {
+        val cur = _queue.value
+        val idx = cur.indexOfFirst { it.id == id }
+        if (idx <= 0) return false
+        val mut = cur.toMutableList()
+        val item = mut.removeAt(idx)
+        mut.add(0, item)
+        _queue.value = mut
+        persistQueue()
         return true
     }
 
     fun removeFromQueue(id: String) {
         _queue.value = _queue.value.filterNot { it.id == id }
+        persistQueue()
     }
 
     fun clearQueue() {
         _queue.value = emptyList()
+        persistQueue()
     }
 
     fun refreshLinkNow(onResult: (Boolean, String) -> Unit = { _, _ -> }) {
@@ -718,6 +1000,8 @@ object FastIsoDownloader {
             statusText = "Probing server...",
             refreshSourceKey = cachedRefreshSourceKey
         )
+        autoPausedForWifiFlag.set(false)
+        registerNetworkGuard(context.applicationContext)
         TurboDownloadService.start(context.applicationContext)
 
         currentJob = scope.launch {
@@ -743,6 +1027,13 @@ object FastIsoDownloader {
                 val useThreads = if (probe.acceptsRanges && probe.totalBytes >= 4L * 1024L * 1024L) clampedThreads else 1
                 cachedFinalUrl = probe.finalUrl
                 cachedTotalBytes = probe.totalBytes
+                if (cachedExpectedSha256.isBlank() && cachedAutoVerifySha256) {
+                    val siblingSha = probeSiblingSha256Sidecar(probe.finalUrl, cleanName)
+                    if (!siblingSha.isNullOrBlank()) {
+                        cachedExpectedSha256 = siblingSha
+                        logDl("Auto-discovered sibling SHA-256 sidecar: ${siblingSha.take(16)}…")
+                    }
+                }
                 logDl("Resolved stream: ${probe.finalUrl} (${UsbGadgetEngine.formatBytes(total)}, range=${probe.acceptsRanges}, ${useThreads}x)")
 
                 val dlDir = stagingDir(context)
@@ -790,13 +1081,19 @@ object FastIsoDownloader {
                 )
                 saveSidecarMeta()
 
+                if (policyPauseOnCellular && !isWifiConnected(context) && probe.acceptsRanges) {
+                    logDl("Cellular active with Wi-Fi Only Guard enabled — pausing until Wi-Fi connects")
+                    pauseInternal("Paused · Waiting for Wi-Fi", autoForWifi = true)
+                    return@launch
+                }
+
                 runDownloadWorkers(useThreads, probe.acceptsRanges)
             } catch (_: CancellationException) {
                 // Handled by pause() or cancel()
             } catch (e: Exception) {
                 saveSidecarMeta()
                 _state.value = null
-                cachedContext?.let { TurboDownloadService.stop(it) }
+                cachedContext?.let { unregisterNetworkGuard(it); TurboDownloadService.stop(it) }
                 logDl("Download failed: ${e.message ?: "Network error"}", isError = true)
                 onError("Download failed: ${e.message ?: "Network error"}")
             }
@@ -894,6 +1191,8 @@ object FastIsoDownloader {
             statusText = "Resuming · $n connections",
             refreshSourceKey = cachedRefreshSourceKey
         )
+        autoPausedForWifiFlag.set(false)
+        registerNetworkGuard(context.applicationContext)
         TurboDownloadService.start(context.applicationContext)
 
         currentJob = scope.launch {
@@ -926,15 +1225,18 @@ object FastIsoDownloader {
             } catch (e: Exception) {
                 saveSidecarMeta()
                 _state.value = null
-                cachedContext?.let { TurboDownloadService.stop(it) }
+                cachedContext?.let { unregisterNetworkGuard(it); TurboDownloadService.stop(it) }
                 onError("Resume failed: ${e.message ?: "Network error"}")
             }
         }
     }
 
-    fun pause() {
+    fun pause() = pauseInternal("Paused", autoForWifi = false)
+
+    private fun pauseInternal(reasonText: String, autoForWifi: Boolean) {
         val cur = _state.value ?: return
         if (!cur.supportsRange || cur.isPaused || cur.isVerifying || cur.isInjectingMultiBoot) return
+        autoPausedForWifiFlag.set(autoForWifi)
         pausedFlag.set(true)
         currentJob?.cancel()
         currentJob = null
@@ -946,7 +1248,7 @@ object FastIsoDownloader {
             isPaused = true,
             speedBytesPerSec = 0L,
             etaSeconds = -1L,
-            statusText = "Paused",
+            statusText = reasonText,
             chunks = pausedChunks
         )
         _state.value = pausedState
@@ -959,6 +1261,12 @@ object FastIsoDownloader {
     fun resume() {
         val cur = _state.value ?: return
         if (!cur.isPaused) return
+        if (policyPauseOnCellular && !isWifiConnected(cachedContext)) {
+            autoPausedForWifiFlag.set(true)
+            _state.value = cur.copy(statusText = "Paused · Waiting for Wi-Fi")
+            return
+        }
+        autoPausedForWifiFlag.set(false)
         pausedFlag.set(false)
         cancelledFlag.set(false)
         val resumedState = cur.copy(isPaused = false, statusText = "Resuming · ${cur.activeThreads} connections")
@@ -990,7 +1298,7 @@ object FastIsoDownloader {
             } catch (e: Exception) {
                 saveSidecarMeta()
                 _state.value = null
-                cachedContext?.let { TurboDownloadService.stop(it) }
+                cachedContext?.let { unregisterNetworkGuard(it); TurboDownloadService.stop(it) }
                 cachedOnError?.invoke("Resume failed: ${e.message ?: "Network error"}")
             }
         }
@@ -1002,6 +1310,8 @@ object FastIsoDownloader {
     }
 
     fun cancel(deleteTemp: Boolean = true) {
+        autoPausedForWifiFlag.set(false)
+        unregisterNetworkGuard(cachedContext)
         cancelledFlag.set(true)
         pausedFlag.set(false)
         currentJob?.cancel()
@@ -1015,7 +1325,7 @@ object FastIsoDownloader {
             cachedRefreshSourceKey = ""
         }
         _state.value = null
-        cachedContext?.let { TurboDownloadService.stop(it) }
+        cachedContext?.let { unregisterNetworkGuard(it); TurboDownloadService.stop(it) }
     }
 
     private suspend fun runDownloadWorkers(threadCount: Int, useRanges: Boolean) {
@@ -1266,10 +1576,29 @@ object FastIsoDownloader {
             checksumStatus = checksumStatus,
             autoMount = cachedAutoMount
         )
+        runCatching {
+            DownloadHistoryStore.record(
+                ctx,
+                DownloadHistoryEntry(
+                    id = "${System.currentTimeMillis()}_${effectiveFileName.hashCode()}",
+                    timestampMs = System.currentTimeMillis(),
+                    title = finalState.title,
+                    fileName = effectiveFileName,
+                    savedPath = injectedMultiBoot ?: effectiveSavedPath,
+                    url = finalState.url,
+                    host = finalState.finalHost.ifBlank { extractHostLabel(cachedFinalUrl.ifBlank { finalState.url }) },
+                    sizeBytes = finalState.totalBytes.coerceAtLeast(totalDownloaded.get()),
+                    computedSha256 = computedHash.orEmpty(),
+                    expectedSha256 = cachedExpectedSha256,
+                    checksumStatusName = checksumStatus.name
+                )
+            )
+        }
         synchronized(chunkLock) { activeChunkRanges.clear() }
         _lastCompletion.value = completion
         _state.value = null
         if (_queue.value.isEmpty()) {
+            unregisterNetworkGuard(ctx)
             TurboDownloadService.stop(ctx)
         }
 
@@ -1285,6 +1614,7 @@ object FastIsoDownloader {
         val nextQueued = _queue.value.firstOrNull()
         if (nextQueued != null && !cancelledFlag.get()) {
             _queue.value = _queue.value.drop(1)
+            persistQueue(ctx)
             val onComp = cachedOnComplete
             val onErr = cachedOnError
             val onLg = cachedOnLog
@@ -1487,6 +1817,7 @@ object FastIsoDownloader {
                                     raf.write(buf, 0, toWrite)
                                     range.cursor.addAndGet(toWrite.toLong())
                                     totalCounter.addAndGet(toWrite.toLong())
+                                    throttleReadBytes(toWrite.toLong())
                                 }
                             }
                         }
@@ -1510,6 +1841,21 @@ object FastIsoDownloader {
                 throw e
             } catch (e: Exception) {
                 if (pausedFlag.get() || cancelledFlag.get()) return
+                if (policyAutoWaitOnDrop && !hasInternetConnectivity(cachedContext)) {
+                    range.status = "Waiting"
+                    range.speedBps = 0L
+                    _state.value = _state.value?.copy(statusText = "Waiting for network reconnect...")
+                    var waitedMs = 0L
+                    while (waitedMs < 120_000L && !pausedFlag.get() && !cancelledFlag.get() && !hasInternetConnectivity(cachedContext)) {
+                        delay(2000L)
+                        waitedMs += 2000L
+                    }
+                    if (pausedFlag.get() || cancelledFlag.get()) return
+                    if (hasInternetConnectivity(cachedContext)) {
+                        attempt = 0
+                        continue
+                    }
+                }
                 attempt++
                 range.status = "Retrying"
                 if (attempt > 5) throw e
@@ -1519,7 +1865,7 @@ object FastIsoDownloader {
         range.status = if (range.cursor.get() > range.end.get()) "Done" else "Paused"
     }
 
-    private fun downloadSingleStream(file: File, totalCounter: AtomicLong) {
+    private suspend fun downloadSingleStream(file: File, totalCounter: AtomicLong) {
         val buf = ByteArray(262_144)
         val conn = openFollowingRedirects(cachedFinalUrl, "GET")
         var written = 0L
@@ -1540,6 +1886,7 @@ object FastIsoDownloader {
                         raf.write(buf, 0, read)
                         written += read.toLong()
                         totalCounter.addAndGet(read.toLong())
+                        throttleReadBytes(read.toLong())
                     }
                 }
             }

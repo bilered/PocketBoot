@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +83,14 @@ data class DecompressConfig(
     val autoMountAfter: Boolean = false
 )
 
+data class CompressConfig(
+    val sourceFile: ImageFile,
+    val outputDir: String,
+    val outputName: String,
+    val level: Int = 3,
+    val deleteSourceAfter: Boolean = false
+)
+
 object CompressedImageEngine {
 
     private const val HOST_FLOOR_BYTES = 256L * 1024L * 1024L
@@ -102,6 +111,11 @@ object CompressedImageEngine {
             low.endsWith(".img.zst") || low.endsWith(".iso.zst") -> CompressedFormat.ZST
             else -> null
         }
+    }
+
+    fun deriveCompressedFileName(fileName: String): String {
+        val leaf = fileName.trim().substringAfterLast('/')
+        return if (leaf.endsWith(".zst", ignoreCase = true)) leaf else "$leaf.zst"
     }
 
     fun deriveOutputFileName(fileName: String): String {
@@ -418,6 +432,275 @@ object CompressedImageEngine {
             Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
             entries.add(LogEntry(ts, "decompress", "Error: ${e.message}", true))
             ActionResult(false, "Decompression failed: ${e.message ?: "Unexpected error"}", entries = entries)
+        }
+    }
+
+    suspend fun compressImageToZst(
+        context: Context,
+        config: CompressConfig,
+        onProgress: (WindowsBuildProgress) -> Unit
+    ): ActionResult = withContext(Dispatchers.IO) {
+        BuildThermalHelper.resetCancelFlag()
+        val ts = nowTs()
+        val entries = mutableListOf<LogEntry>()
+        val srcPath = UsbGadgetEngine.resolveDirectPath(config.sourceFile.path)
+        val leaf = srcPath.substringAfterLast('/')
+        if (isCompressedImageName(leaf) || leaf.endsWith(".zst", ignoreCase = true)) {
+            return@withContext ActionResult(false, "$leaf is already compressed.", entries = entries)
+        }
+        if (UsbGadgetEngine.getStatus().mountedLunFor(srcPath) != null) {
+            return@withContext ActionResult(false, "$leaf is currently mounted to your PC. Unmount it before archiving.", entries = entries)
+        }
+        val zstdBin = findZstdBinary(context)
+            ?: return@withContext ActionResult(false, "Bundled zstd binary (libzstd.so) is missing on this build.", entries = entries)
+
+        val safeDir = UsbGadgetEngine.resolveDirectPath(config.outputDir).trimEnd('/')
+        val defaultOut = deriveCompressedFileName(leaf)
+        val safeName = UsbGadgetEngine.sanitizeOutputFileName(
+            config.outputName.ifBlank { defaultOut },
+            ".zst",
+            leaf
+        )
+        val outPath = "$safeDir/$safeName"
+        val tmpPath = "$outPath.pb_compress_tmp"
+        if (UsbGadgetEngine.getStatus().mountedLunFor(outPath) != null) {
+            return@withContext ActionResult(false, "$safeName is currently mounted to your PC.", entries = entries)
+        }
+
+        val srcSize = Shell.cmd("stat -c '%s' ${shellQuote(srcPath)} 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull()
+            ?: config.sourceFile.sizeBytes
+        if (srcSize <= 0L) {
+            return@withContext ActionResult(false, "Source file not found or empty: $leaf", entries = entries)
+        }
+        val actualAlloc = config.sourceFile.actualDiskBytes.takeIf { it > 0L } ?: srcSize
+        val rawFree = UsbGadgetEngine.getFreeSpaceBytes(safeDir)
+        val minNeeded = (actualAlloc / 2L).coerceAtLeast(256L * 1024L * 1024L) + HOST_FLOOR_BYTES
+        if (rawFree in 1L until minNeeded) {
+            return@withContext ActionResult(
+                false,
+                "Not enough free phone storage to archive. Need at least ${UsbGadgetEngine.formatBytes(minNeeded)}, have ${UsbGadgetEngine.formatBytes(rawFree)} free.",
+                entries = entries
+            )
+        }
+
+        val clampedLevel = config.level.coerceIn(1, 9)
+        val qTool = shellQuote(zstdBin)
+        val qSrc = shellQuote(srcPath)
+        val qTmp = shellQuote(tmpPath)
+        val qOut = shellQuote(outPath)
+
+        return@withContext runCatching {
+            onProgress(WindowsBuildProgress("Compressing with Zstd (-$clampedLevel)...", leaf, 0.08f, true))
+            entries.add(LogEntry(ts, "compress", "Archiving $leaf -> $safeName (zstd level $clampedLevel)"))
+            Shell.cmd("mkdir -p ${shellQuote(safeDir)} && rm -f $qTmp 2>/dev/null || true").exec()
+
+            val prof = BuildThermalHelper.currentDefaultThermalProfile()
+            val script = """
+                ${BuildThermalHelper.thermalExecPrefix(prof)}
+                ${'$'}THERM_PFX $qTool -$clampedLevel -f -T0 -o $qTmp $qSrc
+            """.trimIndent()
+            val pollJob = launch {
+                while (isActive && !BuildThermalHelper.isBuildCancelled()) {
+                    delay(900L)
+                    val written = Shell.cmd("stat -c '%s' $qTmp 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+                    if (written > 0L) {
+                        val estFrac = if (actualAlloc > 0L) (written.toFloat() / (actualAlloc * 0.65f)).coerceIn(0.08f, 0.90f) else 0.35f
+                        onProgress(
+                            WindowsBuildProgress(
+                                stage = "Compressing with Zstd (-$clampedLevel)...",
+                                detail = "${UsbGadgetEngine.formatBytes(written)} written · $leaf",
+                                progress = estFrac,
+                                isIndeterminate = false
+                            )
+                        )
+                    }
+                }
+            }
+            val res = try {
+                BuildThermalHelper.runIsolatedRootScript(context, "pb_compress", script, trackPid = true)
+            } finally {
+                pollJob.cancel()
+            }
+            if (BuildThermalHelper.isBuildCancelled()) {
+                Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
+                return@withContext ActionResult(false, "Cancelled compression.", entries = entries)
+            }
+            if (!res.isSuccess) {
+                Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
+                val errTail = (res.err + res.out).lastOrNull { it.isNotBlank() } ?: "zstd exited with code ${res.code}"
+                entries.add(LogEntry(ts, "compress", "Compression failed: $errTail", true))
+                return@withContext ActionResult(false, "Compression failed: $errTail", entries = entries)
+            }
+
+            onProgress(WindowsBuildProgress("Finalizing archive...", safeName, 0.92f, false))
+            val compBytes = Shell.cmd("stat -c '%s' $qTmp 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+            if (compBytes < 64L) {
+                Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
+                return@withContext ActionResult(false, "Archive verification failed (empty output).", entries = entries)
+            }
+            val mvRes = Shell.cmd("mv -f $qTmp $qOut").exec()
+            if (!mvRes.isSuccess) {
+                Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
+                return@withContext ActionResult(false, "Could not move archive to $safeName.", entries = entries)
+            }
+
+            UsbGadgetEngine.fixUserStoragePermissions(context, outPath, isDir = false)
+            UsbGadgetEngine.syncMediaStoreFileSize(context, outPath, compBytes)
+            if (config.deleteSourceAfter && UsbGadgetEngine.getStatus().mountedLunFor(srcPath) == null) {
+                Shell.cmd("rm -f $qSrc 2>/dev/null || true").exec()
+            }
+            val pctSaved = if (actualAlloc > 0L) (((actualAlloc - compBytes).coerceAtLeast(0L) * 100L) / actualAlloc).toInt() else 0
+            entries.add(LogEntry(ts, "compress", "Created $safeName (${UsbGadgetEngine.formatBytes(compBytes)}, saved ~$pctSaved%)"))
+            onProgress(WindowsBuildProgress("Archive ready", safeName, 1f, false))
+            ActionResult(
+                success = true,
+                userMessage = "Archived $safeName (${UsbGadgetEngine.formatBytes(compBytes)} · ~$pctSaved% smaller).",
+                createdPath = outPath,
+                entries = entries
+            )
+        }.getOrElse { e ->
+            Shell.cmd("rm -f $qTmp 2>/dev/null || true").exec()
+            entries.add(LogEntry(ts, "compress", e.message ?: "Compression error", true))
+            ActionResult(false, "Compression error: ${e.message}", entries = entries)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CompressImageSheet(
+    sourceFile: ImageFile,
+    defaultDir: String,
+    compressing: Boolean,
+    progress: WindowsBuildProgress,
+    onDismiss: () -> Unit,
+    onCancelCompress: () -> Unit,
+    onStartCompress: (CompressConfig) -> Unit
+) {
+    val context = LocalContext.current
+    val defaultOut = remember(sourceFile.name) { CompressedImageEngine.deriveCompressedFileName(sourceFile.name) }
+    var outputName by remember(sourceFile.path) { mutableStateOf(defaultOut) }
+    var level by remember { mutableStateOf(3) }
+    var deleteSourceAfter by remember(sourceFile.path) { mutableStateOf(false) }
+    var freeBytes by remember(defaultDir) { mutableStateOf(0L) }
+    val hasZstd = remember { CompressedImageEngine.findZstdBinary(context) != null }
+
+    LaunchedEffect(defaultDir) {
+        freeBytes = withContext(Dispatchers.IO) { UsbGadgetEngine.getFreeSpaceBytes(defaultDir) }
+    }
+    val resolvedName = remember(outputName, defaultOut) {
+        UsbGadgetEngine.sanitizeOutputFileName(outputName.ifBlank { defaultOut }, ".zst", sourceFile.name)
+    }
+    val srcAlloc = sourceFile.actualDiskBytes.takeIf { it > 0L } ?: sourceFile.sizeBytes
+    val estNeeded = (srcAlloc / 2L).coerceAtLeast(256L * 1024L * 1024L) + (256L * 1024L * 1024L)
+    val lowSpace = freeBytes in 1L until estNeeded
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!compressing) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = PocketColors.surfaceCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            PocketSheetHeader(
+                icon = Icons.Rounded.FolderOpen,
+                tint = PocketColors.infoBlue,
+                iconBg = PocketColors.infoBlueBg,
+                title = "Archive to .zst",
+                subtitle = "${sourceFile.name} · ${UsbGadgetEngine.formatBytes(srcAlloc)} on disk",
+                subtitleMono = true
+            )
+
+            if (compressing) {
+                Surface(shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.75.dp, PocketColors.accent)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(progress.stage, style = MaterialTheme.typography.titleSmall, color = PocketColors.textPrimary)
+                        if (progress.detail.isNotBlank()) {
+                            Text(progress.detail, style = PocketColors.monoStyle, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (progress.isIndeterminate) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)), color = PocketColors.accent, trackColor = PocketColors.surfaceSubtle)
+                        } else {
+                            LinearProgressIndicator(progress = { progress.progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)), color = PocketColors.accent, trackColor = PocketColors.surfaceSubtle)
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = onCancelCompress,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, PocketColors.danger)
+                ) {
+                    Text("Cancel Compression", color = PocketColors.danger, fontWeight = FontWeight.SemiBold)
+                }
+            } else {
+                if (!hasZstd) {
+                    PocketBanner(Icons.Rounded.WarningAmber, "Bundled zstd binary (libzstd.so) is missing on this build.", PocketColors.danger, PocketColors.dangerBg)
+                }
+                OutlinedTextField(
+                    value = outputName.removeSuffix(".zst"),
+                    onValueChange = { outputName = it.removeSuffix(".zst") + ".zst" },
+                    label = { Text("Archive Filename") },
+                    suffix = { Text(".zst", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PocketColors.accent,
+                        unfocusedBorderColor = PocketColors.border,
+                        focusedContainerColor = PocketColors.surfaceInput,
+                        unfocusedContainerColor = PocketColors.surfaceInput
+                    )
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("Compression Level", trailing = when (level) { 1 -> "Fastest"; 3 -> "Balanced"; else -> "Compact" })
+                    PocketSegmentedControl(
+                        options = listOf(1, 3, 6),
+                        selected = level,
+                        labelFor = { when (it) { 1 -> "Fast (1)"; 3 -> "Balanced (3)"; else -> "Smaller (6)" } },
+                        onSelect = { level = it }
+                    )
+                }
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Delete original after archiving",
+                        subtitle = "Frees ${UsbGadgetEngine.formatBytes(srcAlloc)} once .zst is verified",
+                        checked = deleteSourceAfter,
+                        onCheckedChange = { deleteSourceAfter = it },
+                        activeColor = PocketColors.warning
+                    )
+                }
+                if (lowSpace) {
+                    PocketBanner(Icons.Rounded.WarningAmber, "Need ~${UsbGadgetEngine.formatBytes(estNeeded)} free, have ${UsbGadgetEngine.formatBytes(freeBytes)} free.", PocketColors.danger, PocketColors.dangerBg)
+                }
+                Button(
+                    onClick = {
+                        onStartCompress(
+                            CompressConfig(
+                                sourceFile = sourceFile,
+                                outputDir = defaultDir,
+                                outputName = resolvedName,
+                                level = level,
+                                deleteSourceAfter = deleteSourceAfter
+                            )
+                        )
+                    },
+                    enabled = hasZstd && resolvedName.isNotBlank() && !lowSpace,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                ) {
+                    Text("Archive to $resolvedName", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }

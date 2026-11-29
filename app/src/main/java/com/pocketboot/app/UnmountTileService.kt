@@ -33,7 +33,7 @@ class UnmountTileService : TileService() {
         scope.launch {
             val status = UsbGadgetEngine.getStatus()
             if (status.isAnyMounted) {
-                UsbKeepAliveService.stop(applicationContext); UsbGadgetEngine.unmountImage(null); NotificationHelper.cancel(applicationContext)
+                UsbKeepAliveService.stop(applicationContext); UsbGadgetEngine.unmountImage(null); NotificationHelper.cancel(applicationContext); PocketBootWidgetProvider.requestRefresh(applicationContext)
                 qsTile?.apply { state = Tile.STATE_INACTIVE; label = "PocketBoot"; subtitle = "USB Ejected"; updateTile() }
             } else {
                 val intent = Intent(applicationContext, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }

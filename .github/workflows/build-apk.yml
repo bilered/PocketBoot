@@ -3,6 +3,7 @@ name: Build PocketBoot APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
 permissions:
@@ -43,8 +44,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu autoconf automake libtool pkg-config libgcrypt20-dev gettext autopoint file cmake patch
 
-          # 1. Official Rufus UEFI:NTFS boot partition image
-          curl -fSL "https://raw.githubusercontent.com/pbatard/rufus/master/res/uefi/uefi-ntfs.img" -o app/src/main/assets/uefi-ntfs.img
+          # 1. Official Rufus UEFI:NTFS boot partition image (pinned release tag with master fallback)
+          curl -fSL "https://raw.githubusercontent.com/pbatard/rufus/v4.6/res/uefi/uefi-ntfs.img" -o app/src/main/assets/uefi-ntfs.img || \
+            curl -fSL "https://raw.githubusercontent.com/pbatard/rufus/master/res/uefi/uefi-ntfs.img" -o app/src/main/assets/uefi-ntfs.img
 
           # 2. Official static ARM64 7-Zip (7zzs)
           curl -fSL "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-arm64.tar.xz" -o /tmp/7z-arm64.tar.xz || \
@@ -301,7 +303,7 @@ jobs:
             fi
           ) || echo "::warning::Could not bundle static zstd"
 
-          # 9. Verify ALL 10 bundled static ARM64 binaries and critical boot assets are present and valid
+          # 9. Verify ALL 10 bundled static ARM64 binaries (executable, ARM aarch64, zero dynamic INTERP) & record provenance
           for bin in \
             lib7zzs.so \
             libmkfs_ntfs.so \
@@ -313,14 +315,23 @@ jobs:
             libwimlib_imagex.so \
             libchntpw.so \
             libzstd.so; do
-            test -x "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/$bin"
+            BIN_PATH="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/$bin"
+            test -x "$BIN_PATH"
+            file "$BIN_PATH" | grep -qi "ARM aarch64"
+            if aarch64-linux-gnu-readelf -l "$BIN_PATH" 2>/dev/null | grep -q INTERP; then
+              echo "::error::Bundled binary $bin is dynamically linked (INTERP present)!"
+              exit 1
+            fi
           done
           test -s "$GITHUB_WORKSPACE/app/src/main/assets/uefi-ntfs.img"
           test -s "$GITHUB_WORKSPACE/app/src/main/assets/ventoy/ventoy.disk.img.xz"
 
           ls -lh app/src/main/assets/uefi-ntfs.img app/src/main/jniLibs/arm64-v8a/
           file app/src/main/jniLibs/arm64-v8a/*.so
-          sha256sum app/src/main/jniLibs/arm64-v8a/*.so app/src/main/assets/uefi-ntfs.img
+          {
+            echo "# PocketBoot Native Binary & Asset Provenance (SHA-256)"
+            sha256sum app/src/main/jniLibs/arm64-v8a/*.so app/src/main/assets/uefi-ntfs.img app/src/main/assets/ventoy/ventoy.disk.img.xz
+          } | tee build-provenance.txt
 
       - name: Run Android Lint (Debug)
         run: gradle lintDebug --stacktrace
@@ -331,8 +342,34 @@ jobs:
       - name: Record Debug APK SHA-256
         run: sha256sum app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload APK Artifact
+      - name: Upload Debug APK & Provenance
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: PocketBoot-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            build-provenance.txt
+
+      - name: Build Shrunk Release APK (R8 Verify & Optional Signing)
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > /tmp/pocketboot-release.jks
+            export SIGNING_STORE_FILE=/tmp/pocketboot-release.jks
+            echo "Building SIGNED Release APK (R8 minify + shrinkResources)..."
+          else
+            echo "No signing secrets configured; building UNSIGNED Release APK to verify R8 shrinking..."
+          fi
+          gradle assembleRelease --stacktrace
+          rm -f /tmp/pocketboot-release.jks || true
+          sha256sum app/build/outputs/apk/release/*.apk
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PocketBoot-release-apk
+          path: app/build/outputs/apk/release/*.apk

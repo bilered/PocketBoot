@@ -1,3 +1,99 @@
+## v4.13.0 (Final r2 — Deep Adversarial Recheck Fixes, 2026-11-29)
+- **Fixed Wi-Fi-Only Guard Deadlock & Background-Network False Pauses (`FastIsoDownloader.kt`):**
+  - Switched `ConnectivityManager` watcher from `registerNetworkCallback(NetworkRequest.Builder().build(), cb)` (which fired on background cellular/IMS interfaces even while on Wi-Fi) to `registerDefaultNetworkCallback(cb)` tracking only the active default route.
+  - Moved the initial Wi-Fi-Only Guard pause check to run *after* `stagingFile`, `sidecarFile`, chunk arrays, and `supportsRange` state are initialized so pausing on cellular and auto-resuming on Wi-Fi work cleanly without deadlocking or missing staging files.
+- **Fixed Android 12–16 Home Screen Widget Discovery & Broadcast Security (`AndroidManifest.xml`, `PocketBootWidgetProvider.kt`, `app/proguard-rules.pro`):**
+  - Set `android:exported="true"` on `PocketBootWidgetProvider` with `APPWIDGET_UPDATE` only (required by Android 12+ launchers & Samsung One UI) and routed privileged `ACTION_WIDGET_TOGGLE` / `ACTION_WIDGET_REFRESH` actions through a dedicated `android:exported="false"` `PocketBootWidgetActionReceiver`.
+- **Fixed UI-Thread External XML Preview I/O & Validation Fail-Fast (`WindowsCustomization.kt`, `WindowsImageBuilder.kt`):**
+  - Loaded external `autounattend.xml` preview content asynchronously on `Dispatchers.IO` instead of synchronously inside Compose `remember {}`, and added fail-fast validation in `WindowsImageBuilder` so invalid external XML files return a clear error before patching `boot.wim`.
+- **OTG Read-Only Backup & Zstd Compression Polish (`OtgUsbFlasher.kt`, `CompressedImageEngine.kt`):**
+  - Passed `allowReadOnly = true` through `verifyPhysicalOtgDisk()` for read-only USB cloning and added live byte-written progress polling during `.img` → `.img.zst` compression.
+
+## v4.13.0 (Final — Wave 6 & Whole-App Audit Fixes, 2026-11-29) — R8 Release Pipeline, Strict ARM64 Binary Verification & Pre-Push Bug Fixes
+- **Pre-Push Whole-App Static & Runtime Audit Fixes (Waves 1–5):**
+  - **Fixed `CompressedImageEngine.kt` (`compressImageToZst`):** Updated `BuildThermalHelper.runIsolatedRootScript(context, "pb_compress", script, trackPid = true)` to pass the full 4-argument signature with PID cancellation tracking.
+  - **Fixed `DriverPackManager.kt` (`DriverPackMultiSelectorSection` & `DriverPackManagerSheet`):** Fixed `PocketStatusBadge` parameter names (`tint` / `background`) and added detected architecture reporting to `importPackFromArchive()`.
+  - **Fixed `FastIsoDownloader.kt`:** Ensured `unregisterNetworkGuard()` runs on all error/failure `TurboDownloadService.stop()` paths so `ConnectivityManager.NetworkCallback` never leaks.
+  - **Fixed `WindowsCustomization.kt` (`loadValidatedExternalXml`):** Added root `Shell.cmd` read fallback (capped at `512 KB`) for Android 13–15 scoped storage paths and moved XML validation inside `withContext(Dispatchers.IO)` in `LaunchedEffect`.
+  - **Fixed `OtgFlasherUi.kt`:** Made progress warning text and cancel button label context-aware (`"Cancel Backup"` / `"while cloning"`) during read-only OTG USB backups.
+- **6A — Supply-Chain Verification, R8 Shrinking & Signed Release Pipeline (`.github/workflows/build-apk.yml`, `app/build.gradle.kts`, `app/proguard-rules.pro`):**
+  - Enabled `isMinifyEnabled = true` and `isShrinkResources = true` on `release`, expanded `proguard-rules.pro` to preserve all manifest receivers, services, tile service, widget provider, and `PocketBootViewModel`, and added optional environment-driven release signing.
+  - Hardened `build-apk.yml` to trigger on `v*` tags, pin Rufus `uefi-ntfs.img` to release tag `v4.6` (with `master` fallback), assert every one of the 10 bundled tools is a static `ARM aarch64` ELF with zero `INTERP`, export `build-provenance.txt` SHA-256 sums, and build + upload both Debug and R8-shrunk Release APKs.
+- **6B — Final Regression Suite & Living Docs (`Wave9FeaturesTest.kt`, `TODO.md`, `KNOWN_ISSUES.md`, `CHANGELOG.md`, `PROGRESS.md`):**
+  - Added `Wave9FeaturesTest.kt` (bringing total to 12 JVM JUnit suites) covering backup round-trip + productKey exclusion, generic setup key validation, Driver Pack path arch detection, Ventoy CLI/gfxmode/pruned-default handling, Image Loop Explorer sanitizer edge cases, Storage Hygiene zero-state, and LUN 1 widget state.
+
+## v4.13.0 (Wave 5, 2026-11-29) — Slim Single-Edition Windows Builder, External XML + Product Key, Ventoy Theme Studio & OTG USB Cloner/Backup
+- **5A — Slim Single-Edition Windows USB Builder (`WindowsImageBuilder.kt`, `OtgFlasherUi.kt`):**
+  - Added optional **"Trim to Selected Edition Only"** toggle (`trimToSelectedEdition`) when a single Windows edition is pre-selected in both Virtual Windows USB Builder and OTG Direct Windows Mode.
+  - Exports only the selected edition index via bundled `libwimlib_imagex.so` (`export <src> <idx> <dst> --compress=LZX`), automatically remaps `Autounattend.xml` to index `1` for the trimmed WIM, and falls back safely to the full multi-edition image if unavailable.
+- **5B — External `autounattend.xml` Importer & Optional Product Key (`WindowsCustomization.kt`, `WindowsImageBuilder.kt`, `VentoyImageBuilder.kt`):**
+  - Added external `autounattend.xml` file import (`<= 512 KB`, XXE-disabled `DocumentBuilderFactory`, `<unattend>` root validation) honored by Preview XML, Windows USB Builder, and Ventoy Multi-Boot.
+  - Added optional local-only **Product Key** input (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX` validation) with safe generic setup-only edition key chips (**Home**, **Pro**, **Pro Workstation**) clearly labeled as non-activating and excluded from JSON backup exports.
+- **5C — Ventoy Visual Boot-Menu & Theme Studio (`VentoyThemeCatalog.kt`, `VentoyManagerUi.kt`):**
+  - Added **Minimal Blue** GRUB theme preset alongside Stock, Dark Emerald, and AMOLED Cyan, rendered with live Canvas mini boot-menu preview cards.
+  - Added **Display Mode** (`GUI`/`CLI`), **Resolution (`gfxmode`)** (`Auto`/`1080p`/`720p`/`Max`), **Boot Menu Timeout slider (`0–60 s`)**, and **Default Boot ISO** (`VTOY_DEFAULT_IMAGE`) controls preserving all existing `ventoy.json` sections.
+- **5D — OTG USB Drive Cloner / Backup (`OtgUsbFlasher.kt`, `OtgFlasherUi.kt`, `UsbBuildService.kt`, `MainActivity.kt`):**
+  - Added 5th OTG mode (**Backup / Clone USB**) reusing Layer 10 physical USB identity verification strictly in **read-only** mode (`dd if=<usb>` — zero writes to USB).
+  - Supports raw sparse `.img` or streaming Zstd `.img.zst` backup with upfront phone free-space check, disconnect watchdog, cancellation cleanup, optional post-backup SHA-256 computation, and automatic Drives library addition.
+
+## v4.13.0 (Wave 4, 2026-11-29) — Image Loop Explorer Pro, Driver Pack `.inf` Arch Validator & 2×1 Home Screen Widget
+- **4A — Image Loop Explorer: Rename, Batch Multi-Select & Text/Config Viewer (`ImageLoopExplorer.kt`):**
+  - Added `renameEntry()` (blocks `/`, `\`, `..`, illegal FAT/NTFS chars, and collisions; supports case-only renames safely) with a Material 3 **Rename Inside Image** bottom sheet.
+  - Added long-press batch multi-select inside `ImageExplorerSheet` for bulk **Export** and bulk **Delete** (single confirmation).
+  - Added a read-only copyable (`SelectionContainer` + 1-tap **Copy**) **Text/Config Viewer** (`<= 512 KB`, UTF-8 / binary NUL guard) for inspecting `autounattend.xml`, `ventoy.json`, `grub.cfg`, `persistence.conf`, and `PocketBoot_Setup.log` directly inside any `.img`.
+- **4B — Driver Pack `.inf` & Architecture Validator (`DriverPackManager.kt`, `WindowsImageBuilder.kt`, `OtgFlasherUi.kt`):**
+  - Added `DriverPackManager.detectArchitectureFromInfContent()` and `isArchMismatch()` scanning `.inf` headers (`NTamd64`, `NTARM64`, `NTx86`) and folder paths to classify packs as `x64`, `ARM64`, `x86`, `x64 + ARM64`, or `Universal`.
+  - Displayed architecture badges and explicit warnings when a pack has `0` `.inf` files or mismatches the selected Windows ISO architecture in `WindowsImageBuilder` and `OtgFlasherUi`.
+- **4C — 2×1 Home Screen AppWidget (`PocketBootWidgetProvider.kt`, `res/layout/widget_pocketboot.xml`, `res/xml/pocketboot_widget_info.xml`, `AndroidManifest.xml`, `PocketBootViewModel.kt`, `NotificationHelper.kt`, `UnmountTileService.kt`):**
+  - Added a compact 2×1 Home Screen widget showing live LUN 0/1 mount status and drive filename, with a 1-tap **Eject** action when mounted, **Mount** when a Favorite Quick-Mount drive is set, or **Open** when idle.
+  - Auto-refreshes widget state on every mount/unmount from the app, notification action, or Quick Settings tile.
+
+## v4.13.0 (Wave 3, 2026-11-29) — Resilient Downloader (Wi-Fi Guard, Auto-Wait, Bandwidth Cap), History Ledger, Queue Priority & Share-to-PocketBoot
+- **3A — Wi-Fi-Only Guard, Auto-Wait on Network Drop & Bandwidth Limiter (`AndroidManifest.xml`, `AppPrefs.kt`, `FastIsoDownloader.kt`, `DownloadsScreen.kt`, `SettingsScreen.kt`):**
+  - Added `ACCESS_NETWORK_STATE` permission and persisted/backed-up `pauseDownloadOnCellular`, `autoWaitOnNetworkDrop`, and `downloadSpeedLimitMbSec` (`Unlimited`, `5`, `10`, `20 MB/s`).
+  - Added live `ConnectivityManager.NetworkCallback` watcher in `FastIsoDownloader` that auto-pauses with `"Paused · Waiting for Wi-Fi"` when switching off Wi-Fi and auto-resumes when Wi-Fi returns.
+  - Added 120-second clean reconnect backoff in chunk workers when internet connectivity drops unexpectedly, plus a shared token-bucket byte-rate throttle across all workers.
+  - Upgraded `DownloadsScreen` **Turbo Settings** to a Material 3 `ModalBottomSheet` matching `SettingsScreen`, exposing Connections, Bandwidth Limit, Wi-Fi Only Guard, Auto-Wait, and Auto-Verify SHA-256.
+- **3B — Queue Priority, Duplicate ISO Warning & Auto-Fetch `.sha256` Sidecars (`FastIsoDownloader.kt`, `DownloadsScreen.kt`, `PocketBootViewModel.kt`, `MainActivity.kt`):**
+  - Added `moveQueueItemUp()` / `moveQueueItemToTop()` and 1-tap priority promotion on queued downloads.
+  - Added duplicate-ISO detection before starting catalog/direct/shared downloads (warns with existing folder + size before re-downloading).
+  - Added automatic sibling `.sha256` sidecar probing (3 s timeout, HTTPS-safe, 64 KB cap, GNU/BSD/single-hash parser) for direct URLs without an embedded checksum.
+- **3C — Persistent Download History & SHA-256 Ledger (`DownloadHistoryStore.kt`, `FastIsoDownloader.kt`, `DownloadsScreen.kt`):**
+  - Atomically logs up to 100 completed transfers (`download_history.json`) with timestamps, hosts, sizes, and hashes; added a **History** sheet in `DownloadsScreen` with 1-tap **Re-Verify SHA-256**, **Copy Hash**, **Re-Download**, and **Clear**.
+- **3D — Share-to-PocketBoot (`AndroidManifest.xml`, `DownloadHistoryStore.kt`, `MainActivity.kt`):**
+  - Added `ACTION_SEND` (`text/plain`) intent support to extract shared `http(s)://` links straight into a pre-filled **Download Shared Link** bottom sheet, and `ACTION_VIEW` support for `.iso`/`.img` files to add and open them directly in PocketBoot.
+
+## v4.13.0 (Wave 2, 2026-11-29) — Zero-Toast Sheet-First UX, Drives Batch Multi-Select, USB Safety Controls, Storage Hygiene & Zstd Archiver
+- **2A — Zero `Toast.makeText` & Sheet-First Consistency:**
+  - Eliminated all `13` remaining `Toast.makeText` calls across `BrowseAndBrowserSheets`, `DiagnosticsSheet`, `DownloadScreen`, `DownloadsScreen`, `MountAndInfoSheets`, `OtgFlasherUi`, `WindowsCustomization`, `WindowsDownloadSheet`, and `WindowsImageBuilder` (replaced with unified Snackbar callbacks or inline `Copied!` button/banner feedback).
+  - Converted rich input/picker `AlertDialog`s (**Add Scan Folder**, **Custom Accent**, **Turbo Settings**, **Pre-Select Edition**, **Add ISO to Multi-Boot**, and **Save Unified Preset**) to Material 3 `ModalBottomSheet`s while keeping short destructive confirmations as `AlertDialog`.
+- **2B — Drives Batch Multi-Select & Sparse Size Pill (`HomeScreen.kt`, `PocketBootViewModel.kt`, `MainActivity.kt`):**
+  - Long-pressing any Drives card enters multi-select mode with bulk **Hide**, bulk **Delete** (single confirmation showing file count & real bytes, auto-skipping mounted drives), and bulk **Copy to Multi-Boot**.
+  - Added a `Sparse` pill beside real-vs-virtual disk sizes on sparse `.img` cards and a free-space **Storage Hygiene** shortcut in the Drives header.
+- **2C — Boot Readiness Verifier Everywhere (`BrowseAndBrowserSheets.kt`, `MountAndInfoSheets.kt`):**
+  - Extended the live **Boot Readiness** checklist (`Partition Scheme`, `Filesystem`, `UEFI x64`, `ARM64`, `BIOS`) into Root File Browser's File Info dialog alongside Drives File Info.
+- **2D — USB BIOS Compatibility, Active-Transfer Eject Guard, 1-Tap RO↔RW Remount & Cable Speed Diagnostic (`AppPrefs.kt`, `UsbGadgetEngine.kt`, `HomeScreen.kt`, `SettingsScreen.kt`, `DiagnosticsSheet.kt`):**
+  - Added **BIOS Compatibility Profile** setting (persisted + JSON backup round-trip) that writes a standard `Generic Flash Disk` SCSI inquiry string on supported ConfigFS kernels.
+  - Added an **Active-Transfer Eject Guard** warning dialog in `ConnectionStatusCard` whenever the PC is actively reading/writing (`pcReadingActive || ioBytesPerSec >= 1024L`).
+  - Added 1-tap **RO → RW / RW → RO** remount pills on mounted `.img` hero cards (LUN 0 & LUN 1; blocked for ISO/CD-ROMs).
+  - Added a dedicated **USB-C Cable & Link Speed** diagnostic check in `Pre-Flight Diagnostics` distinguishing SuperSpeed (USB 3.x), High-Speed (USB 2.0), and disconnected/charge-only links.
+- **2E — Storage Hygiene Dashboard & 1-Tap `.img` → `.img.zst` Archiver (`StorageHygieneSheet.kt`, `CompressedImageEngine.kt`, `UsbBuildService.kt`, `MountAndInfoSheets.kt`, `SettingsScreen.kt`):**
+  - Added **Storage Hygiene Dashboard** breaking down real vs. virtual sparse usage across ISOs, `.img` drives, compressed archives, Driver Packs, and temp cache with 1-tap **Clean Orphan Temp** and **Reclaim Sparse Space (All Unmounted Multi-Boot Drives)**.
+  - Added `CompressedImageEngine.compressImageToZst()` + `UsbBuildKind.COMPRESS` + `CompressImageSheet` using bundled `libzstd.so` (levels 1/3/6, free-space guard, atomic rename, optional source delete) accessible from File Info → **Archive / Compress to .zst**.
+
+## v4.13.0 (Wave 1, 2026-11-29) — Architecture Refactor (`PocketBootViewModel` + Monolith Splits), Stability Fixes & Test Coverage
+- **Version Bump (`versionCode = 44`, `versionName = "4.13.0"`):** Updated `app/build.gradle.kts` (adding `androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7`) and synced runtime version strings across `SettingsScreen.kt`, `DiagnosticsSheet.kt`, `FastIsoDownloader.kt`, and `WindowsCustomization.kt`.
+- **Stability & Race-Condition Fixes (`FastIsoDownloader.kt`, `ImageLoopExplorer.kt`):**
+  - Fixed `FastIsoDownloader.scanPendingResumableDownloads()` legacy `autoMount` fallback from `true` to `false`.
+  - Added atomic persistent download queue (`download_queue.json` via `writeSidecarAtomically`) with `initQueue()`, `encodeQueueJson()`, and `parseQueueJson()` so queued ISOs survive app restarts.
+  - Serialized `ImageLoopExplorer.openSession()`, `closeSession()`, and `closeSessionAsync()` through a singleton `Mutex` + `SupervisorJob` cleanup scope to prevent loop-device race conditions on rapid close/reopen.
+- **`PocketBootViewModel` & Monolith Extraction (`PocketBootViewModel.kt`, `MainActivity.kt`, `HomeScreen.kt`, `MountAndInfoSheets.kt`, `VentoyBuilderUi.kt`, `VentoyManagerUi.kt`, `OtgFlasherUi.kt`):**
+  - Lifted core app state (`settings`, `status`, `images`, `isoTypes`, `logs`, `busy`, `refreshingDrives`, storage metrics, resumables count) and mount/unmount/rename/delete/download orchestration out of `MainActivity.kt` into `PocketBootViewModel` (`StateFlow` + `SharedFlow` feedback events).
+  - Split `MainActivity.kt` (4,232 LOC -> ~1,520 LOC) by extracting `HomeScreen.kt` and `MountAndInfoSheets.kt`.
+  - Separated Compose UI from root shell engines by extracting `VentoyBuilderUi.kt` and `VentoyManagerUi.kt` from `VentoyImageBuilder.kt` (4,191 LOC -> 2,361 LOC) and `OtgFlasherUi.kt` from `OtgUsbFlasher.kt` (1,929 LOC -> 895 LOC).
+- **New Unit Tests (`Wave8HardeningTest.kt`, `BuildThermalHelper.kt`, `WindowsDirectCatalog.kt`):**
+  - Added 4 JUnit suites testing `BuildThermalHelper.computeCpuMasksFromFreqPairs()`, `WindowsDirectCatalog.parseReleaseTable()` / `groupReleases()`, `LinkWatchdogTracker` & `UsbBuildManager` lifecycle transitions, and `FastIsoDownloader` persistent queue JSON serialization & deduplication.
+
 ## v4.12.0 (r9, 2026-11-29) — Post-r8 Deep Recheck Fixes (Smooth Drag-to-Trash, Safe Edition Inspection Locks & Visual Polish)
 - **Fixed Preset Drag-to-Trash Feedback-Loop Jitter (`WindowsCustomization.kt`):** Moved `.pointerInput(preset.name)` ahead of `.graphicsLayer { translationX; translationY; scaleX; scaleY }` (removing `.offset` before `.pointerInput`) so dragged chips glide smoothly under the finger without oscillating, added `LaunchedEffect(presets)` stale-hover cleanup, and added long-press info sheets to the remaining 4 Windows switches (`Create Local Admin`, `Full OOBE Skip`, `CA 2023`, `SkuSiPolicy`).
 - **Guaranteed Edition Inspection Unlocks (`WindowsImageBuilder.kt`, `OtgUsbFlasher.kt`):** Wrapped `inspectingEditions`, `winLoadingEditions`, and `linuxProbingIso` in `try / finally` blocks so unexpected ISO read failures can never leave the Build / Flash CTA stuck disabled.

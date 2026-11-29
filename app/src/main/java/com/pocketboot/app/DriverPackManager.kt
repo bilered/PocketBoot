@@ -81,7 +81,8 @@ data class DriverPackItem(
     val infCount: Int,
     val fileCount: Int,
     val sizeBytes: Long,
-    val category: DriverPackCategory
+    val category: DriverPackCategory,
+    val detectedArch: String = "Universal"
 )
 
 object DriverPackManager {
@@ -121,6 +122,47 @@ object DriverPackManager {
         return clean.ifBlank { "driver_pack" }
     }
 
+    fun detectArchitectureFromInfContent(infHeaders: String, filePaths: List<String> = emptyList()): String {
+        val headerLow = infHeaders.lowercase(Locale.US)
+        val pathLow = filePaths.joinToString(" ").lowercase(Locale.US)
+        val hasX64 = headerLow.contains("ntamd64") || headerLow.contains("amd64") ||
+            Regex("""(^|[/\\_\-\s])(x64|amd64|win64)([/\\_\-\s.]|$)""").containsMatchIn(pathLow)
+        val hasArm64 = headerLow.contains("ntarm64") || headerLow.contains("arm64") ||
+            Regex("""(^|[/\\_\-\s])(arm64|aarch64)([/\\_\-\s.]|$)""").containsMatchIn(pathLow)
+        val hasX86 = headerLow.contains("ntx86") ||
+            Regex("""(^|[/\\_\-\s])(x86|i386|win32)([/\\_\-\s.]|$)""").containsMatchIn(pathLow)
+        val arches = buildList {
+            if (hasX64) add("x64")
+            if (hasArm64) add("ARM64")
+            if (hasX86) add("x86")
+        }
+        return when {
+            arches.isEmpty() -> "Universal"
+            arches.size == 1 -> arches.first()
+            else -> arches.joinToString(" + ")
+        }
+    }
+
+    fun isArchMismatch(packArch: String, targetWindowsArch: String?): Boolean {
+        val target = targetWindowsArch?.trim()?.lowercase(Locale.US).orEmpty()
+        if (target.isEmpty() || packArch.equals("Universal", ignoreCase = true)) return false
+        val normTarget = when {
+            target.contains("arm64") || target.contains("aarch64") -> "arm64"
+            target.contains("x86") || target.contains("32") -> "x86"
+            target.contains("amd64") || target.contains("x64") || target.contains("64") -> "x64"
+            else -> return false
+        }
+        return !packArch.lowercase(Locale.US).contains(normTarget)
+    }
+
+    private fun inspectPackArch(dirPath: String, relPaths: List<String>): String {
+        val qDir = shellQuote(dirPath)
+        val headerLines = Shell.cmd(
+            "find $qDir -type f -iname '*.inf' 2>/dev/null | head -n 30 | while IFS= read -r f; do grep -Ehi 'NT(amd64|arm64|x86)' \"${'$'}f\" 2>/dev/null | head -n 6; done"
+        ).exec().out
+        return detectArchitectureFromInfContent(headerLines.joinToString("\n"), relPaths)
+    }
+
     fun detectCategory(packName: String, infFileNames: List<String>): DriverPackCategory {
         val hay = (listOf(packName) + infFileNames).joinToString(" ").lowercase(Locale.US)
         return when {
@@ -146,11 +188,13 @@ object DriverPackManager {
             val name = dir.substringAfterLast('/').trim()
             if (name.isEmpty() || name.startsWith(".")) return@mapNotNull null
             val qDir = shellQuote(dir)
-            val infNames = Shell.cmd("find $qDir -type f -iname '*.inf' 2>/dev/null")
-                .exec().out.map { it.trim().substringAfterLast('/') }.filter { it.isNotEmpty() }
+            val infPaths = Shell.cmd("find $qDir -type f -iname '*.inf' 2>/dev/null")
+                .exec().out.map { it.trim() }.filter { it.isNotEmpty() }
+            val infNames = infPaths.map { it.substringAfterLast('/') }
             val fileCount = Shell.cmd("find $qDir -type f 2>/dev/null | wc -l")
                 .exec().out.firstOrNull()?.trim()?.toIntOrNull() ?: 0
             val sizeBytes = UsbGadgetEngine.queryDirSizeBytes(dir)
+            val arch = if (infPaths.isNotEmpty()) inspectPackArch(dir, infPaths + name) else "Universal"
             DriverPackItem(
                 id = name,
                 name = name.replace('_', ' '),
@@ -158,7 +202,8 @@ object DriverPackManager {
                 infCount = infNames.size,
                 fileCount = fileCount,
                 sizeBytes = sizeBytes,
-                category = detectCategory(name, infNames)
+                category = detectCategory(name, infNames),
+                detectedArch = arch
             )
         }
     }
@@ -217,7 +262,8 @@ object DriverPackManager {
         }
         UsbGadgetEngine.fixUserStoragePermissions(context, libDir, isDir = true)
         UsbGadgetEngine.fixUserStoragePermissions(context, dst, isDir = true)
-        ActionResult(true, "Imported driver pack '$slug' ($infCount .inf file(s), ${UsbGadgetEngine.formatBytes(srcSize)}).")
+        val detArch = inspectPackArch(dst, listOf(slug))
+        ActionResult(true, "Imported driver pack '$slug' ($infCount .inf · $detArch, ${UsbGadgetEngine.formatBytes(srcSize)}).")
     }
 
     suspend fun importPackFromArchive(
@@ -291,7 +337,8 @@ object DriverPackManager {
             }
             UsbGadgetEngine.fixUserStoragePermissions(context, libDir, isDir = true)
             UsbGadgetEngine.fixUserStoragePermissions(context, dst, isDir = true)
-            ActionResult(true, "Imported driver pack '$slug' ($infCount .inf file(s), ${UsbGadgetEngine.formatBytes(stageSize)}).")
+            val detArch = inspectPackArch(dst, listOf(slug))
+            ActionResult(true, "Imported driver pack '$slug' ($infCount .inf · $detArch, ${UsbGadgetEngine.formatBytes(stageSize)}).")
         } finally {
             Shell.cmd("rm -rf $qStage 2>/dev/null || true").exec()
         }
@@ -314,7 +361,8 @@ fun DriverPackMultiSelectorSection(
     packs: List<DriverPackItem>,
     selectedPackDirs: Set<String>,
     onTogglePack: (String) -> Unit,
-    onOpenManager: () -> Unit
+    onOpenManager: () -> Unit,
+    targetArch: String? = null
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -352,11 +400,25 @@ fun DriverPackMultiSelectorSection(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     packs.forEach { pack ->
                         val checked = pack.dirPath in selectedPackDirs
+                        val archMismatch = DriverPackManager.isArchMismatch(pack.detectedArch, targetArch)
+                        val noInf = pack.infCount <= 0
+                        val hasWarn = noInf || (checked && archMismatch)
                         Surface(
                             modifier = Modifier.fillMaxWidth().bounceClick { onTogglePack(pack.dirPath) },
                             shape = RoundedCornerShape(9.dp),
-                            color = if (checked) PocketColors.accentBg else PocketColors.surfaceCard,
-                            border = BorderStroke(if (checked) 1.25.dp else 0.5.dp, if (checked) PocketColors.accent else PocketColors.border)
+                            color = when {
+                                hasWarn -> PocketColors.warningBg
+                                checked -> PocketColors.accentBg
+                                else -> PocketColors.surfaceCard
+                            },
+                            border = BorderStroke(
+                                if (checked || hasWarn) 1.25.dp else 0.5.dp,
+                                when {
+                                    hasWarn -> PocketColors.warning
+                                    checked -> PocketColors.accent
+                                    else -> PocketColors.border
+                                }
+                            )
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -369,12 +431,30 @@ fun DriverPackMultiSelectorSection(
                                     tint = if (checked) PocketColors.accent else PocketColors.textMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(pack.name, style = MaterialTheme.typography.labelMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(
+                                            pack.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = PocketColors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        PocketStatusBadge(
+                                            text = pack.detectedArch,
+                                            tint = if (archMismatch) PocketColors.warning else PocketColors.infoBlue,
+                                            background = if (archMismatch) PocketColors.warningBg else PocketColors.infoBlueBg
+                                        )
+                                    }
                                     Text(
-                                        "${pack.category.label} · ${pack.infCount} .inf · ${UsbGadgetEngine.formatBytes(pack.sizeBytes)}",
+                                        when {
+                                            noInf -> "0 .inf files found — extract driver installer first"
+                                            archMismatch -> "Arch mismatch (${pack.detectedArch} vs $targetArch) · ${pack.infCount} .inf"
+                                            else -> "${pack.category.label} · ${pack.infCount} .inf · ${UsbGadgetEngine.formatBytes(pack.sizeBytes)}"
+                                        },
                                         fontSize = 11.sp,
-                                        color = PocketColors.textSecondary,
+                                        color = if (noInf || archMismatch) PocketColors.warning else PocketColors.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -515,9 +595,24 @@ fun DriverPackManagerSheet(
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(pack.name, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            pack.name,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = PocketColors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        PocketStatusBadge(
+                                            text = pack.detectedArch,
+                                            tint = if (pack.infCount == 0) PocketColors.warning else PocketColors.infoBlue,
+                                            background = if (pack.infCount == 0) PocketColors.warningBg else PocketColors.infoBlueBg
+                                        )
+                                    }
                                     Text(
-                                        "${pack.category.label} · ${pack.infCount} .inf (${pack.fileCount} files) · ${UsbGadgetEngine.formatBytes(pack.sizeBytes)}",
+                                        if (pack.infCount == 0) "0 .inf files (extract .exe installer first) · ${pack.fileCount} files"
+                                        else "${pack.category.label} · ${pack.infCount} .inf (${pack.fileCount} files) · ${UsbGadgetEngine.formatBytes(pack.sizeBytes)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (pack.infCount == 0) PocketColors.warning else PocketColors.textSecondary,
                                         maxLines = 1,

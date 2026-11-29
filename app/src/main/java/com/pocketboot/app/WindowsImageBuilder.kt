@@ -1,7 +1,9 @@
 package com.pocketboot.app
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,7 +36,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +80,7 @@ data class WindowsBuildConfig(
     val isoFile: ImageFile, val outputDir: String, val outputName: String,
     val scheme: PartitionScheme = PartitionScheme.GPT,
     val selectedEditionIndex: Int? = null, val selectedEditionName: String? = null,
+    val trimToSelectedEdition: Boolean = false,
     val osKind: WindowsOsKind = WindowsOsKind.WIN11, val arch: String = "amd64",
     val experience: WindowsExperienceConfig = WindowsExperienceConfig(),
     val winUtil: WinUtilTweaksConfig = WinUtilTweaksConfig(),
@@ -284,12 +285,13 @@ object WindowsImageBuilder {
         includeWindowsPePass: Boolean = true,
         uiLang: String = "",
         hasSpecializeScript: Boolean = config.experience.needsSpecializeScript() || config.winUtil.hasAnyActive(),
-        includeLabConfigInPe: Boolean = true
+        includeLabConfigInPe: Boolean = true,
+        effectiveEditionIndex: Int? = config.selectedEditionIndex
     ): String = WindowsCustomizationEngine.generateAutounattendXml(
         experience = config.experience,
         winUtil = config.winUtil,
         arch = config.arch,
-        selectedEditionIndex = config.selectedEditionIndex,
+        selectedEditionIndex = effectiveEditionIndex,
         hasSpecializeScript = hasSpecializeScript,
         hasOemUpdates = false,
         includeWindowsPePass = includeWindowsPePass,
@@ -843,8 +845,52 @@ object WindowsImageBuilder {
             // - Unattended WinPE Mode (pre-selected edition or Skip OOBE): patch LabConfig + inject
             //   /Autounattend.xml into boot.wim Index 2 in ONE wimlib-imagex update call (no double rewrite,
             //   no duplicate Panther/unattend.xml conflict).
+            var effectiveEditionIndexForXml: Int? = config.selectedEditionIndex
+            if (config.trimToSelectedEdition && config.selectedEditionIndex != null && wimBin != null && installWimCandidate.isNotBlank() && !installWimCandidate.endsWith(".swm", ignoreCase = true)) {
+                val edIdx = config.selectedEditionIndex
+                onProgress(WindowsBuildProgress("Trimming to single edition...", config.selectedEditionName ?: "Index #$edIdx", 0.80f, true))
+                val trimmedDst = "$sourcesDir/install_trimmed.wim"
+                val finalWimDst = "$sourcesDir/install.wim"
+                val qWimTool = shellQuote(wimBin)
+                val qSrcWim = shellQuote(installWimCandidate)
+                val qTrimDst = shellQuote(trimmedDst)
+                val qFinalDst = shellQuote(finalWimDst)
+                val prof = BuildThermalHelper.currentDefaultThermalProfile()
+                val trimScript = """
+                    ${BuildThermalHelper.thermalExecPrefix(prof)}
+                    rm -f $qTrimDst 2>/dev/null || true
+                    ${'$'}THERM_PFX $qWimTool export $qSrcWim $edIdx $qTrimDst --compress=LZX 2>&1
+                """.trimIndent()
+                val trimRes = BuildThermalHelper.runIsolatedRootScript(context, "winusb_trim_ed", trimScript, trackPid = true)
+                if (!isActive || BuildThermalHelper.isBuildCancelled()) {
+                    Shell.cmd("rm -f $qTrimDst 2>/dev/null || true").exec()
+                    cleanup(deletePartial = true)
+                    return@withContext ActionResult(false, "Build cancelled.", entries = entries)
+                }
+                val trimBytes = Shell.cmd("stat -c '%s' $qTrimDst 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+                if (trimRes.isSuccess && trimBytes >= 64L * 1024L * 1024L) {
+                    val origBytes = Shell.cmd("stat -c '%s' $qSrcWim 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
+                    Shell.cmd("rm -f $qSrcWim && mv -f $qTrimDst $qFinalDst").exec()
+                    effectiveEditionIndexForXml = 1
+                    val savedTxt = if (origBytes > trimBytes) " (saved ${UsbGadgetEngine.formatBytes(origBytes - trimBytes)})" else ""
+                    entries.add(LogEntry(ts, "win-build", "Trimmed install image to edition #$edIdx -> index 1 (${UsbGadgetEngine.formatBytes(trimBytes)}$savedTxt)"))
+                } else {
+                    Shell.cmd("rm -f $qTrimDst 2>/dev/null || true").exec()
+                    entries.add(LogEntry(ts, "win-build", "Single-edition trim skipped (wimlib fallback); kept full multi-edition image.", false))
+                }
+            }
+
+            if (config.experience.externalUnattendXmlPath.isNotBlank()) {
+                val (extBody, extErr) = WindowsCustomizationEngine.loadValidatedExternalXml(config.experience.externalUnattendXmlPath)
+                if (extBody.isNullOrBlank()) {
+                    cleanup(deletePartial = true)
+                    return@withContext ActionResult(false, "External autounattend.xml failed validation: ${extErr ?: "unreadable file"}", entries = entries)
+                }
+            }
             val chntpwBin = findBundledBinary(context, "libchntpw.so", listOf("chntpw", "reged"))
-            val wantsUnattendedWinPe = (config.selectedEditionIndex != null)
+            val wantsUnattendedWinPe = (effectiveEditionIndexForXml != null) ||
+                config.experience.externalUnattendXmlPath.isNotBlank() ||
+                config.experience.validatedProductKey != null
             val needScripts = config.experience.needsSpecializeScript() || config.winUtil.hasAnyActive()
             val langIniPath = Shell.cmd("find $qSourcesDir -maxdepth 1 -type f -iname 'lang.ini' 2>/dev/null | head -n 1").exec().out.firstOrNull().orEmpty().trim()
             val detectedLang = if (langIniPath.isNotBlank()) {
@@ -869,7 +915,8 @@ object WindowsImageBuilder {
                                 includeWindowsPePass = true,
                                 uiLang = detectedLang,
                                 hasSpecializeScript = needScripts,
-                                includeLabConfigInPe = config.experience.bypassRequirements && !wantLabPatch
+                                includeLabConfigInPe = config.experience.bypassRequirements && !wantLabPatch,
+                                effectiveEditionIndex = effectiveEditionIndexForXml
                             ),
                             Charsets.UTF_8
                         )
@@ -929,7 +976,8 @@ object WindowsImageBuilder {
                                 includeWindowsPePass = true,
                                 uiLang = detectedLang,
                                 hasSpecializeScript = needScripts,
-                                includeLabConfigInPe = !bootWimLabConfigPatched
+                                includeLabConfigInPe = !bootWimLabConfigPatched,
+                                effectiveEditionIndex = effectiveEditionIndexForXml
                             ),
                             Charsets.UTF_8
                         )
@@ -1163,6 +1211,7 @@ object WindowsImageBuilder {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WindowsBuilderSheet(
     isoFile: ImageFile, defaultDir: String, presets: List<AutounattendPreset>,
@@ -1191,6 +1240,7 @@ fun WindowsBuilderSheet(
     var editions by remember(isoFile.path) { mutableStateOf<List<WindowsEditionItem>>(emptyList()) }
     var inspectingEditions by remember(isoFile.path) { mutableStateOf(true) }
     var selectedEditionIndex by remember(isoFile.path) { mutableStateOf<Int?>(null) }
+    var trimToSelectedEdition by remember(isoFile.path) { mutableStateOf(false) }
     var experience by remember(isoFile.path) { mutableStateOf(WindowsExperienceConfig.defaultForOs(detectedOs)) }
     var winUtil by remember(isoFile.path) { mutableStateOf(WinUtilTweaksConfig()) }
     var eiCfgUnlock by remember(isoFile.path) { mutableStateOf(false) }
@@ -1301,6 +1351,24 @@ fun WindowsBuilderSheet(
                             accentBorder = selectedEditionIndex != null,
                             onClick = { showEditionPickerDialog = true }
                         )
+                        if (selectedEditionIndex != null && editions.size > 1) {
+                            PocketGroupedCard {
+                                PocketToggleRow(
+                                    title = "Trim to Selected Edition Only",
+                                    subtitle = "Exports only this edition via wimlib (saves ~1.5–2.5 GB)",
+                                    checked = trimToSelectedEdition,
+                                    onCheckedChange = { trimToSelectedEdition = it },
+                                    activeColor = PocketColors.success,
+                                    onLongClick = {
+                                        winInfoTarget = FeatureInfoSpec(
+                                            title = "Trim to Selected Edition Only",
+                                            whatItDoes = "Uses bundled wimlib-imagex export to write only your selected Windows edition into sources\\install.wim instead of all editions in the ISO.",
+                                            whenToUse = "Great for saving 1.5–2.5 GB of phone/USB space when you only ever install one edition (e.g., Windows 11 Pro)."
+                                        )
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1369,7 +1437,8 @@ fun WindowsBuilderSheet(
                         packs = savedDriverPacks,
                         selectedPackDirs = selectedDriverPackDirs,
                         onTogglePack = { dir -> selectedDriverPackDirs = if (dir in selectedDriverPackDirs) selectedDriverPackDirs - dir else selectedDriverPackDirs + dir },
-                        onOpenManager = { showDriverPackManager = true }
+                        onOpenManager = { showDriverPackManager = true },
+                        targetArch = detectedArch
                     )
                     Surface(modifier = Modifier.fillMaxWidth().bounceClick { showDriversFolderPicker = true }, shape = RoundedCornerShape(12.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.75.dp, if (extraDriversDir.isNotBlank()) PocketColors.accent else PocketColors.border)) {
                         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1429,9 +1498,18 @@ fun WindowsBuilderSheet(
                             onClick = {
                                 onStartBuild(
                                     WindowsBuildConfig(
-                                        isoFile, defaultDir, resolvedOutName, scheme, selectedEditionIndex,
-                                        editions.firstOrNull { it.index == selectedEditionIndex }?.name,
-                                        effectiveOs, detectedArch, experience, winUtil, eiCfgUnlock,
+                                        isoFile = isoFile,
+                                        outputDir = defaultDir,
+                                        outputName = resolvedOutName,
+                                        scheme = scheme,
+                                        selectedEditionIndex = selectedEditionIndex,
+                                        selectedEditionName = editions.firstOrNull { it.index == selectedEditionIndex }?.name,
+                                        trimToSelectedEdition = trimToSelectedEdition && selectedEditionIndex != null,
+                                        osKind = effectiveOs,
+                                        arch = detectedArch,
+                                        experience = experience,
+                                        winUtil = winUtil,
+                                        eiCfgUnlock = eiCfgUnlock,
                                         extraDriversDir = extraDriversDir,
                                         extraDriverPackDirs = selectedDriverPackDirs.toList(),
                                         autoMountAfterBuild = autoMount,
@@ -1460,42 +1538,55 @@ fun WindowsBuilderSheet(
     }
     winInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { winInfoTarget = null }) }
     if (showEditionPickerDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showEditionPickerDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Pre-Select Edition", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val isAsk = selectedEditionIndex == null
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = null; showEditionPickerDialog = false },
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isAsk) PocketColors.accentBg else PocketColors.surfaceInput,
-                        border = BorderStroke(if (isAsk) 1.dp else 0.5.dp, if (isAsk) PocketColors.accent else PocketColors.border)
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Ask during Setup (Recommended)", style = MaterialTheme.typography.labelLarge, color = if (isAsk) PocketColors.accentSoft else PocketColors.textPrimary)
-                            if (isAsk) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
-                        }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Window,
+                    tint = PocketColors.infoBlue,
+                    iconBg = PocketColors.infoBlueBg,
+                    title = "Pre-Select Edition",
+                    subtitle = "${editions.size} editions found in ISO"
+                )
+                val isAsk = selectedEditionIndex == null
+                Surface(
+                    modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = null; showEditionPickerDialog = false },
+                    shape = RoundedCornerShape(11.dp),
+                    color = if (isAsk) PocketColors.accentBg else PocketColors.surfaceInput,
+                    border = BorderStroke(if (isAsk) 1.dp else 0.5.dp, if (isAsk) PocketColors.accent else PocketColors.border)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Ask during Setup (Recommended)", style = MaterialTheme.typography.labelLarge, color = if (isAsk) PocketColors.accentSoft else PocketColors.textPrimary)
+                        if (isAsk) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
                     }
-                    editions.forEach { ed ->
-                        val isSel = selectedEditionIndex == ed.index
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = ed.index; showEditionPickerDialog = false },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
-                            border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(ed.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, modifier = Modifier.weight(1f))
-                                if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
-                            }
+                }
+                editions.forEach { ed ->
+                    val isSel = selectedEditionIndex == ed.index
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().bounceClick { selectedEditionIndex = ed.index; showEditionPickerDialog = false },
+                        shape = RoundedCornerShape(11.dp),
+                        color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
+                        border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(ed.name, style = MaterialTheme.typography.labelLarge, color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary, modifier = Modifier.weight(1f))
+                            if (isSel) Icon(Icons.Rounded.Check, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { showEditionPickerDialog = false }) { Text("Close", color = PocketColors.accentSoft) } }
-        )
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
     }
     if (showDriversFolderPicker) RootFolderPickerSheet("Select Drivers / Apps Folder", "Files inside will be copied to /Drivers on the Windows USB", extraDriversDir.ifBlank { defaultDir }, { showDriversFolderPicker = false }) { extraDriversDir = it; showDriversFolderPicker = false }
     if (showDriverPackManager) {
@@ -1503,7 +1594,7 @@ fun WindowsBuilderSheet(
             defaultDir = defaultDir,
             onDismiss = { showDriverPackManager = false },
             onPacksChanged = { driverPackReloadNonce++ },
-            onMessage = { msg, _ -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+            onMessage = { _, _ -> }
         )
     }
 }

@@ -274,7 +274,7 @@ object WindowsDirectCatalog {
         }
     }
 
-    private fun extractShortReleaseKey(releaseLabel: String): String {
+    internal fun extractShortReleaseKey(releaseLabel: String): String {
         val m = Regex("""\b(2[0-9]H[12](?:\s+v\d+)?)\b""", RegexOption.IGNORE_CASE).find(releaseLabel)
         if (m != null) return m.groupValues[1].uppercase()
         return releaseLabel.substringBefore('(').trim().take(18).ifBlank { "Latest" }
@@ -302,7 +302,7 @@ object WindowsDirectCatalog {
      *   (where element 0 = x64 and element 1 = ARM64) AND single-ID rows `@("Windows 10 Home/Pro/Edu", 2618)`
      * - Prevents Win 10 edition IDs from ever leaking into Win 11.
      */
-    private fun parseReleaseTable(script: String): List<DirectWindowsRelease> {
+    internal fun parseReleaseTable(script: String): List<DirectWindowsRelease> {
         val out = mutableListOf<DirectWindowsRelease>()
         val startIdx = script.indexOf("\$WindowsVersions")
         if (startIdx < 0) return emptyList()

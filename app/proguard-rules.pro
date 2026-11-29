@@ -14,3 +14,15 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# Keep AndroidManifest components (Services, TileService, Receivers, AppWidgetProvider) & ViewModel
+-keep class com.pocketboot.app.PocketBootWidgetProvider { *; }
+-keep class com.pocketboot.app.PocketBootWidgetActionReceiver { *; }
+-keep class com.pocketboot.app.DisconnectReceiver { *; }
+-keep class com.pocketboot.app.TurboDownloadActionReceiver { *; }
+-keep class com.pocketboot.app.UsbBuildActionReceiver { *; }
+-keep class com.pocketboot.app.UsbKeepAliveService { *; }
+-keep class com.pocketboot.app.TurboDownloadService { *; }
+-keep class com.pocketboot.app.UsbBuildService { *; }
+-keep class com.pocketboot.app.UnmountTileService { *; }
+-keep class com.pocketboot.app.PocketBootViewModel { *; }

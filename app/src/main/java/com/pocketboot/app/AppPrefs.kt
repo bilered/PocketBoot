@@ -66,7 +66,11 @@ data class AppSettings(
     val keepScreenAwakeDuringBuilds: Boolean = false,
     val dualLunCombos: List<DualLunCombo> = emptyList(),
     val preferredWindowsSource: String = "NTRIVER_ARCHIVE",
-    val preferredWindowsArch: String = "x64"
+    val preferredWindowsArch: String = "x64",
+    val usbBiosCompatProfile: Boolean = false,
+    val pauseDownloadOnCellular: Boolean = false,
+    val autoWaitOnNetworkDrop: Boolean = true,
+    val downloadSpeedLimitMbSec: Int = 0
 ) {
     companion object {
         const val DEFAULT_ACCENT_HEX = 0xFF15F5ABL
@@ -215,7 +219,11 @@ class AppPrefs(context: Context) {
             keepScreenAwakeDuringBuilds = prefs.getBoolean("keep_screen_awake_builds", false),
             dualLunCombos = dualLunCombos,
             preferredWindowsSource = prefs.getString("pref_win_source", "NTRIVER_ARCHIVE").orEmpty().ifBlank { "NTRIVER_ARCHIVE" },
-            preferredWindowsArch = prefs.getString("pref_win_arch", "x64").orEmpty().ifBlank { "x64" }
+            preferredWindowsArch = prefs.getString("pref_win_arch", "x64").orEmpty().ifBlank { "x64" },
+            usbBiosCompatProfile = prefs.getBoolean("usb_bios_compat_profile", false),
+            pauseDownloadOnCellular = prefs.getBoolean("dl_pause_cellular", false),
+            autoWaitOnNetworkDrop = prefs.getBoolean("dl_auto_wait_drop", true),
+            downloadSpeedLimitMbSec = prefs.getInt("dl_speed_limit_mb", 0).coerceIn(0, 100)
         )
     }
 
@@ -276,6 +284,10 @@ class AppPrefs(context: Context) {
             .putString("dual_lun_combos_json", combosArr.toString())
             .putString("pref_win_source", settings.preferredWindowsSource)
             .putString("pref_win_arch", settings.preferredWindowsArch)
+            .putBoolean("usb_bios_compat_profile", settings.usbBiosCompatProfile)
+            .putBoolean("dl_pause_cellular", settings.pauseDownloadOnCellular)
+            .putBoolean("dl_auto_wait_drop", settings.autoWaitOnNetworkDrop)
+            .putInt("dl_speed_limit_mb", settings.downloadSpeedLimitMbSec.coerceIn(0, 100))
             .apply()
     }
 
@@ -376,6 +388,10 @@ class AppPrefs(context: Context) {
                 put("hiddenFiles", JSONArray(settings.hiddenFiles))
                 put("preferredWindowsSource", settings.preferredWindowsSource)
                 put("preferredWindowsArch", settings.preferredWindowsArch)
+                put("usbBiosCompatProfile", settings.usbBiosCompatProfile)
+                put("pauseDownloadOnCellular", settings.pauseDownloadOnCellular)
+                put("autoWaitOnNetworkDrop", settings.autoWaitOnNetworkDrop)
+                put("downloadSpeedLimitMbSec", settings.downloadSpeedLimitMbSec)
             }.toString(2)
         }
 
@@ -480,7 +496,11 @@ class AppPrefs(context: Context) {
                 pinnedFiles = parseCleanPathList("pinnedFiles", current.pinnedFiles),
                 hiddenFiles = parseCleanPathList("hiddenFiles", current.hiddenFiles),
                 preferredWindowsSource = obj.optString("preferredWindowsSource", current.preferredWindowsSource).ifBlank { current.preferredWindowsSource },
-                preferredWindowsArch = obj.optString("preferredWindowsArch", current.preferredWindowsArch).ifBlank { current.preferredWindowsArch }
+                preferredWindowsArch = obj.optString("preferredWindowsArch", current.preferredWindowsArch).ifBlank { current.preferredWindowsArch },
+                usbBiosCompatProfile = obj.optBoolean("usbBiosCompatProfile", current.usbBiosCompatProfile),
+                pauseDownloadOnCellular = obj.optBoolean("pauseDownloadOnCellular", current.pauseDownloadOnCellular),
+                autoWaitOnNetworkDrop = obj.optBoolean("autoWaitOnNetworkDrop", current.autoWaitOnNetworkDrop),
+                downloadSpeedLimitMbSec = obj.optInt("downloadSpeedLimitMbSec", current.downloadSpeedLimitMbSec).coerceIn(0, 100)
             )
         }.getOrNull()
     }

@@ -114,39 +114,44 @@ object BuildThermalHelper {
                 val freq = p.getOrNull(1)?.toLongOrNull() ?: 1_000_000L
                 if (id in 0..30) id to freq else null
             }.sortedBy { it.first }
-            if (pairs.size < 2) return@runCatching Triple("", "", "")
-            var allMask = 0
-            pairs.forEach { (id, _) -> allMask = allMask or (1 shl id) }
-            val maxFreq = pairs.maxOf { it.second }
-            val distinctFreqs = pairs.map { it.second }.distinct().sorted()
-            val nonPrime = pairs.filter { it.second < maxFreq }
-            var balancedMask = 0
-            if (nonPrime.size >= 2) {
-                nonPrime.forEach { (id, _) -> balancedMask = balancedMask or (1 shl id) }
-            } else {
-                val keepCnt = (pairs.size * 3 / 4).coerceAtLeast(2)
-                pairs.take(keepCnt).forEach { (id, _) -> balancedMask = balancedMask or (1 shl id) }
-            }
-            var coolMask = 0
-            if (distinctFreqs.size >= 3) {
-                val minFreq = distinctFreqs.first()
-                val little = pairs.filter { it.second == minFreq }
-                val mid = pairs.filter { it.second > minFreq && it.second < maxFreq }
-                val chosen = (little + mid.take(2)).ifEmpty { nonPrime }
-                chosen.forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
-            } else if (nonPrime.size >= 2) {
-                nonPrime.take(nonPrime.size.coerceAtMost(4)).forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
-            } else {
-                pairs.take((pairs.size / 2).coerceAtLeast(2)).forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
-            }
-            Triple(
-                "0x" + coolMask.toString(16),
-                "0x" + balancedMask.toString(16),
-                "0x" + allMask.toString(16)
-            )
+            computeCpuMasksFromFreqPairs(pairs)
         }.getOrDefault(Triple("", "", ""))
         cachedCpuMasks = res
         return res
+    }
+
+    internal fun computeCpuMasksFromFreqPairs(rawPairs: List<Pair<Int, Long>>): Triple<String, String, String> {
+        val pairs = rawPairs.filter { it.first in 0..30 }.sortedBy { it.first }
+        if (pairs.size < 2) return Triple("", "", "")
+        var allMask = 0
+        pairs.forEach { (id, _) -> allMask = allMask or (1 shl id) }
+        val maxFreq = pairs.maxOf { it.second }
+        val distinctFreqs = pairs.map { it.second }.distinct().sorted()
+        val nonPrime = pairs.filter { it.second < maxFreq }
+        var balancedMask = 0
+        if (nonPrime.size >= 2) {
+            nonPrime.forEach { (id, _) -> balancedMask = balancedMask or (1 shl id) }
+        } else {
+            val keepCnt = (pairs.size * 3 / 4).coerceAtLeast(2)
+            pairs.take(keepCnt).forEach { (id, _) -> balancedMask = balancedMask or (1 shl id) }
+        }
+        var coolMask = 0
+        if (distinctFreqs.size >= 3) {
+            val minFreq = distinctFreqs.first()
+            val little = pairs.filter { it.second == minFreq }
+            val mid = pairs.filter { it.second > minFreq && it.second < maxFreq }
+            val chosen = (little + mid.take(2)).ifEmpty { nonPrime }
+            chosen.forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
+        } else if (nonPrime.size >= 2) {
+            nonPrime.take(nonPrime.size.coerceAtMost(4)).forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
+        } else {
+            pairs.take((pairs.size / 2).coerceAtLeast(2)).forEach { (id, _) -> coolMask = coolMask or (1 shl id) }
+        }
+        return Triple(
+            "0x" + coolMask.toString(16),
+            "0x" + balancedMask.toString(16),
+            "0x" + allMask.toString(16)
+        )
     }
 
     internal fun cpuMaskForProfile(profile: BuildThermalProfile): String {

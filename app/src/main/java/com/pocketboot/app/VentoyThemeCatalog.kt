@@ -9,11 +9,15 @@ import java.io.File
 enum class MultiBootThemePreset(
     val id: String,
     val label: String,
-    val subtitle: String
+    val subtitle: String,
+    val bgHex: String,
+    val accentHex: String,
+    val fgHex: String
 ) {
-    STOCK("stock", "Stock Default", "Standard Multi-Boot text/menu layout"),
-    POCKETBOOT_DARK("pocketboot_dark", "PocketBoot Dark", "Dark slate GRUB theme with emerald accent"),
-    MINIMAL_HC("minimal_hc", "High-Contrast", "Crisp black & cyan theme for laptops & small displays");
+    STOCK("stock", "Stock", "Standard Multi-Boot text/menu layout", "#111827", "#D1D5DB", "#E5E7EB"),
+    POCKETBOOT_DARK("pocketboot_dark", "Dark Emerald", "Dark slate GRUB theme with emerald accent", "#0B0E14", "#15F5AB", "#E5E7EB"),
+    MINIMAL_HC("minimal_hc", "AMOLED Cyan", "Pure black & cyan theme for crisp contrast", "#000000", "#38BDF8", "#F8FAFC"),
+    MINIMAL_BLUE("minimal_blue", "Minimal Blue", "Deep navy GRUB theme with soft cobalt accent", "#0B132B", "#60A5FA", "#E2E8F0");
 
     companion object {
         fun fromId(id: String?): MultiBootThemePreset =
@@ -24,7 +28,10 @@ enum class MultiBootThemePreset(
 data class MultiBootMenuConfig(
     val themeId: String = MultiBootThemePreset.STOCK.id,
     val menuTimeoutSec: Int = 0,
-    val menuAliases: Map<String, String> = emptyMap()
+    val menuAliases: Map<String, String> = emptyMap(),
+    val displayMode: String = "GUI",
+    val gfxMode: String = "auto",
+    val defaultImagePath: String = ""
 ) {
     val themePreset: MultiBootThemePreset get() = MultiBootThemePreset.fromId(themeId)
 }
@@ -50,13 +57,21 @@ object VentoyThemeCatalog {
     fun themeFilePathFor(preset: MultiBootThemePreset): String =
         "/ventoy/theme/${preset.id}/theme.txt"
 
+    val VALID_GFX_MODES = listOf("auto", "1920x1080", "1280x720", "1024x768", "max")
+    val VALID_DISPLAY_MODES = listOf("GUI", "CLI")
+
     fun readMenuConfig(rootObj: JSONObject): MultiBootMenuConfig {
         var timeoutSec = 0
+        var defaultImg = ""
         rootObj.optJSONArray("control")?.let { ctrl ->
             for (i in 0 until ctrl.length()) {
                 val obj = ctrl.optJSONObject(i) ?: continue
                 if (obj.has("VTOY_MENU_TIMEOUT")) {
                     timeoutSec = obj.optString("VTOY_MENU_TIMEOUT", "0").trim().toIntOrNull()?.coerceIn(0, 120) ?: 0
+                }
+                if (obj.has("VTOY_DEFAULT_IMAGE")) {
+                    val rawDef = obj.optString("VTOY_DEFAULT_IMAGE", "").trim()
+                    if (rawDef.isNotEmpty()) defaultImg = normalizeRelPath(rawDef)
                 }
             }
         }
@@ -78,13 +93,21 @@ object VentoyThemeCatalog {
         val themeId = when {
             themeFile.contains("/pocketboot_dark/", ignoreCase = true) -> MultiBootThemePreset.POCKETBOOT_DARK.id
             themeFile.contains("/minimal_hc/", ignoreCase = true) -> MultiBootThemePreset.MINIMAL_HC.id
+            themeFile.contains("/minimal_blue/", ignoreCase = true) -> MultiBootThemePreset.MINIMAL_BLUE.id
             else -> MultiBootThemePreset.STOCK.id
         }
+        val dispRaw = themeObj?.optString("display_mode", "GUI").orEmpty().trim().uppercase()
+        val displayMode = if (dispRaw == "CLI") "CLI" else "GUI"
+        val gfxRaw = themeObj?.optString("gfxmode", "auto").orEmpty().trim().lowercase()
+        val gfxMode = if (gfxRaw in VALID_GFX_MODES) gfxRaw else "auto"
 
         return MultiBootMenuConfig(
             themeId = themeId,
             menuTimeoutSec = timeoutSec,
-            menuAliases = aliases
+            menuAliases = aliases,
+            displayMode = displayMode,
+            gfxMode = gfxMode,
+            defaultImagePath = defaultImg
         )
     }
 
@@ -105,13 +128,20 @@ object VentoyThemeCatalog {
         if (oldControl != null) {
             for (i in 0 until oldControl.length()) {
                 val item = oldControl.optJSONObject(i) ?: continue
-                if (item.has("VTOY_MENU_TIMEOUT")) continue
+                if (item.has("VTOY_MENU_TIMEOUT") || item.has("VTOY_DEFAULT_IMAGE")) continue
                 newControl.put(item)
             }
         }
         val clampedTimeout = config.menuTimeoutSec.coerceIn(0, 120)
         if (clampedTimeout > 0) {
             newControl.put(JSONObject().put("VTOY_MENU_TIMEOUT", clampedTimeout.toString()))
+        }
+        val cleanDefault = config.defaultImagePath.trim()
+        if (cleanDefault.isNotEmpty()) {
+            val normDef = normalizeRelPath(cleanDefault)
+            if (normExisting == null || normDef in normExisting) {
+                newControl.put(JSONObject().put("VTOY_DEFAULT_IMAGE", normDef))
+            }
         }
         if (newControl.length() > 0) {
             rootObj.put("control", newControl)
@@ -137,12 +167,16 @@ object VentoyThemeCatalog {
         }
 
         val preset = config.themePreset
-        if (preset == MultiBootThemePreset.STOCK) {
+        val effDisp = if (config.displayMode.equals("CLI", ignoreCase = true)) "CLI" else "GUI"
+        val effGfx = config.gfxMode.lowercase().takeIf { it in VALID_GFX_MODES } ?: "auto"
+        val hasCustomThemeFields = preset != MultiBootThemePreset.STOCK || effDisp != "GUI" || effGfx != "auto"
+        if (!hasCustomThemeFields) {
             rootObj.remove("theme")
         } else {
             rootObj.put("theme", JSONObject().apply {
-                put("file", themeFilePathFor(preset))
-                put("display_mode", "GUI")
+                if (preset != MultiBootThemePreset.STOCK) put("file", themeFilePathFor(preset))
+                put("display_mode", effDisp)
+                if (effGfx != "auto") put("gfxmode", effGfx)
             })
         }
         return rootObj
@@ -245,11 +279,10 @@ object VentoyThemeCatalog {
     }
 
     fun buildGrubThemeTxt(preset: MultiBootThemePreset): String {
-        val isDark = preset == MultiBootThemePreset.POCKETBOOT_DARK
-        val bgHex = if (isDark) "#0B0E14" else "#000000"
-        val titleHex = if (isDark) "#15F5AB" else "#38BDF8"
-        val fgHex = "#E5E7EB"
-        val selHex = if (isDark) "#15F5AB" else "#38BDF8"
+        val bgHex = preset.bgHex
+        val titleHex = preset.accentHex
+        val fgHex = preset.fgHex
+        val selHex = preset.accentHex
         val mutedHex = "#9CA3AF"
         return """
             # PocketBoot Multi-Boot GRUB2 Theme (${preset.label})

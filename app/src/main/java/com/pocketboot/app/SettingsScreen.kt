@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.material.icons.rounded.Storage
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -135,6 +136,7 @@ fun SettingsScreen(
     onUpdateSettings: (AppSettings) -> Unit,
     onResetNormalUsb: () -> Unit,
     onClearLogs: () -> Unit,
+    onOpenStorageHygiene: () -> Unit = {},
     onMessage: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -251,6 +253,23 @@ fun SettingsScreen(
                             title = "Auto-Fix File Permissions",
                             whatItDoes = "Automatically applies SELinux read labels/permissions on mounted ISO/IMG files so the kernel USB gadget driver is never blocked with EACCES.",
                             whenToUse = "Keep ON for almost all Android 11–16 rooted devices."
+                        )
+                    }
+                )
+                PocketHairlineDivider()
+                PocketToggleRow(
+                    title = "BIOS Compatibility Profile",
+                    subtitle = "Standard Generic Flash Disk inquiry for picky motherboards",
+                    checked = settings.usbBiosCompatProfile,
+                    onCheckedChange = { onUpdateSettings(settings.copy(usbBiosCompatProfile = it)) },
+                    leadingIcon = Icons.Rounded.Usb,
+                    leadingIconTint = PocketColors.warning,
+                    leadingIconBg = PocketColors.warningBg,
+                    onLongClick = {
+                        settingsInfoTarget = FeatureInfoSpec(
+                            title = "BIOS Compatibility Profile",
+                            whatItDoes = "Writes a clean 'Generic Flash Disk' SCSI inquiry string alongside removable=1 and nofua=1 on supported ConfigFS kernels.",
+                            whenToUse = "Enable if an older or strict UEFI/BIOS boot menu ignores your phone when mounted."
                         )
                     }
                 )
@@ -644,6 +663,22 @@ fun SettingsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bounceClick(onClick = onOpenStorageHygiene)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingsIconBadge(Icons.Rounded.Storage, PocketColors.infoBlue, PocketColors.infoBlueBg)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Storage Hygiene Dashboard", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                            Text("Real vs. virtual sparse disk usage & bulk reclaim", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                    PocketHairlineDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -819,7 +854,7 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Usb, null, tint = PocketColors.onAccent, modifier = Modifier.size(22.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("PocketBoot v4.12.0", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
+                            Text("PocketBoot v4.13.0", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
                             Text(
                                 text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -830,7 +865,7 @@ fun SettingsScreen(
                         }
                         Surface(
                             modifier = Modifier.bounceClick {
-                                val info = "PocketBoot v4.12.0\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
+                                val info = "PocketBoot v4.13.0\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText("Device Info", info))
                                 onMessage("Device info copied.", false)
@@ -889,7 +924,7 @@ fun SettingsScreen(
                             onClick = {
                                 scope.launch {
                                     checkingUpdate = true
-                                    val res = AppUpdateChecker.checkForUpdate("4.12.0")
+                                    val res = AppUpdateChecker.checkForUpdate("4.13.0")
                                     checkingUpdate = false
                                     if (res.success && res.updateAvailable && res.release != null) {
                                         availableRelease = res.release
@@ -942,7 +977,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Update Available · ${rel.tagName}", color = PocketColors.textPrimary)
                     if (rel.publishedAt.isNotBlank()) {
-                        Text("Published ${rel.publishedAt} · Current v4.12.0", style = PocketColors.monoStyle, color = PocketColors.textMuted)
+                        Text("Published ${rel.publishedAt} · Current v4.13.0", style = PocketColors.monoStyle, color = PocketColors.textMuted)
                     }
                 }
             },
@@ -1091,33 +1126,38 @@ fun SettingsScreen(
     if (showAddDirDialog) {
         var newPath by remember { mutableStateOf("/sdcard/ISOs") }
         var makeDefault by remember { mutableStateOf(false) }
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showAddDirDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Add Folder", color = PocketColors.textPrimary) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.CreateNewFolder,
+                    tint = PocketColors.accentSoft,
+                    iconBg = PocketColors.accentBg,
+                    title = "Add Scan Folder",
+                    subtitle = "Include another storage folder in Drives"
+                )
+                OutlinedTextField(
+                    value = newPath,
+                    onValueChange = { newPath = it },
+                    label = { Text("Folder path") },
+                    placeholder = { Text("/sdcard/ISOs") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { makeDefault = !makeDefault }
                 ) {
-                    OutlinedTextField(
-                        value = newPath,
-                        onValueChange = { newPath = it },
-                        label = { Text("Folder path") },
-                        placeholder = { Text("/sdcard/ISOs") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { makeDefault = !makeDefault }
-                    ) {
-                        Checkbox(checked = makeDefault, onCheckedChange = { makeDefault = it })
-                        Text("Set as default save folder", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
-                    }
+                    Checkbox(checked = makeDefault, onCheckedChange = { makeDefault = it })
+                    Text("Set as default save folder", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                 }
-            },
-            confirmButton = {
                 Button(
                     onClick = {
                         val resolved = UsbGadgetEngine.resolveDirectPath(newPath)
@@ -1139,17 +1179,15 @@ fun SettingsScreen(
                             showAddDirDialog = false
                         }
                     },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
-                    Text("Add", fontWeight = FontWeight.SemiBold)
+                    Text("Add Folder", fontWeight = FontWeight.SemiBold)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDirDialog = false }) {
-                    Text("Cancel", color = PocketColors.textSecondary)
-                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
-        )
+        }
     }
 
     if (showColorPickerDialog) {
@@ -1163,70 +1201,64 @@ fun SettingsScreen(
         val previewColor = Color.hsv(hue, sat, 0.96f)
         val previewLong = (0xFF000000L or (previewColor.toArgb().toLong() and 0x00FFFFFFL))
 
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showColorPickerDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Custom Accent", color = PocketColors.textPrimary) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(previewColor)
-                                .border(0.5.dp, PocketColors.border, RoundedCornerShape(10.dp))
-                        )
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(previewColor)
+                            .border(0.5.dp, PocketColors.border, RoundedCornerShape(11.dp))
+                    )
+                    Column {
+                        Text("Custom Accent", style = MaterialTheme.typography.titleLarge, color = PocketColors.textPrimary)
                         Text(
                             text = String.format(Locale.US, "#%06X", 0xFFFFFF and previewLong.toInt()),
                             style = PocketColors.monoStyle,
-                            fontSize = 14.sp,
-                            color = PocketColors.textPrimary
-                        )
-                    }
-                    Column {
-                        Text("Hue (${hue.toInt()}°)", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        Slider(
-                            value = hue,
-                            onValueChange = { hue = it },
-                            valueRange = 0f..360f,
-                            colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor)
-                        )
-                    }
-                    Column {
-                        Text("Saturation (${(sat * 100).toInt()}%)", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                        Slider(
-                            value = sat,
-                            onValueChange = { sat = it },
-                            valueRange = 0.05f..1f,
-                            colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor)
+                            color = PocketColors.textSecondary
                         )
                     }
                 }
-            },
-            confirmButton = {
+                Column {
+                    Text("Hue (${hue.toInt()}°)", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                    Slider(
+                        value = hue,
+                        onValueChange = { hue = it },
+                        valueRange = 0f..360f,
+                        colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor)
+                    )
+                }
+                Column {
+                    Text("Saturation (${(sat * 100).toInt()}%)", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
+                    Slider(
+                        value = sat,
+                        onValueChange = { sat = it },
+                        valueRange = 0.05f..1f,
+                        colors = SliderDefaults.colors(thumbColor = previewColor, activeTrackColor = previewColor)
+                    )
+                }
                 Button(
                     onClick = {
                         onUpdateSettings(settings.copy(useMonet = false, accentHex = previewLong))
                         showColorPickerDialog = false
                     },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = previewColor, contentColor = if (previewColor.luminance() > 0.48f) Color.Black else Color.White)
                 ) {
-                    Text("Apply", fontWeight = FontWeight.SemiBold)
+                    Text("Apply Accent", fontWeight = FontWeight.SemiBold)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showColorPickerDialog = false }) {
-                    Text("Cancel", color = PocketColors.textSecondary)
-                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
-        )
+        }
     }
 
     settingsInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { settingsInfoTarget = null }) }
@@ -1333,38 +1365,70 @@ fun SettingsScreen(
     }
 
     if (showDlSpeedDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showDlSpeedDialog = false },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Turbo Settings", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Background Foreground Service with automatic pause/resume and single-stream fallback.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
-                        PocketSegmentedControl(
-                            options = listOf(4, 8, 12, 16),
-                            selected = settings.downloadConnections,
-                            labelFor = { "${it}x" },
-                            onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
-                        )
-                    }
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PocketColors.surfaceCard
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PocketSheetHeader(
+                    icon = Icons.Rounded.Bolt,
+                    tint = PocketColors.warning,
+                    iconBg = PocketColors.warningBg,
+                    title = "Turbo Settings",
+                    subtitle = "Parallel connections & automatic SHA-256 verification"
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader("Parallel Connections", trailing = if (settings.downloadConnections == 8) "8x · Recommended" else "${settings.downloadConnections}x")
+                    PocketSegmentedControl(
+                        options = listOf(4, 8, 12, 16),
+                        selected = settings.downloadConnections,
+                        labelFor = { "${it}x" },
+                        onSelect = { onUpdateSettings(settings.copy(downloadConnections = it)) }
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PocketSectionHeader(
+                        "Bandwidth Limit",
+                        trailing = if (settings.downloadSpeedLimitMbSec == 0) "Unlimited" else "${settings.downloadSpeedLimitMbSec} MB/s"
+                    )
+                    PocketSegmentedControl(
+                        options = listOf(0, 5, 10, 20),
+                        selected = settings.downloadSpeedLimitMbSec,
+                        labelFor = { if (it == 0) "Max" else "${it}M" },
+                        onSelect = { onUpdateSettings(settings.copy(downloadSpeedLimitMbSec = it)) }
+                    )
+                }
+                PocketGroupedCard {
+                    PocketToggleRow(
+                        title = "Wi-Fi Only Guard",
+                        subtitle = "Auto-pause on cellular and resume when Wi-Fi returns",
+                        checked = settings.pauseDownloadOnCellular,
+                        onCheckedChange = { onUpdateSettings(settings.copy(pauseDownloadOnCellular = it)) },
+                        activeColor = PocketColors.infoBlue
+                    )
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-Wait on Network Drop",
+                        subtitle = "Wait up to 2 min for signal recovery before failing",
+                        checked = settings.autoWaitOnNetworkDrop,
+                        onCheckedChange = { onUpdateSettings(settings.copy(autoWaitOnNetworkDrop = it)) },
+                        activeColor = PocketColors.accent
+                    )
                     PocketHairlineDivider()
                     PocketToggleRow(
                         title = "Auto-Verify SHA-256",
-                        subtitle = "Verify integrity right after download finishes",
+                        subtitle = "Verify integrity & probe .sha256 sidecars automatically",
                         checked = settings.autoVerifySha256,
                         onCheckedChange = { onUpdateSettings(settings.copy(autoVerifySha256 = it)) },
-                        activeColor = PocketColors.success,
-                        padding = PaddingValues(vertical = 2.dp)
+                        activeColor = PocketColors.success
                     )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDlSpeedDialog = false }) {
-                    Text("Done", color = PocketColors.accentSoft)
-                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
-        )
+        }
     }
 }

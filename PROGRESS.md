@@ -1,6 +1,72 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.12.0 (r9) — Post-r8 Deep Recheck Fixes (`versionCode = 43`)
+## Current Milestone: v4.13.0 (Final r2 — Waves 1–6 + Deep Adversarial Recheck Complete, `versionCode = 44`)
+- **Fixed in `v4.13.0-final-r2`:**
+  - `FastIsoDownloader`: switched to `registerDefaultNetworkCallback(cb)` (eliminates false cellular pauses while on Wi-Fi) and moved initial Wi-Fi-Only Guard pause after staging/chunk/`supportsRange` initialization.
+  - `PocketBootWidgetProvider` + `AndroidManifest.xml`: `exported="true"` widget provider (`APPWIDGET_UPDATE` only) + non-exported `PocketBootWidgetActionReceiver` for privileged toggle/refresh actions (kept in `proguard-rules.pro`).
+  - `WindowsCustomization` + `WindowsImageBuilder`: async `Dispatchers.IO` external XML preview + fail-fast external XML validation in builder.
+  - `OtgUsbFlasher` (`allowReadOnly = true` in `verifyPhysicalOtgDisk` for Backup) + `CompressedImageEngine` (live Zstd compression progress polling).
+
+## Previous Milestone Snapshot: v4.13.0 (Final — Waves 1–6 Complete, `versionCode = 44`)
+- **Completed in `v4.13.0-final` (Wave 6 + Whole-App Pre-Push Audit):**
+  - Fixed 5 pre-push issues found across Waves 1–5 (`CompressedImageEngine` `runIsolatedRootScript` signature, `DriverPackManager` `PocketStatusBadge` params + archive arch report, `FastIsoDownloader` network callback cleanup on all stop paths, `WindowsCustomization` scoped-storage root XML read + `Dispatchers.IO`, and `OtgFlasherUi` backup-aware progress labels).
+  - Enabled R8 `isMinifyEnabled = true` + `isShrinkResources = true` + optional release signing in `app/build.gradle.kts`, hardened `proguard-rules.pro`, added static-ARM64 ELF verification + `build-provenance.txt` + Release APK job in `build-apk.yml`, and added `Wave9FeaturesTest.kt` (12 total JVM JUnit suites).
+- **Full `v4.13.0` Feature & Hardening Summary (Waves 1–6):**
+  - **Wave 1:** `PocketBootViewModel`, monolith UI/engine splits, atomic persistent download queue, mutex-serialized `ImageLoopExplorer`, `Wave8HardeningTest`.
+  - **Wave 2:** Zero `Toast.makeText` (`0` left), Sheet-first dialogs, Drives batch multi-select + `Sparse` pills, Root Browser Boot Readiness, BIOS Compatibility Profile + Active-Transfer Eject Guard + 1-tap `RO ↔ RW` + USB-C Cable Speed diagnostic, Storage Hygiene Dashboard + `.img` → `.img.zst` archiver.
+  - **Wave 3:** `ACCESS_NETWORK_STATE`, Wi-Fi-Only Guard, 120 s Auto-Wait on Network Drop, Token-Bucket Bandwidth Limiter, Queue Priority, Duplicate ISO Warning, `.sha256` sidecar probe, Persistent Download History & SHA-256 Ledger, Share-to-PocketBoot (`ACTION_SEND` / `ACTION_VIEW`).
+  - **Wave 4:** Image Loop Explorer Rename + Batch Export/Delete + 512 KB Config/Log Viewer, Driver Pack `.inf` Arch Validator, 2×1 `PocketBootWidgetProvider` Home Screen Widget.
+  - **Wave 5:** Slim Single-Edition Windows Builder (`wimlib-imagex export`), External `autounattend.xml` Importer (XXE-hardened) + Local-Only Product Key, Ventoy Visual Theme Studio (`Minimal Blue`, Canvas previews, `GUI`/`CLI`, `gfxmode`, `0–60 s` slider, `VTOY_DEFAULT_IMAGE`), Read-Only OTG USB Drive Cloner/Backup (`.img`/`.img.zst`).
+  - **Wave 6:** R8 Release APK + optional signing, strict static-ARM64 ELF & provenance checks, `Wave9FeaturesTest`, and living docs sync.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
+- **Completed in `v4.13.0-w5`:**
+  - Slim Single-Edition Windows Builder (`wimlib-imagex export --compress=LZX` + automatic XML index `1` remap) in `WindowsImageBuilder` and `OtgFlasherUi`.
+  - External `autounattend.xml` importer (XXE-hardened + 512 KB cap) and optional local-only Product Key with generic setup-only presets in `WindowsCustomization`, `WindowsImageBuilder`, and `VentoyImageBuilder`.
+  - Ventoy Visual Boot-Menu & Theme Studio (4 Canvas-previewed presets incl. Minimal Blue, `GUI`/`CLI`, `gfxmode`, `0–60 s` slider, `VTOY_DEFAULT_IMAGE`) in `VentoyThemeCatalog` and `VentoyManagerUi`.
+  - Read-only OTG USB Drive Cloner / Backup (`.img` / `.img.zst` + SHA-256 + `UsbBuildKind.OTG_BACKUP`) in `OtgUsbFlasher`, `OtgFlasherUi`, `UsbBuildService`, and `MainActivity`.
+- **Completed in `v4.13.0-w1`–`w4`:**
+  - `PocketBootViewModel`, monolith splits, persistent queue, zero-Toast Sheet-first UX, Drives batch multi-select, USB BIOS compat + RO↔RW + Eject guard, Storage Hygiene + Zstd archiver, Wi-Fi guard + 120 s reconnect wait + speed cap, Queue priority, Duplicate warning, `.sha256` sidecar probe, History ledger, Share-to-PocketBoot, Image Loop Explorer Pro, Driver Pack `.inf` arch validator, and 2×1 Home Screen widget.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
+- **Completed in `v4.13.0-w4`:**
+  - Upgraded `ImageLoopExplorer` with sanitized `renameEntry()`, long-press batch Export/Delete multi-select, and a 512 KB read-only copyable Text/Config Viewer (`unattend.xml`, `ventoy.json`, `grub.cfg`, `persistence.conf`, `.log`).
+  - Added `.inf` architecture detection (`x64`/`ARM64`/`x86`/`Universal`) and ISO arch-mismatch warnings in `DriverPackManager`, `WindowsImageBuilder`, and `OtgFlasherUi`.
+  - Added 2×1 `PocketBootWidgetProvider` AppWidget (live LUN 0/1 status + 1-tap Eject / Mount Favorite / Open) with auto-refresh hooks across `PocketBootViewModel`, `NotificationHelper`, and `UnmountTileService`, plus unit tests in `Wave8HardeningTest`.
+- **Completed in `v4.13.0-w1`–`w3`:**
+  - `PocketBootViewModel`, monolith splits, persistent queue, zero-Toast Sheet-first UX, Drives batch multi-select, USB BIOS compat + RO↔RW + Eject guard, Storage Hygiene + Zstd archiver, Wi-Fi guard + 120 s reconnect wait + speed cap, Queue priority, Duplicate warning, `.sha256` sidecar probe, History ledger, and Share-to-PocketBoot.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
+- **Completed in `v4.13.0-w3`:**
+  - Added `ACCESS_NETWORK_STATE`, Wi-Fi-Only Guard (`ConnectivityManager.NetworkCallback`), 120 s Auto-Wait on Network Drop, and shared Token-Bucket Bandwidth Limiter (`Unlimited`/`5`/`10`/`20 MB/s`) in `FastIsoDownloader`, `AppPrefs`, `DownloadsScreen`, and `SettingsScreen`.
+  - Added Queue Priority (`moveQueueItemToTop`), Duplicate ISO Warning dialog, and sibling `.sha256` sidecar auto-probe.
+  - Added persistent `DownloadHistoryStore` (`download_history.json`, 100-entry cap) + **History & SHA-256 Ledger** sheet (Re-Verify, Copy, Re-Download, Clear).
+  - Added Share-to-PocketBoot (`ACTION_SEND` shared URLs + `ACTION_VIEW` `.iso`/`.img` URIs) and unit tests in `AppPrefsBackupTest` & `Wave8HardeningTest`.
+- **Completed in `v4.13.0-w1`–`w2`:**
+  - `PocketBootViewModel`, monolith splits, persistent queue, mutex `ImageLoopExplorer`, zero-Toast Sheet-first UX, Drives batch multi-select, USB BIOS compat + RO↔RW + Eject guard, Storage Hygiene, and Zstd `.img` archiver.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
+- **Completed in `v4.13.0-w2`:**
+  - Eliminated all `13` remaining `Toast.makeText` calls (`0` left in `src/main`) and upgraded 6 rich picker/input `AlertDialog`s to Material 3 `ModalBottomSheet`s.
+  - Added Drives long-press batch multi-select (bulk Hide, Delete, Copy to Multi-Boot), `Sparse` pills, Active-Transfer Eject Guard, 1-tap `RO ↔ RW` remount on `.img` hero cards, BIOS Compatibility Profile (`AppPrefs` + ConfigFS `inquiry_string`), USB-C Cable & Link Speed diagnostic check, and Root Browser Boot Readiness card.
+  - Added `StorageHygieneSheet` (real vs. virtual breakdown + bulk sparse reclaim + temp clean) and 1-tap `.img` → `.img.zst` archiver (`CompressedImageEngine.compressImageToZst` + `UsbBuildKind.COMPRESS` + `CompressImageSheet`).
+- **Completed in `v4.13.0-w1`:**
+  - `PocketBootViewModel`, monolith UI/engine splits, persistent atomic download queue, `ImageLoopExplorer` mutex cleanup, and `Wave8HardeningTest`.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
+- **Completed in `v4.13.0-w1`:**
+  - Version bumped to `4.13.0` (`versionCode = 44`); added `lifecycle-viewmodel-compose:2.8.7`.
+  - Fixed `FastIsoDownloader` `autoMount` fallback (`false`), added atomic persistent queue (`download_queue.json`), and serialized `ImageLoopExplorer` mount/unmount via singleton `Mutex` + `cleanupScope`.
+  - Introduced `PocketBootViewModel` (`StateFlow` + `SharedFlow`) and split `MainActivity.kt` -> `HomeScreen.kt` + `MountAndInfoSheets.kt`, `VentoyImageBuilder.kt` -> `VentoyBuilderUi.kt` + `VentoyManagerUi.kt`, and `OtgUsbFlasher.kt` -> `OtgFlasherUi.kt`.
+  - Added `Wave8HardeningTest.kt` covering `BuildThermalHelper`, `WindowsDirectCatalog`, `LinkWatchdogTracker`, `UsbBuildManager`, and `FastIsoDownloader` persistent queue.
+- **Upcoming Waves (`v4.13.0`):**
+  - Wave 2: Toast removal & Sheet-first UX, Drives batch multi-select + sparse pills, 1-Tap Bootability Verifier, USB BIOS Compat + Active-Transfer Eject Guard + RO<->RW remount + Cable Speed diagnostic, Storage Hygiene Dashboard + `.img` -> `.img.zst` archiver.
+  - Wave 3: Wi-Fi-Only Guard + Auto-Wait on Network Drop + Bandwidth Limiter, Queue Priority + Duplicate ISO Warning + `.sha256` sidecar probe, Download History Ledger, Share-to-PocketBoot (`ACTION_SEND`/`ACTION_VIEW`).
+  - Wave 4: Image Loop Explorer Rename/Multi-Select/Text Viewer, Driver Pack `.inf` Arch Validator, 2x1 Home Screen Widget.
+  - Wave 5: Slim Single-Edition Windows Builder (`wimlib` export), External `autounattend.xml` + Product Key, Ventoy Theme Studio, OTG USB Cloner/Backup (`.img`/`.img.zst`).
+  - Wave 6: CI Supply-Chain SHA-256 Pinning, Signed Release Pipeline, Full Regression Suite & Docs.
+
+## Previous Milestone: v4.12.0 (r9–r10) (`versionCode = 43`)
 - **Fixed in `v4.12.0-r9`:**
   - `WindowsCustomization`: fixed `.offset`-before-`.pointerInput` drag jitter by switching to `.pointerInput` -> `.graphicsLayer(translationX/Y)`, added `LaunchedEffect(presets)` hover cleanup, and added long-press info to all remaining switches.
   - `WindowsImageBuilder` & `OtgUsbFlasher`: wrapped `inspectingEditions`, `winLoadingEditions`, and `linuxProbingIso` in `try/finally` so Build/Flash CTAs can never deadlock.

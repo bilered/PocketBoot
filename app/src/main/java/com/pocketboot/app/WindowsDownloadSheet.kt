@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -159,6 +158,7 @@ fun WindowsDownloadSheet(
 
     var langPickerOpen by remember(family.id) { mutableStateOf(false) }
     var langSearch by remember { mutableStateOf("") }
+    var linkCopiedFeedback by remember(family.id) { mutableStateOf(false) }
 
     // ─── NTriver 2-Level Hierarchy (Main Version -> Edition Sub-Category) ──
     val ntMajorVersions = remember(ntSections) {
@@ -1000,7 +1000,7 @@ fun WindowsDownloadSheet(
                                             if (res.url != null) {
                                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                                 cm?.setPrimaryClip(ClipData.newPlainText("Windows ISO Link", res.url))
-                                                Toast.makeText(context, "Copied direct ISO link.", Toast.LENGTH_SHORT).show()
+                                                linkCopiedFeedback = true
                                             } else {
                                                 ntError = res.errorMessage ?: "Could not generate direct link."
                                             }
@@ -1012,9 +1012,9 @@ fun WindowsDownloadSheet(
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     border = BorderStroke(0.75.dp, PocketColors.border)
                                 ) {
-                                    Icon(Icons.Rounded.ContentCopy, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.ContentCopy, null, tint = if (linkCopiedFeedback) PocketColors.success else PocketColors.accentSoft, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(5.dp))
-                                    Text("Copy Link", fontSize = 12.5.sp, color = PocketColors.textPrimary)
+                                    Text(if (linkCopiedFeedback) "Copied!" else "Copy Link", fontSize = 12.5.sp, color = if (linkCopiedFeedback) PocketColors.success else PocketColors.textPrimary)
                                 }
 
                                 Button(
@@ -1066,7 +1066,7 @@ fun WindowsDownloadSheet(
                                         val link = selectedDirectLink ?: return@OutlinedButton
                                         val cm = context.getSystemService(ClipboardManager::class.java)
                                         cm?.setPrimaryClip(ClipData.newPlainText("Windows ISO Link", link.url))
-                                        Toast.makeText(context, "Copied direct link.", Toast.LENGTH_SHORT).show()
+                                        linkCopiedFeedback = true
                                     },
                                     enabled = selectedDirectLink != null && !directLinkLoading && !directLoadingReleases,
                                     modifier = Modifier.weight(0.95f).heightIn(min = 48.dp),
@@ -1074,9 +1074,9 @@ fun WindowsDownloadSheet(
                                     contentPadding = PaddingValues(horizontal = 10.dp),
                                     border = BorderStroke(0.75.dp, PocketColors.border)
                                 ) {
-                                    Icon(Icons.Rounded.ContentCopy, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.ContentCopy, null, tint = if (linkCopiedFeedback) PocketColors.success else PocketColors.accentSoft, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(5.dp))
-                                    Text("Copy Link", fontSize = 12.5.sp, color = PocketColors.textPrimary)
+                                    Text(if (linkCopiedFeedback) "Copied!" else "Copy Link", fontSize = 12.5.sp, color = if (linkCopiedFeedback) PocketColors.success else PocketColors.textPrimary)
                                 }
 
                                 Button(

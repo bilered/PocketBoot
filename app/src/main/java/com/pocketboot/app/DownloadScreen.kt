@@ -9,7 +9,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.foundation.text.selection.SelectionContainer
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -653,7 +652,7 @@ fun DownloadScreen(
     fun copyLinkToClipboard(label: String, url: String) {
         val cm = context.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText(label, url))
-        Toast.makeText(context, "Copied direct link for external download managers.", Toast.LENGTH_SHORT).show()
+        onMessage("Copied direct link for external download managers.", false)
     }
 
     fun syncCatalogs(showToast: Boolean) {
@@ -1492,7 +1491,7 @@ fun DownloadScreen(
                                     onClick = {
                                         val cm = context.getSystemService(ClipboardManager::class.java)
                                         cm?.setPrimaryClip(ClipData.newPlainText("distros.json template", schemaSample))
-                                        Toast.makeText(context, "Copied JSON template.", Toast.LENGTH_SHORT).show()
+                                        onMessage("Copied JSON template.", false)
                                     },
                                     modifier = Modifier.size(32.dp)
                                 ) {
