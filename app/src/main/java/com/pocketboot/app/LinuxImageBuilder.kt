@@ -534,8 +534,6 @@ object LinuxImageBuilder {
                     """.trimIndent()
                 ).exec()
             }
-                """.trimIndent()
-            ).exec()
             entries.add(LogEntry(ts, "linux-build", "Formatted FAT32 ($fatLabel) & synced bootloader label entries"))
 
             if (withPersistence) {
