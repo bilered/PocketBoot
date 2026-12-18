@@ -70,7 +70,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -1329,4 +1333,52 @@ fun FeatureInfoBottomSheet(
             Spacer(modifier = Modifier.height(14.dp))
         }
     }
+}
+
+@Composable
+fun PocketConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    destructive: Boolean = true,
+    cancelLabel: String = "Cancel"
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PocketColors.surfaceCard,
+        title = {
+            Text(
+                text = title,
+                color = if (destructive) PocketColors.danger else PocketColors.textPrimary
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = PocketColors.textSecondary
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (destructive) PocketColors.danger else PocketColors.accent,
+                    contentColor = if (destructive) Color.White else PocketColors.onAccent
+                )
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(cancelLabel, color = PocketColors.textSecondary)
+            }
+        }
+    )
 }

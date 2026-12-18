@@ -1302,6 +1302,7 @@ fun DownloadScreen(
         var testingRepo by remember { mutableStateOf(false) }
         var testFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
         var showSchemaExample by remember { mutableStateOf(false) }
+        var pendingRemoveRepo by remember { mutableStateOf<String?>(null) }
         val schemaSample = remember {
             """{
   "version": ${AppSettings.CURRENT_CATALOG_VERSION},
@@ -1327,6 +1328,15 @@ fun DownloadScreen(
     }
   ]
 }"""
+        }
+        pendingRemoveRepo?.let { repoToRm ->
+            PocketConfirmDialog(
+                title = "Remove Custom Repository?",
+                message = "Remove $repoToRm from your catalog sources?",
+                confirmLabel = "Remove",
+                onDismiss = { pendingRemoveRepo = null },
+                onConfirm = { onUpdateSettings(settings.copy(customRepoUrls = settings.customRepoUrls - repoToRm)) }
+            )
         }
         ModalBottomSheet(
             onDismissRequest = { if (!testingRepo) showReposDialog = false },
@@ -1388,8 +1398,8 @@ fun DownloadScreen(
                                         Icon(Icons.Rounded.ContentCopy, "Copy repo URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
                                     }
                                     IconButton(
-                                        onClick = { onUpdateSettings(settings.copy(customRepoUrls = settings.customRepoUrls - repo)) },
-                                        modifier = Modifier.size(40.dp)
+                                        onClick = { pendingRemoveRepo = repo },
+                                        modifier = Modifier.size(44.dp)
                                     ) {
                                         Icon(Icons.Rounded.DeleteOutline, "Remove repo", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
                                     }

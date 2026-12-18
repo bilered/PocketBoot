@@ -92,6 +92,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -320,7 +321,7 @@ internal fun HomeScreen(
             enter = fadeIn(tween(200)) + expandVertically(),
             exit = fadeOut(tween(150)) + shrinkVertically()
         ) {
-            val isDisconnect = watchdogStatus.cableDisconnected
+            val isDisconnect = status.isAnyMounted && watchdogStatus.cableDisconnected
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = if (isDisconnect) PocketColors.warningBg else PocketColors.accentBg,
@@ -987,6 +988,7 @@ private fun CommandActionTile(
     Surface(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
+            .alpha(if (enabled) 1f else 0.48f)
             .combinedClickable(
                 enabled = enabled,
                 onClick = {

@@ -964,6 +964,7 @@ fun SystemTweaksScreen(
     var appxPickerExpanded by remember { mutableStateOf(false) }
 
     var infoDialog by remember { mutableStateOf<TweakInfoDetail?>(null) }
+    var pendingDeletePresetName by remember { mutableStateOf<String?>(null) }
     var showSaveCustomDialog by remember { mutableStateOf(false) }
     var customPresetName by remember { mutableStateOf("") }
     var showPreviewDialog by remember { mutableStateOf(false) }
@@ -1373,16 +1374,11 @@ fun SystemTweaksScreen(
                                         )
                                         Box(
                                             modifier = Modifier
-                                                .size(28.dp)
-                                                .clickable {
-                                                    if (lastSelectedPreset.equals(cp.name, ignoreCase = true)) {
-                                                        lastSelectedPreset = null
-                                                    }
-                                                    onDeleteCustomPreset(cp.name)
-                                                },
+                                                .size(36.dp)
+                                                .clickable { pendingDeletePresetName = cp.name },
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.Close, "Delete preset", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Rounded.Close, "Delete preset ${cp.name}", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                 }
@@ -1936,7 +1932,7 @@ fun SystemTweaksScreen(
                             1 -> scText
                             else -> undoText
                         }
-                        Text(body, style = PocketColors.monoStyle, fontSize = 11.sp, color = PocketColors.textSecondary, modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()))
+                        Text(body, style = PocketColors.monoStyle, fontSize = 11.sp, color = PocketColors.textSecondary, modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()))
                     }
                 }
             },
@@ -1944,6 +1940,30 @@ fun SystemTweaksScreen(
                 TextButton(onClick = { showPreviewDialog = false }) {
                     Text("Close", color = PocketColors.accentSoft)
                 }
+            }
+        )
+    }
+
+    pendingDeletePresetName?.let { presetToDel ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletePresetName = null },
+            containerColor = PocketColors.surfaceCard,
+            title = { Text("Delete Custom Preset?", color = PocketColors.textPrimary) },
+            text = { Text("Delete saved preset \"$presetToDel\"? This cannot be undone.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeletePresetName = null
+                        if (lastSelectedPreset.equals(presetToDel, ignoreCase = true)) {
+                            lastSelectedPreset = null
+                        }
+                        onDeleteCustomPreset(presetToDel)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
+                ) { Text("Delete", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletePresetName = null }) { Text("Cancel", color = PocketColors.textSecondary) }
             }
         )
     }
