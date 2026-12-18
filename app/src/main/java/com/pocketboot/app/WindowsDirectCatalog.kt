@@ -14,6 +14,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -447,12 +449,13 @@ object WindowsDirectCatalog {
         }
     }
 
+    private val webViewMutex = Mutex()
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun executeViaChromiumSession(
         context: Context,
         osFamily: String,
         apiUrl: String
-    ): String? = withTimeoutOrNull(18_000L) {
+    ): String? = webViewMutex.withLock { withTimeoutOrNull(18_000L) {
         suspendCancellableCoroutine { cont ->
             val mainHandler = Handler(Looper.getMainLooper())
             val finished = AtomicBoolean(false)
@@ -505,6 +508,15 @@ object WindowsDirectCatalog {
 
                     val triggered = AtomicBoolean(false)
                     webView.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            val reqUrl = request?.url?.toString().orEmpty()
+                            val ok = runCatching {
+                                val u = URL(reqUrl)
+                                u.protocol.equals("https", true) && ShellSafety.isHostOrSubdomain(u.host.orEmpty(), "microsoft.com")
+                            }.getOrDefault(false)
+                            return !ok
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
                             val loaded = url.orEmpty()
                             val hostOk = runCatching { ShellSafety.isHostOrSubdomain(URL(loaded).host.orEmpty(), "microsoft.com") }.getOrDefault(false)
@@ -546,7 +558,7 @@ object WindowsDirectCatalog {
                 }
             }
         }
-    }
+    } }
 
     private fun parseSkusFromBody(body: String): DirectApiResult<List<DirectLanguageSku>> {
         val root = runCatching { JSONObject(body) }.getOrNull()

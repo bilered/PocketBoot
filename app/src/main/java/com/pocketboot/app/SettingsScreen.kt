@@ -148,6 +148,8 @@ fun SettingsScreen(
     var showColorPickerDialog by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showConfirmResetUsb by remember { mutableStateOf(false) }
+    var showConfirmCleanTemp by remember { mutableStateOf(false) }
+    var showConfirmResetVentoy by remember { mutableStateOf(false) }
     var settingsInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
     var showConfirmClearLogs by remember { mutableStateOf(false) }
     var showActivityLogSheet by remember(forceExpandLogs) { mutableStateOf(forceExpandLogs) }
@@ -334,16 +336,7 @@ fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (ventoyInfo.isUpdatedInApp && !updatingVentoy) {
                                 TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            val ok = withContext(Dispatchers.IO) { VentoyImageBuilder.resetVentoyToBundled(context) }
-                                            ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
-                                            onMessage(
-                                                if (ok) "Restored bundled Multi-Boot engine." else "Could not reset Multi-Boot engine.",
-                                                !ok
-                                            )
-                                        }
-                                    },
+                                    onClick = { showConfirmResetVentoy = true },
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
                                     Text("Reset", fontSize = 11.5.sp, color = PocketColors.textSecondary)
@@ -744,15 +737,7 @@ fun SettingsScreen(
                         }
                         val canCleanTemp = !cleaningTemp && !isOperationActive && tempStats.totalBytes > 0L
                         Surface(
-                            modifier = Modifier.bounceClick(enabled = canCleanTemp) {
-                                scope.launch {
-                                    cleaningTemp = true
-                                    val res = UsbGadgetEngine.cleanTempStorage(context, settings.scanDirs + settings.defaultDir)
-                                    tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
-                                    cleaningTemp = false
-                                    onMessage(res.userMessage, !res.success)
-                                }
-                            },
+                            modifier = Modifier.bounceClick(enabled = canCleanTemp) { showConfirmCleanTemp = true },
                             shape = RoundedCornerShape(9.dp),
                             color = if (canCleanTemp) PocketColors.warningBg else PocketColors.surfaceSubtle,
                             border = BorderStroke(0.5.dp, if (canCleanTemp) PocketColors.warning else PocketColors.border)
@@ -1058,6 +1043,49 @@ fun SettingsScreen(
             dismissButton = {
                 TextButton(onClick = { availableRelease = null }) {
                     Text("Later", color = PocketColors.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showConfirmResetVentoy) {
+        PocketConfirmDialog(
+            title = "Reset Multi-Boot Engine?",
+            message = "Delete the downloaded in-app Ventoy update and revert to the version bundled with the APK?",
+            confirmLabel = "Reset Engine",
+            onDismiss = { showConfirmResetVentoy = false },
+            onConfirm = {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { VentoyImageBuilder.resetVentoyToBundled(context) }
+                    ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+                    onMessage(
+                        if (ok) "Restored bundled Multi-Boot engine." else "Could not reset Multi-Boot engine.",
+                        !ok
+                    )
+                }
+            }
+        )
+    }
+
+    if (showConfirmCleanTemp) {
+        val resumableNote = if (tempStats.resumableBytes > 0L) {
+            "\n\nWarning: This also deletes ${UsbGadgetEngine.formatBytes(tempStats.resumableBytes)} of paused/resumable download data."
+        } else ""
+        PocketConfirmDialog(
+            title = "Clean Temp & Build Cache?",
+            message = "Delete ${UsbGadgetEngine.formatBytes(tempStats.totalBytes)} of temporary build and download cache?$resumableNote",
+            confirmLabel = "Clean Cache",
+            onDismiss = { showConfirmCleanTemp = false },
+            onConfirm = {
+                scope.launch {
+                    cleaningTemp = true
+                    try {
+                        val res = UsbGadgetEngine.cleanTempStorage(context, settings.scanDirs + settings.defaultDir)
+                        tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
+                        onMessage(res.userMessage, !res.success)
+                    } finally {
+                        cleaningTemp = false
+                    }
                 }
             }
         )

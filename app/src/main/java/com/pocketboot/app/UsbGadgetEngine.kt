@@ -1125,7 +1125,8 @@ object UsbGadgetEngine {
                 fi
                 echo "OK|${'$'}ST|${'$'}SPD|${'$'}IO_BYTES|${'$'}ACTIVE|${'$'}CPU_TICKS|${'$'}IRQ_TOTAL"
             """.trimIndent()
-            val raw = runIndependentRootScript(script).trim()
+            val outLines = Shell.cmd(script).exec().out
+            val raw = (outLines.lastOrNull { it.startsWith("OK|") || it == "NONE" } ?: outLines.lastOrNull().orEmpty()).trim()
             if (!raw.startsWith("OK|")) return@runCatching UsbActivitySample()
             val parts = raw.split("|")
             UsbActivitySample(

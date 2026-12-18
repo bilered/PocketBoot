@@ -69,14 +69,16 @@ fun CreateBlankSheetContent(
     val trimmedName = fileName.trim()
     val isNameValid = trimmedName.isNotEmpty() && !trimmedName.contains('/') && !trimmedName.contains('\\')
 
+    val rawCustomNum = customSizeText.toDoubleOrNull()
+    val rawCustomMb = if (rawCustomNum != null) {
+        if (customUnit == SizeUnit.GB) (rawCustomNum * 1024.0).roundToInt() else rawCustomNum.roundToInt()
+    } else 0
     val effectiveSizeMb = if (isCustomSize) {
-        val rawNum = customSizeText.toDoubleOrNull() ?: 0.0
-        val mb = if (customUnit == SizeUnit.GB) (rawNum * 1024.0).roundToInt() else rawNum.roundToInt()
-        mb.coerceIn(16, 65536)
+        rawCustomMb.coerceIn(16, 65536)
     } else {
         selectedPresetMb
     }
-    val customValid = !isCustomSize || ((customSizeText.toDoubleOrNull() ?: 0.0) > 0.0)
+    val customValid = !isCustomSize || (rawCustomNum != null && rawCustomMb in 16..65536)
 
     val displaySize = if (effectiveSizeMb >= 1024) {
         String.format(Locale.US, "%.2f GB", effectiveSizeMb / 1024.0)
@@ -190,7 +192,9 @@ fun CreateBlankSheetContent(
                         value = customSizeText,
                         onValueChange = { input ->
                             val filtered = if (customUnit == SizeUnit.GB) {
-                                input.filter { it.isDigit() || it == '.' }
+                                val chars = input.filter { it.isDigit() || it == '.' }
+                                val firstDot = chars.indexOf('.')
+                                if (firstDot == -1) chars else chars.substring(0, firstDot + 1) + chars.substring(firstDot + 1).replace(".", "")
                             } else {
                                 input.filter { it.isDigit() }
                             }
@@ -198,7 +202,10 @@ fun CreateBlankSheetContent(
                         },
                         label = { Text("Size (${customUnit.label})") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = isCustomSize && customSizeText.isNotEmpty() && !customValid,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (customUnit == SizeUnit.GB) KeyboardType.Decimal else KeyboardType.Number
+                        ),
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(

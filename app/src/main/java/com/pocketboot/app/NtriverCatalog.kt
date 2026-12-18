@@ -1559,6 +1559,15 @@ object NtriverCatalog {
                             webView.addJavascriptInterface(bridge, "PBPage")
                             val fired = AtomicBoolean(false)
                             webView.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val reqUrl = request?.url?.toString().orEmpty()
+                                    val ok = runCatching {
+                                        val u = URL(reqUrl)
+                                        u.protocol.equals("https", true) && ShellSafety.isHostOrSubdomain(u.host.orEmpty(), "ntriver.org")
+                                    }.getOrDefault(false)
+                                    return !ok
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     val u = url.orEmpty()
                                     val hostOk = runCatching { ShellSafety.isHostOrSubdomain(java.net.URL(u).host.orEmpty(), "ntriver.org") }.getOrDefault(false)
@@ -1806,6 +1815,15 @@ object NtriverCatalog {
                             webView.addJavascriptInterface(bridge, "PBDrive")
                             val fired = AtomicBoolean(false)
                             webView.webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                    val reqUrl = request?.url?.toString().orEmpty()
+                                    val ok = runCatching {
+                                        val u = URL(reqUrl)
+                                        u.protocol.equals("https", true) && ShellSafety.isHostOrSubdomain(u.host.orEmpty(), "ntriver.org")
+                                    }.getOrDefault(false)
+                                    return !ok
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     val u = url.orEmpty()
                                     val hostOk = runCatching { ShellSafety.isHostOrSubdomain(java.net.URL(u).host.orEmpty(), "ntriver.org") }.getOrDefault(false)

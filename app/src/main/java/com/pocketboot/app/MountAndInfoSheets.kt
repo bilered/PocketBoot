@@ -503,7 +503,7 @@ internal fun FirstLaunchFolderDialog(
                             .clickable { selectedOption = value },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = selectedOption == value, onClick = { selectedOption = value })
+                        RadioButton(selected = selectedOption == value, onClick = null)
                         Text(label, style = MaterialTheme.typography.bodyMedium, color = PocketColors.textPrimary)
                     }
                 }

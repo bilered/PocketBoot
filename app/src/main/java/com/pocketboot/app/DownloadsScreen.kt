@@ -145,6 +145,10 @@ fun DownloadsScreen(
     val lastCompletion by FastIsoDownloader.lastCompletion.collectAsState()
     val queuedDownloads by FastIsoDownloader.queue.collectAsState()
     var showInspectorSheet by remember { mutableStateOf(false) }
+    var showConfirmCancelActive by remember { mutableStateOf(false) }
+    var showConfirmClearQueue by remember { mutableStateOf(false) }
+    var pendingDiscardResumable by remember { mutableStateOf<PendingResumableDownload?>(null) }
+    var showConfirmClearHistory by remember { mutableStateOf(false) }
 
     BackHandler { onClose() }
 
@@ -367,17 +371,7 @@ fun DownloadsScreen(
                                             }
                                         }
                                         IconButton(
-                                            onClick = {
-                                                FastIsoDownloader.cancel(deleteTemp = true)
-                                                scope.launch {
-                                                    val list = withContext(Dispatchers.IO) {
-                                                        FastIsoDownloader.scanPendingResumableDownloads(context)
-                                                    }
-                                                    pendingResumables = list
-                                                    onResumablesCountChanged(list.size)
-                                                    onMessage("Download cancelled.", false)
-                                                }
-                                            },
+                                            onClick = { showConfirmCancelActive = true },
                                             modifier = Modifier.size(44.dp)
                                         ) {
                                             Icon(Icons.Rounded.Close, "Cancel", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
@@ -617,7 +611,7 @@ fun DownloadsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             PocketSectionHeader("Download Queue · ${queuedDownloads.size}", modifier = Modifier.weight(1f))
-                            TextButton(onClick = { FastIsoDownloader.clearQueue() }) {
+                            TextButton(onClick = { showConfirmClearQueue = true }) {
                                 Text("Clear All", style = MaterialTheme.typography.labelSmall, color = PocketColors.danger)
                             }
                         }
@@ -688,16 +682,7 @@ fun DownloadsScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = {
-                                            scope.launch {
-                                                val list = withContext(Dispatchers.IO) {
-                                                    FastIsoDownloader.discardPendingDownload(item)
-                                                    FastIsoDownloader.scanPendingResumableDownloads(context)
-                                                }
-                                                pendingResumables = list
-                                                onResumablesCountChanged(list.size)
-                                            }
-                                        },
+                                        onClick = { pendingDiscardResumable = item },
                                         modifier = Modifier.size(44.dp)
                                     ) {
                                         Icon(Icons.Rounded.DeleteOutline, "Discard", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
@@ -1115,13 +1100,7 @@ fun DownloadsScreen(
                     trailing = if (historyEntries.isNotEmpty()) {
                         {
                             TextButton(
-                                onClick = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { DownloadHistoryStore.clear(context) }
-                                        historyEntries = emptyList()
-                                        onMessage("Cleared download history.", false)
-                                    }
-                                },
+                                onClick = { showConfirmClearHistory = true },
                                 enabled = verifyingHistoryId == null
                             ) {
                                 Text("Clear", fontSize = 12.sp, color = PocketColors.danger)
@@ -1353,6 +1332,72 @@ fun DownloadsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showAddFolderDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) }
+            }
+        )
+    }
+
+    if (showConfirmCancelActive) {
+        PocketConfirmDialog(
+            title = "Cancel Download?",
+            message = "Cancel the active download and permanently delete its temporary .part data?",
+            confirmLabel = "Cancel & Delete",
+            onDismiss = { showConfirmCancelActive = false },
+            onConfirm = {
+                FastIsoDownloader.cancel(deleteTemp = true)
+                scope.launch {
+                    val list = withContext(Dispatchers.IO) {
+                        FastIsoDownloader.scanPendingResumableDownloads(context)
+                    }
+                    pendingResumables = list
+                    onResumablesCountChanged(list.size)
+                    onMessage("Download cancelled.", false)
+                }
+            }
+        )
+    }
+
+    if (showConfirmClearQueue) {
+        PocketConfirmDialog(
+            title = "Clear Download Queue?",
+            message = "Remove all ${queuedDownloads.size} queued item(s)? The active download won't be affected.",
+            confirmLabel = "Clear Queue",
+            onDismiss = { showConfirmClearQueue = false },
+            onConfirm = { FastIsoDownloader.clearQueue() }
+        )
+    }
+
+    pendingDiscardResumable?.let { item ->
+        PocketConfirmDialog(
+            title = "Discard Paused Download?",
+            message = "Permanently delete ${UsbGadgetEngine.formatBytes(item.downloadedBytes)} downloaded for ${item.fileName}?",
+            confirmLabel = "Discard",
+            onDismiss = { pendingDiscardResumable = null },
+            onConfirm = {
+                scope.launch {
+                    val list = withContext(Dispatchers.IO) {
+                        FastIsoDownloader.discardPendingDownload(context, item)
+                        FastIsoDownloader.scanPendingResumableDownloads(context)
+                    }
+                    pendingResumables = list
+                    onResumablesCountChanged(list.size)
+                    onMessage("Discarded partial download for ${item.fileName}.", false)
+                }
+            }
+        )
+    }
+
+    if (showConfirmClearHistory) {
+        PocketConfirmDialog(
+            title = "Clear Download History?",
+            message = "Remove all ${historyEntries.size} entries from the SHA-256 history ledger? Downloaded files stay on your phone.",
+            confirmLabel = "Clear History",
+            onDismiss = { showConfirmClearHistory = false },
+            onConfirm = {
+                scope.launch {
+                    withContext(Dispatchers.IO) { DownloadHistoryStore.clear(context) }
+                    historyEntries = emptyList()
+                    onMessage("Cleared download history.", false)
+                }
             }
         )
     }

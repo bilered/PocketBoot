@@ -103,6 +103,7 @@ fun VentoyBuilderSheet(
         }
     }
     var updatingAssets by remember { mutableStateOf(false) }
+    var pendingOverwriteConfig by remember { mutableStateOf<VentoyBuildConfig?>(null) }
     var updateProgress by remember { mutableStateOf(WindowsBuildProgress()) }
 
     var outputName by remember { mutableStateOf(IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE) }
@@ -651,25 +652,28 @@ fun VentoyBuilderSheet(
                     ) {
                         Button(
                             onClick = {
-                                onStartBuild(
-                                    VentoyBuildConfig(
-                                        outputDir = defaultDir,
-                                        outputName = finalImgName,
-                                        sizeMb = effectiveSizeMb,
-                                        scheme = scheme,
-                                        filesystem = filesystem,
-                                        win11BypassCheck = experience.bypassRequirements,
-                                        win11BypassNro = experience.bypassMicrosoftAccount,
-                                        experience = experience,
-                                        winUtil = winUtil,
-                                        driversDir = driversDir,
-                                        extraDriverPackDirs = selectedDriverPackDirs.toList(),
-                                        initialIsoToAdd = if (includeInitial) initialIso else null,
-                                        moveInitialIso = moveInitial,
-                                        autoMountAfterBuild = autoMount,
-                                        volumeLabel = outputName.removeSuffix(".img").trim()
-                                    )
+                                val cfg = VentoyBuildConfig(
+                                    outputDir = defaultDir,
+                                    outputName = finalImgName,
+                                    sizeMb = effectiveSizeMb,
+                                    scheme = scheme,
+                                    filesystem = filesystem,
+                                    win11BypassCheck = experience.bypassRequirements,
+                                    win11BypassNro = experience.bypassMicrosoftAccount,
+                                    experience = experience,
+                                    winUtil = winUtil,
+                                    driversDir = driversDir,
+                                    extraDriverPackDirs = selectedDriverPackDirs.toList(),
+                                    initialIsoToAdd = if (includeInitial) initialIso else null,
+                                    moveInitialIso = includeInitial && moveInitial,
+                                    autoMountAfterBuild = autoMount,
+                                    volumeLabel = outputName.replace(Regex("(?i)\\.img$"), "").trim()
                                 )
+                                if (targetExists) {
+                                    pendingOverwriteConfig = cfg
+                                } else {
+                                    onStartBuild(cfg)
+                                }
                             },
                             enabled = assetInfo.ready && trimmedName.isNotBlank() && customValid && !updatingAssets && !capacityInsufficient,
                             modifier = Modifier.fillMaxWidth().height(PocketTokens.PrimaryButtonHeight),
@@ -686,6 +690,16 @@ fun VentoyBuilderSheet(
             }
             }
         }
+    }
+
+    pendingOverwriteConfig?.let { cfg ->
+        PocketConfirmDialog(
+            title = "Overwrite Existing Drive?",
+            message = "$resolvedOutName already exists in this folder and all ISOs inside it will be replaced.",
+            confirmLabel = "Overwrite & Create",
+            onDismiss = { pendingOverwriteConfig = null },
+            onConfirm = { onStartBuild(cfg) }
+        )
     }
 
     if (showDriversPicker) RootFolderPickerSheet("Select Drivers Folder (WinPE)", "Packed into driver archive for Windows ISOs", driversDir.ifBlank { defaultDir }, { showDriversPicker = false }) { driversDir = it; showDriversPicker = false }
