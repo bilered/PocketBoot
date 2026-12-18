@@ -3,8 +3,9 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
--keepattributes JavascriptInterface
 -keepattributes *Annotation*
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
 # Keep libsu shell callbacks and topjohnwu classes
 -keep class com.topjohnwu.superuser.** { *; }

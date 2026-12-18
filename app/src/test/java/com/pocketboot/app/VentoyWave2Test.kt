@@ -61,11 +61,15 @@ class VentoyWave2Test {
         assertEquals(2, entries.size)
 
         VentoyThemeCatalog.upsertPersistenceEntry(root, "/ubuntu.iso", "/ventoy/persistence/ubuntu_new.dat")
-        assertEquals(2, VentoyThemeCatalog.readPersistenceEntries(root).size)
+        val afterUpdate = VentoyThemeCatalog.readPersistenceEntries(root)
+        assertEquals(2, afterUpdate.size)
+        assertEquals("/ventoy/persistence/ubuntu_new.dat", afterUpdate.first { it.imagePath == "/ubuntu.iso" }.backendPath)
 
         val (_, removed) = VentoyThemeCatalog.removePersistenceEntry(root, "/kali.iso")
         assertEquals("/ventoy/persistence/kali_persistence.dat", removed)
-        assertEquals(1, VentoyThemeCatalog.readPersistenceEntries(root).size)
+        val afterRemove = VentoyThemeCatalog.readPersistenceEntries(root)
+        assertEquals(1, afterRemove.size)
+        assertEquals("/ubuntu.iso", afterRemove.first().imagePath)
     }
 
     @Test
