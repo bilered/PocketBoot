@@ -202,7 +202,7 @@ object PreFlightDiagnostics {
                 title = "Bundled Static ARM64 Tools",
                 detail = toolDetail,
                 level = when {
-                    has7z && hasZstd && hasNtfs && hasNtfs3g && hasExfatBin && hasFatBin && hasMsSys && hasUefiAsset -> DiagLevel.PASS
+                    has7z && hasZstd && hasNtfs && hasNtfs3g && hasNtfsResize && hasExfatBin && hasFatBin && hasMsSys && hasUefiAsset -> DiagLevel.PASS
                     has7z && hasNtfs -> DiagLevel.WARN
                     else -> DiagLevel.FAIL
                 }
@@ -252,7 +252,7 @@ object PreFlightDiagnostics {
 
     fun formatReport(items: List<DiagCheckItem>): String {
         val sb = StringBuilder()
-        sb.appendLine("PocketBoot v4.13.0 Pre-Flight Diagnostic Report")
+        sb.appendLine("PocketBoot v${BuildConfig.VERSION_NAME} Pre-Flight Diagnostic Report")
         sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT}, ABI ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"})")
         sb.appendLine("---")
         items.forEach { item ->
@@ -274,10 +274,15 @@ fun DiagnosticsSheet(
     var copiedReport by remember { mutableStateOf(false) }
 
     fun runChecks() {
+        if (running && checks.isNotEmpty()) return
         scope.launch {
+            copiedReport = false
             running = true
-            checks = PreFlightDiagnostics.runAll(context)
-            running = false
+            try {
+                checks = PreFlightDiagnostics.runAll(context)
+            } finally {
+                running = false
+            }
         }
     }
 
@@ -349,7 +354,7 @@ fun DiagnosticsSheet(
                                 Text(item.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
                                 Text(item.detail, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                             }
-                            if (item.level != DiagLevel.PASS && item.title.contains("Stay Awake", ignoreCase = true)) {
+                            if (item.level != DiagLevel.PASS && item.detail.contains("Stay awake", ignoreCase = true)) {
                                 TextButton(onClick = {
                                     runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                                 }) {

@@ -52,7 +52,13 @@ object VentoyThemeCatalog {
 
     private fun shellQuote(value: String): String = ShellSafety.shellQuote(value)
 
-    fun normalizeRelPath(raw: String): String = "/" + raw.trim().trimStart('/')
+    fun normalizeRelPath(raw: String): String {
+        val cleaned = raw.trim().replace('\\', '/')
+        if (cleaned.any { it.code < 0x20 || it.code == 0x7F }) return ""
+        val parts = cleaned.split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.any { it == ".." }) return ""
+        return if (parts.isEmpty()) "/" else "/" + parts.joinToString("/")
+    }
 
     fun themeFilePathFor(preset: MultiBootThemePreset): String =
         "/ventoy/theme/${preset.id}/theme.txt"
@@ -169,12 +175,21 @@ object VentoyThemeCatalog {
         val preset = config.themePreset
         val effDisp = if (config.displayMode.equals("CLI", ignoreCase = true)) "CLI" else "GUI"
         val effGfx = config.gfxMode.lowercase().takeIf { it in VALID_GFX_MODES } ?: "auto"
-        val hasCustomThemeFields = preset != MultiBootThemePreset.STOCK || effDisp != "GUI" || effGfx != "auto"
+        val oldThemeFile = rootObj.optJSONObject("theme")?.optString("file", "").orEmpty().trim()
+        val isCustomExternalTheme = oldThemeFile.isNotEmpty() &&
+            !oldThemeFile.contains("/pocketboot_dark/", ignoreCase = true) &&
+            !oldThemeFile.contains("/minimal_hc/", ignoreCase = true) &&
+            !oldThemeFile.contains("/minimal_blue/", ignoreCase = true)
+        val hasCustomThemeFields = preset != MultiBootThemePreset.STOCK || effDisp != "GUI" || effGfx != "auto" || isCustomExternalTheme
         if (!hasCustomThemeFields) {
             rootObj.remove("theme")
         } else {
             rootObj.put("theme", JSONObject().apply {
-                if (preset != MultiBootThemePreset.STOCK) put("file", themeFilePathFor(preset))
+                if (preset != MultiBootThemePreset.STOCK) {
+                    put("file", themeFilePathFor(preset))
+                } else if (isCustomExternalTheme) {
+                    put("file", oldThemeFile)
+                }
                 put("display_mode", effDisp)
                 if (effGfx != "auto") put("gfxmode", effGfx)
             })
@@ -336,8 +351,10 @@ object VentoyThemeCatalog {
 
     fun writeThemeAssetsOnMounted(context: Context, mountRoot: String, preset: MultiBootThemePreset): Boolean {
         val cleanRoot = mountRoot.trimEnd('/')
+        val pbDirs = listOf("pocketboot_dark", "minimal_hc", "minimal_blue")
+            .joinToString(" ") { shellQuote("$cleanRoot/ventoy/theme/$it") }
         if (preset == MultiBootThemePreset.STOCK) {
-            Shell.cmd("rm -rf ${shellQuote("$cleanRoot/ventoy/theme")} 2>/dev/null || true").exec()
+            Shell.cmd("rm -rf $pbDirs 2>/dev/null || true").exec()
             return true
         }
         val themeDir = "$cleanRoot/ventoy/theme/${preset.id}"
@@ -346,7 +363,7 @@ object VentoyThemeCatalog {
         return try {
             tmpFile.writeText(buildGrubThemeTxt(preset), Charsets.UTF_8)
             Shell.cmd(
-                "rm -rf ${shellQuote("$cleanRoot/ventoy/theme")} 2>/dev/null; " +
+                "rm -rf $pbDirs 2>/dev/null; " +
                     "mkdir -p ${shellQuote(themeDir)} && cp -f ${shellQuote(tmpFile.absolutePath)} ${shellQuote(themeDst)}"
             ).exec().isSuccess
         } finally {

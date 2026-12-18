@@ -594,8 +594,8 @@ internal fun FileInfoBottomSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var sha256 by remember { mutableStateOf<String?>(null) }
-    var hashing by remember { mutableStateOf(false) }
+    var sha256 by remember(file.path) { mutableStateOf<String?>(null) }
+    var hashing by remember(file.path) { mutableStateOf(false) }
     var bootReport by remember(file.path) { mutableStateOf<BootReadinessReport?>(null) }
     val isActive = mountedLun != null
     val isIso = file.name.endsWith(".iso", true)
@@ -894,7 +894,10 @@ internal fun FileInfoBottomSheet(
                             IconButton(
                                 onClick = {
                                     val cm = context.getSystemService(ClipboardManager::class.java)
-                                    val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+                                    val clip = runCatching {
+                                        val pc = cm?.primaryClip
+                                        if (pc != null && pc.itemCount > 0) pc.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim() else ""
+                                    }.getOrDefault("")
                                     if (clip.isNotBlank()) expectedShaInput = clip
                                 }
                             ) {
@@ -917,9 +920,12 @@ internal fun FileInfoBottomSheet(
                     onClick = {
                         scope.launch {
                             hashing = true
-                            sha256 = UsbGadgetEngine.computeSha256(file.path)
-                            hashing = false
-                            if (sha256 == null) onMessage("Could not calculate SHA-256.", true)
+                            try {
+                                sha256 = UsbGadgetEngine.computeSha256(file.path)
+                                if (sha256 == null) onMessage("Could not calculate SHA-256.", true)
+                            } finally {
+                                hashing = false
+                            }
                         }
                     },
                     enabled = !hashing,

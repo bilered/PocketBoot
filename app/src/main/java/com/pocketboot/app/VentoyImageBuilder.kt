@@ -692,8 +692,13 @@ object VentoyImageBuilder {
             .filter { it.isNotBlank() }.distinct()
         if (cleanDirs.isEmpty()) return false
         val sevenZip = WindowsImageBuilder.findBundledBinary(context, "lib7zzs.so", listOf("7zzs", "7zz", "7z")) ?: return false
-        val stageDir = "/data/local/tmp/pb_vtoy_drv_stage"; val tmpZip = "/data/local/tmp/pb_vtoy_drivers.zip"
+        val privateBase = BuildThermalHelper.ensurePrivateRootTmpDir(context)
+        val stageDir = "$privateBase/pb_vtoy_drv_stage_${System.nanoTime()}"
+        val tmpZip = "$privateBase/pb_vtoy_drivers_${System.nanoTime()}.zip"
+        val qStage = shellQuote(stageDir)
+        val qTmpZip = shellQuote(tmpZip)
         val dstZip = "$TEMP_VENTOY_MNT/ventoy/drivers_inject.zip"
+        val tmpDstZip = "$TEMP_VENTOY_MNT/ventoy/drivers_inject.zip.tmp"
         val tmpBat = File(context.cacheDir, "VentoyAutoRun.bat").apply {
             writeText("@echo off\r\nif exist \"X:\\Drivers\" (for /r \"X:\\Drivers\" %%F in (*.inf) do drvload \"%%~fF\" >nul 2>&1)\r\nexit /b 0\r\n", Charsets.UTF_8)
         }
@@ -706,24 +711,25 @@ object VentoyImageBuilder {
             val res = Shell.cmd("""
                 (
                     set -e
-                    rm -rf $stageDir $tmpZip && mkdir -p $stageDir/Drivers
+                    rm -rf $qStage $qTmpZip && mkdir -p -m 0700 $qStage/Drivers
                     $copyBlocks
-                    cp -f ${shellQuote(tmpBat.absolutePath)} $stageDir/VentoyAutoRun.bat
-                    cd $stageDir && ${shellQuote(sevenZip)} a -tzip -y $tmpZip . >/dev/null 2>&1
-                    SRC_SZ=${'$'}(stat -c '%s' $tmpZip 2>/dev/null || echo 0)
+                    cp -f ${shellQuote(tmpBat.absolutePath)} $qStage/VentoyAutoRun.bat
+                    cd $qStage && ${shellQuote(sevenZip)} a -tzip -y $qTmpZip . >/dev/null 2>&1
+                    SRC_SZ=${'$'}(stat -c '%s' $qTmpZip 2>/dev/null || echo 0)
                     [ "${'$'}SRC_SZ" -gt 0 ]
                     mkdir -p $TEMP_VENTOY_MNT/ventoy
-                    rm -f $dstZip
-                    cp -f $tmpZip $dstZip
-                    DST_SZ=${'$'}(stat -c '%s' $dstZip 2>/dev/null || echo 0)
+                    rm -f $tmpDstZip
+                    cp -f $qTmpZip $tmpDstZip
+                    DST_SZ=${'$'}(stat -c '%s' $tmpDstZip 2>/dev/null || echo 0)
                     if [ "${'$'}DST_SZ" != "${'$'}SRC_SZ" ]; then
-                        rm -f $dstZip
+                        rm -f $tmpDstZip
                         exit 1
                     fi
+                    mv -f $tmpDstZip $dstZip
                 )
             """.trimIndent()).exec()
             if (!res.isSuccess) {
-                Shell.cmd("rm -f ${shellQuote(dstZip)} 2>/dev/null || true").exec()
+                Shell.cmd("rm -f ${shellQuote(tmpDstZip)} 2>/dev/null || true").exec()
             }
             res.isSuccess
         } finally {
@@ -893,6 +899,9 @@ object VentoyImageBuilder {
                 put("localUsername", effExp.localUsername)
                 put("skipOobe", effExp.skipOobe)
                 put("applySkuSiPolicy", effExp.applySkuSiPolicy)
+                put("externalUnattendXmlPath", effExp.externalUnattendXmlPath)
+                put("customPostInstallScriptPath", effExp.customPostInstallScriptPath)
+                put("useCa2023Bootloaders", effExp.useCa2023Bootloaders)
                 put("winUtilJson", effWu.toJsonString())
                 put("excludedAutoInstallIsos", JSONArray(effExcluded.sorted()))
                 put("isoProfileIds", encodeIsoProfileIdsJson(effProfileMap))
@@ -970,16 +979,19 @@ object VentoyImageBuilder {
             val exp = WindowsExperienceConfig(
                 bypassRequirements = o.optBoolean("bypassRequirements", defaultCheck),
                 bypassMicrosoftAccount = o.optBoolean("bypassMicrosoftAccount", defaultNro),
-                disableDataCollection = o.optBoolean("disableDataCollection", true),
-                disableBitLocker = o.optBoolean("disableBitLocker", true),
-                qolImprovements = o.optBoolean("qolImprovements", true),
+                disableDataCollection = o.optBoolean("disableDataCollection", false),
+                disableBitLocker = o.optBoolean("disableBitLocker", false),
+                qolImprovements = o.optBoolean("qolImprovements", false),
                 disableSponsoredApps = o.optBoolean("disableSponsoredApps", false),
                 classicContextMenu = false,
-                skipWifiSetup = o.optBoolean("skipWifiSetup", true),
+                skipWifiSetup = o.optBoolean("skipWifiSetup", false),
                 createLocalUser = o.optBoolean("createLocalUser", false),
                 localUsername = o.optString("localUsername", ""),
                 skipOobe = o.optBoolean("skipOobe", false),
-                applySkuSiPolicy = o.optBoolean("applySkuSiPolicy", false)
+                applySkuSiPolicy = o.optBoolean("applySkuSiPolicy", false),
+                externalUnattendXmlPath = o.optString("externalUnattendXmlPath", ""),
+                customPostInstallScriptPath = o.optString("customPostInstallScriptPath", ""),
+                useCa2023Bootloaders = o.optBoolean("useCa2023Bootloaders", false)
             )
             val legacyClassic = o.optBoolean("classicContextMenu", false)
             val excluded = mutableSetOf<String>()
@@ -1637,17 +1649,25 @@ object VentoyImageBuilder {
         return@withContext try {
             mountVentoyPartition1(context, loopDev)
                 ?: return@withContext ActionResult(false, "Could not mount Multi-Boot partition.")
-            val target = "$TEMP_VENTOY_MNT/${relativePath.trimStart('/')}"
+            val normTargetRel = VentoyThemeCatalog.normalizeRelPath(relativePath)
+            val target = "$TEMP_VENTOY_MNT$normTargetRel"
+            if (normTargetRel.length <= 1 || !ShellSafety.isStrictChildPath(TEMP_VENTOY_MNT, target)) {
+                return@withContext ActionResult(false, "Invalid ISO path inside Multi-Boot image.")
+            }
             val res = Shell.cmd("rm -f ${shellQuote(target)} 2>&1").exec()
             if (res.isSuccess) {
-                val normRemoved = normalizeVentoyRelPath(relativePath)
+                val normRemoved = normalizeVentoyRelPath(normTargetRel)
                 val rawJ = Shell.cmd("cat $TEMP_VENTOY_MNT/ventoy/ventoy.json 2>/dev/null").exec().out.joinToString("\n")
                 if (rawJ.isNotBlank()) {
                     runCatching {
                         val rootJ = JSONObject(rawJ)
                         val (_, oldDat) = VentoyThemeCatalog.removePersistenceEntry(rootJ, normRemoved)
                         if (!oldDat.isNullOrBlank()) {
-                            Shell.cmd("rm -f ${shellQuote("$TEMP_VENTOY_MNT$oldDat")} 2>/dev/null || true").exec()
+                            val safeOldDat = VentoyThemeCatalog.normalizeRelPath(oldDat)
+                            val oldDatFull = "$TEMP_VENTOY_MNT$safeOldDat"
+                            if (safeOldDat.length > 1 && ShellSafety.isStrictChildPath(TEMP_VENTOY_MNT, oldDatFull)) {
+                                Shell.cmd("rm -f ${shellQuote(oldDatFull)} 2>/dev/null || true").exec()
+                            }
                         }
                         val curMenu = VentoyThemeCatalog.readMenuConfig(rootJ)
                         if (normRemoved in curMenu.menuAliases) {

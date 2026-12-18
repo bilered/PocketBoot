@@ -97,7 +97,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -151,7 +153,10 @@ fun SettingsScreen(
     var showActivityLogSheet by remember(forceExpandLogs) { mutableStateOf(forceExpandLogs) }
     var showCreditsDialog by remember { mutableStateOf(false) }
     var showDlSpeedDialog by remember { mutableStateOf(false) }
-    var ventoyInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
+    var ventoyInfo by remember { mutableStateOf(VentoyAssetInfo(version = "", isUpdatedInApp = false, ready = false)) }
+    LaunchedEffect(Unit) {
+        ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+    }
     var updatingVentoy by remember { mutableStateOf(false) }
     var ventoyUpdateText by remember { mutableStateOf("") }
     var tempStats by remember { mutableStateOf(TempStorageStats()) }
@@ -170,12 +175,21 @@ fun SettingsScreen(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val json = AppPrefs.exportBackupJson(settings)
-                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                onMessage("Settings & presets backup exported.", false)
-            }.onFailure {
-                onMessage("Export failed: ${it.message}", true)
+            val snapshot = settings
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val json = AppPrefs.exportBackupJson(snapshot)
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: error("Could not open destination file for writing.")
+                        stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                res.onSuccess {
+                    onMessage("Settings & presets backup exported.", false)
+                }.onFailure {
+                    onMessage("Export failed: ${it.message}", true)
+                }
             }
         }
     }
@@ -184,17 +198,39 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val restored = AppPrefs.importBackupJson(raw, settings)
-                if (restored != null) {
-                    onUpdateSettings(restored)
-                    onMessage("Backup restored cleanly.", false)
-                } else {
-                    onMessage("Invalid PocketBoot backup file.", true)
+            val snapshot = settings
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val maxBytes = 4 * 1024 * 1024
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: error("Could not open selected backup file.")
+                        val raw = stream.use { input ->
+                            val buf = ByteArray(8192)
+                            val out = java.io.ByteArrayOutputStream()
+                            var total = 0
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                total += n
+                                if (total > maxBytes) error("Backup file exceeds 4 MB safety limit.")
+                                out.write(buf, 0, n)
+                            }
+                            out.toString(Charsets.UTF_8.name())
+                        }
+                        AppPrefs.importBackupJson(raw, snapshot)
+                    }
                 }
-            }.onFailure {
-                onMessage("Restore failed: ${it.message}", true)
+                res.onSuccess { restored ->
+                    if (restored != null) {
+                        onUpdateSettings(restored)
+                        onMessage("Backup restored cleanly.", false)
+                    } else {
+                        onMessage("Invalid PocketBoot backup file.", true)
+                    }
+                }.onFailure {
+                    onMessage("Restore failed: ${it.message}", true)
+                }
             }
         }
     }
@@ -299,9 +335,14 @@ fun SettingsScreen(
                             if (ventoyInfo.isUpdatedInApp && !updatingVentoy) {
                                 TextButton(
                                     onClick = {
-                                        VentoyImageBuilder.resetVentoyToBundled(context)
-                                        ventoyInfo = VentoyImageBuilder.getInstalledVentoyInfo(context)
-                                        onMessage("Restored bundled Multi-Boot engine.", false)
+                                        scope.launch {
+                                            val ok = withContext(Dispatchers.IO) { VentoyImageBuilder.resetVentoyToBundled(context) }
+                                            ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+                                            onMessage(
+                                                if (ok) "Restored bundled Multi-Boot engine." else "Could not reset Multi-Boot engine.",
+                                                !ok
+                                            )
+                                        }
                                     },
                                     contentPadding = PaddingValues(horizontal = 6.dp)
                                 ) {
@@ -313,12 +354,17 @@ fun SettingsScreen(
                                     scope.launch {
                                         updatingVentoy = true
                                         ventoyUpdateText = "Checking GitHub..."
-                                        val res = VentoyImageBuilder.updateVentoyFromGitHub(context) { p ->
-                                            ventoyUpdateText = p.detail.ifBlank { p.stage }
+                                        try {
+                                            val res = VentoyImageBuilder.updateVentoyFromGitHub(context) { p ->
+                                                scope.launch(Dispatchers.Main) {
+                                                    ventoyUpdateText = p.detail.ifBlank { p.stage }
+                                                }
+                                            }
+                                            ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+                                            onMessage(res.userMessage, !res.success)
+                                        } finally {
+                                            updatingVentoy = false
                                         }
-                                        ventoyInfo = VentoyImageBuilder.getInstalledVentoyInfo(context)
-                                        updatingVentoy = false
-                                        onMessage(res.userMessage, false)
                                     }
                                 },
                                 shape = RoundedCornerShape(9.dp),
@@ -704,7 +750,7 @@ fun SettingsScreen(
                                     val res = UsbGadgetEngine.cleanTempStorage(context, settings.scanDirs + settings.defaultDir)
                                     tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
                                     cleaningTemp = false
-                                    onMessage(res.userMessage, false)
+                                    onMessage(res.userMessage, !res.success)
                                 }
                             },
                             shape = RoundedCornerShape(9.dp),
@@ -854,7 +900,7 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Usb, null, tint = PocketColors.onAccent, modifier = Modifier.size(22.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("PocketBoot v4.13.0", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
+                            Text("PocketBoot v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
                             Text(
                                 text = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
                                 style = MaterialTheme.typography.bodySmall,
@@ -865,7 +911,7 @@ fun SettingsScreen(
                         }
                         Surface(
                             modifier = Modifier.bounceClick {
-                                val info = "PocketBoot v4.13.0\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
+                                val info = "PocketBoot v${BuildConfig.VERSION_NAME}\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nRoot: ${status.rootManager}\nSELinux: ${status.selinuxMode}\nUDC: ${status.udcName}\nKernel: ${status.kernelVersion}"
                                 val cm = context.getSystemService(ClipboardManager::class.java)
                                 cm?.setPrimaryClip(ClipData.newPlainText("Device Info", info))
                                 onMessage("Device info copied.", false)
@@ -924,12 +970,12 @@ fun SettingsScreen(
                             onClick = {
                                 scope.launch {
                                     checkingUpdate = true
-                                    val res = AppUpdateChecker.checkForUpdate("4.13.0")
+                                    val res = AppUpdateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
                                     checkingUpdate = false
                                     if (res.success && res.updateAvailable && res.release != null) {
                                         availableRelease = res.release
                                     } else {
-                                        onMessage(res.message, false)
+                                        onMessage(res.message, !res.success)
                                     }
                                 }
                             }
@@ -977,7 +1023,7 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Update Available · ${rel.tagName}", color = PocketColors.textPrimary)
                     if (rel.publishedAt.isNotBlank()) {
-                        Text("Published ${rel.publishedAt} · Current v4.13.0", style = PocketColors.monoStyle, color = PocketColors.textMuted)
+                        Text("Published ${rel.publishedAt} · Current v${BuildConfig.VERSION_NAME}", style = PocketColors.monoStyle, color = PocketColors.textMuted)
                     }
                 }
             },
@@ -1022,7 +1068,7 @@ fun SettingsScreen(
             defaultDir = settings.defaultDir,
             onDismiss = { showDriverPackSheet = false },
             onPacksChanged = { driverPackRefreshNonce++ },
-            onMessage = { msg, _ -> onMessage(msg, false) }
+            onMessage = { msg, isErr -> onMessage(msg, isErr) }
         )
     }
 
@@ -1349,6 +1395,7 @@ fun SettingsScreen(
                     Text("• ms-sys (GPLv2+) — Legacy MBR & VBR bootsector writer", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     Text("• exfatprogs (GPLv2) — exFAT filesystem formatter", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     Text("• 7-Zip / 7zzs (LGPL / BSD) — ISO archive extractor", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
+                    Text("• Zstandard / zstd (BSD) — Fast streaming image compression & extraction", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     Text("• wimlib (GPLv3/LGPLv3) — WIM/ESD imaging engine", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     Text("• chntpw / reged (GPLv2) — Offline Windows registry editor", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     Text("• libsu (Apache 2.0) — Root shell execution", style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)

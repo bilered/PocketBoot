@@ -97,7 +97,7 @@ class UsbBuildService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        UsbBuildManager.cancelActiveBuild(null)
+        UsbBuildManager.cancelActiveBuild(this)
         NotificationHelper.cancelBuildNotification(this)
         releaseWakeLock()
         stopSelf(startId)

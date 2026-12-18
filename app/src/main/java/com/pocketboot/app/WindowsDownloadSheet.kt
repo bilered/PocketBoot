@@ -300,7 +300,7 @@ fun WindowsDownloadSheet(
         selectedDirectSku = null
         directLinks = emptyList()
         selectedDirectLink = null
-        val res = WindowsDirectCatalog.fetchLanguages(context, rel)
+        val res = WindowsDirectCatalog.fetchLanguages(context, rel, forceRefresh = retryNonce > 0)
         val payload = res.data
         if (payload != null) {
             directSessionId = payload.first

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class FeedbackActionKind {
@@ -98,22 +99,21 @@ class PocketBootViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun appendLog(entry: LogEntry) {
-        _logs.value = (_logs.value + entry).takeLast(400)
+        _logs.update { (it + entry).takeLast(400) }
     }
 
     fun appendLogs(entries: List<LogEntry>) {
         if (entries.isEmpty()) return
-        _logs.value = (_logs.value + entries).takeLast(400)
+        _logs.update { (it + entries).takeLast(400) }
     }
 
     fun mirrorWatchdogLogs(recent: List<LogEntry>) {
         if (recent.isEmpty()) return
-        val cur = _logs.value
-        val toAdd = recent.filter { entry ->
-            cur.none { it.timestamp == entry.timestamp && it.message == entry.message }
-        }
-        if (toAdd.isNotEmpty()) {
-            _logs.value = (cur + toAdd).takeLast(400)
+        _logs.update { cur ->
+            val toAdd = recent.filter { entry ->
+                cur.none { it.timestamp == entry.timestamp && it.message == entry.message }
+            }
+            if (toAdd.isNotEmpty()) (cur + toAdd).takeLast(400) else cur
         }
     }
 
@@ -122,7 +122,7 @@ class PocketBootViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun markIsoType(path: String, type: IsoOsType) {
-        _isoTypes.value = _isoTypes.value + (path to type)
+        _isoTypes.update { it + (path to type) }
     }
 
     fun setPendingResumablesCount(count: Int) {
@@ -164,7 +164,7 @@ class PocketBootViewModel(application: Application) : AndroidViewModel(applicati
             list.forEach { img ->
                 if (!_isoTypes.value.containsKey(img.path)) {
                     val detected = IsoInspector.inspect(appContext, img.path, img.sizeBytes)
-                    _isoTypes.value = _isoTypes.value + (img.path to detected)
+                    _isoTypes.update { it + (img.path to detected) }
                 }
             }
         }

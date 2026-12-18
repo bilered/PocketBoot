@@ -39,15 +39,32 @@ data class WindowsToolsStatus(
  * Wraps only heavy native build binaries (7zzs, cp, dd) and never touches USB Gadget mounting.
  */
 object BuildThermalHelper {
-    private const val ACTIVE_BUILD_PID_FILE = "/data/local/tmp/pb_active_build_pid"
+    private const val ROOT_WORK_BASE = "/data/adb/.pocketboot_tmp"
+    private const val ACTIVE_BUILD_PID_FILE = "/data/adb/.pocketboot_tmp/pb_active_build_pid"
+    private const val LEGACY_PID_FILE = "/data/local/tmp/pb_active_build_pid"
+    @Volatile private var activePidFilePath: String = ACTIVE_BUILD_PID_FILE
     private val buildCancelledFlag = AtomicBoolean(false)
     @Volatile private var defaultThermalProfile: BuildThermalProfile = BuildThermalProfile.BALANCED
     @Volatile private var defaultAutoCooldown: Boolean = true
     @Volatile private var cachedCpuMasks: Triple<String, String, String>? = null
 
+    internal fun ensurePrivateRootTmpDir(context: Context? = null): String {
+        val ok = Shell.cmd("[ -d /data/adb ] && mkdir -p -m 0700 $ROOT_WORK_BASE && chmod 0700 $ROOT_WORK_BASE").exec().isSuccess
+        if (ok) return ROOT_WORK_BASE
+        val fallback = context?.applicationContext?.noBackupFilesDir?.let { File(it, "pb_root_tmp") }
+        if (fallback != null) {
+            fallback.mkdirs()
+            val qFb = shellQuote(fallback.absolutePath)
+            Shell.cmd("chmod 0700 $qFb 2>/dev/null || true").exec()
+            return fallback.absolutePath
+        }
+        return ROOT_WORK_BASE
+    }
+
     fun resetCancelFlag() {
         buildCancelledFlag.set(false)
-        Shell.cmd("rm -f $ACTIVE_BUILD_PID_FILE 2>/dev/null || true").exec()
+        val qPid = shellQuote(activePidFilePath)
+        Shell.cmd("rm -f $qPid $ACTIVE_BUILD_PID_FILE $LEGACY_PID_FILE 2>/dev/null || true").exec()
     }
 
     fun markBuildCancelled() {
@@ -62,26 +79,32 @@ object BuildThermalHelper {
      */
     fun cancelActiveBuildProcess() {
         buildCancelledFlag.set(true)
+        val qPid = shellQuote(activePidFilePath)
         Shell.cmd(
             """
-            if [ -f $ACTIVE_BUILD_PID_FILE ]; then
-                ROOT_PID=${'$'}(cat $ACTIVE_BUILD_PID_FILE 2>/dev/null | tr -dc '0-9')
-                if [ -n "${'$'}ROOT_PID" ]; then
-                    kill_tree() {
-                        local p="${'$'}1"
-                        for st in /proc/[0-9]*/status; do
-                            [ -r "${'$'}st" ] || continue
-                            if grep -q "^PPid:[[:space:]]*${'$'}{p}${'$'}" "${'$'}st" 2>/dev/null; then
-                                local ch="${'$'}{st#/proc/}"
-                                ch="${'$'}{ch%/status}"
-                                kill_tree "${'$'}ch"
-                            fi
-                        done
-                        kill -9 "${'$'}p" 2>/dev/null || true
-                    }
-                    kill_tree "${'$'}ROOT_PID"
+            if [ -f $qPid ]; then
+                ROOT_PID=${'$'}(cat $qPid 2>/dev/null | tr -dc '0-9')
+                if [ -n "${'$'}ROOT_PID" ] && [ "${'$'}ROOT_PID" -gt 1 ]; then
+                    CMDLINE=${'$'}(tr '\0' ' ' < "/proc/${'$'}ROOT_PID/cmdline" 2>/dev/null || echo "")
+                    case "${'$'}CMDLINE" in
+                        *pb_*)
+                            kill_tree() {
+                                local p="${'$'}1"
+                                for st in /proc/[0-9]*/status; do
+                                    [ -r "${'$'}st" ] || continue
+                                    if grep -q "^PPid:[[:space:]]*${'$'}{p}${'$'}" "${'$'}st" 2>/dev/null; then
+                                        local ch="${'$'}{st#/proc/}"
+                                        ch="${'$'}{ch%/status}"
+                                        kill_tree "${'$'}ch"
+                                    fi
+                                done
+                                kill -9 "${'$'}p" 2>/dev/null || true
+                            }
+                            kill_tree "${'$'}ROOT_PID"
+                            ;;
+                    esac
                 fi
-                rm -f $ACTIVE_BUILD_PID_FILE 2>/dev/null || true
+                rm -f $qPid 2>/dev/null || true
             fi
             """.trimIndent()
         ).exec()
@@ -217,12 +240,17 @@ object BuildThermalHelper {
         trackPid: Boolean = false
     ): Shell.Result {
         val stamp = System.nanoTime()
-        val localScript = File(context.applicationContext.cacheDir, "pb_${tag}_$stamp.sh")
-        val rootScriptPath = "/data/local/tmp/pb_${tag}_$stamp.sh"
+        val safeTag = tag.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }.ifBlank { "job" }
+        val privateDir = ensurePrivateRootTmpDir(context)
+        val localScript = File(context.applicationContext.cacheDir, "pb_${safeTag}_$stamp.sh")
+        val rootScriptPath = "$privateDir/pb_${safeTag}_$stamp.sh"
         val qLocal = shellQuote(localScript.absolutePath)
         val qRoot = shellQuote(rootScriptPath)
+        val pidFile = "$privateDir/pb_active_build_pid"
+        val qPid = shellQuote(pidFile)
         val pidHeader = if (trackPid) {
-            "echo \"\$\$\" > $ACTIVE_BUILD_PID_FILE\ntrap 'rm -f $ACTIVE_BUILD_PID_FILE' EXIT\n"
+            activePidFilePath = pidFile
+            "echo \"\$\$\" > $qPid\ntrap 'rm -f $qPid' EXIT\n"
         } else ""
         return try {
             localScript.writeText("#!/system/bin/sh\n$pidHeader$scriptBody\n", Charsets.UTF_8)
@@ -231,7 +259,7 @@ object BuildThermalHelper {
             Shell.cmd("sh $qRoot 2>&1").exec()
         } finally {
             localScript.delete()
-            val rmPid = if (trackPid) " $ACTIVE_BUILD_PID_FILE" else ""
+            val rmPid = if (trackPid) " $qPid" else ""
             Shell.cmd("rm -f $qRoot$rmPid 2>/dev/null || true").exec()
         }
     }
@@ -288,8 +316,18 @@ object BuildThermalHelper {
             )
         }
         if (removeDirs) {
-            val dirs = mountPoints.filter { it.isNotBlank() }.joinToString(" ") { shellQuote(it) }
-            if (dirs.isNotBlank()) sb.appendLine("rm -rf $dirs 2>/dev/null || true")
+            mountPoints.filter { it.isNotBlank() }.forEach { mp ->
+                val qMp = shellQuote(mp)
+                sb.appendLine(
+                    """
+                    M=$qMp
+                    M_ESC=${'$'}(printf '%s' "${'$'}M" | sed 's/ /\\040/g')
+                    if [ -d "${'$'}M" ] && ! grep -qsF " ${'$'}M_ESC " /proc/mounts 2>/dev/null; then
+                        rmdir "${'$'}M" 2>/dev/null || true
+                    fi
+                    """.trimIndent()
+                )
+            }
         }
         sb.appendLine("sync 2>/dev/null || true")
         Shell.cmd(sb.toString()).exec()

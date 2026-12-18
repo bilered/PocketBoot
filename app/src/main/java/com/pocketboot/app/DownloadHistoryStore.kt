@@ -60,7 +60,7 @@ object DownloadHistoryStore {
                 val fileName = o.optString("fileName", "").trim()
                 val savedPath = o.optString("savedPath", "").trim()
                 val url = o.optString("url", "").trim()
-                if (fileName.isEmpty() || savedPath.isEmpty()) continue
+                if (fileName.isEmpty() || savedPath.isEmpty() || !ShellSafety.isCleanAbsolutePath(savedPath)) continue
                 if (url.isNotEmpty() && !ShellSafety.isValidHttpUrl(url)) continue
                 val ts = o.optLong("timestampMs", 0L).coerceAtLeast(0L)
                 val id = o.optString("id", "").ifBlank { "${ts}_${fileName.hashCode()}" }

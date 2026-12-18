@@ -94,7 +94,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -755,7 +757,10 @@ fun RootFileBrowserSheet(
 
     // Rename Dialog inside Root Browser
     renameTarget?.let { item ->
-        val isMounted = mountedPaths.contains(item.path)
+        val normalizedMounted = remember(mountedPaths) {
+            mountedPaths.map { UsbGadgetEngine.resolveDirectPath(it) }.toSet()
+        }
+        val isMounted = normalizedMounted.contains(UsbGadgetEngine.resolveDirectPath(item.path))
         val ext = when {
             item.name.endsWith(".img.xz", true) -> ".img.xz"
             item.name.endsWith(".img.gz", true) -> ".img.gz"
@@ -803,7 +808,9 @@ fun RootFileBrowserSheet(
                             fileOpBusy = true
                             val res = UsbGadgetEngine.renameImageFile(item.path, newName, isMounted, context)
                             if (res.success && res.createdPath != null) {
-                                UsbGadgetEngine.fixUserStoragePermissions(context, res.createdPath, isDir = false)
+                                withContext(Dispatchers.IO) {
+                                    UsbGadgetEngine.fixUserStoragePermissions(context, res.createdPath, isDir = false)
+                                }
                                 selectedPaths.remove(item.path)
                                 onFileRenamed(item.path, res.createdPath)
                                 reloadNonce++
@@ -812,7 +819,7 @@ fun RootFileBrowserSheet(
                             onMessage(res.userMessage, !res.success)
                         }
                     },
-                    enabled = !isMounted && !fileOpBusy && newName.trim().isNotEmpty() && !newName.contains('/'),
+                    enabled = !isMounted && !fileOpBusy && newName.trim().isNotEmpty() && !newName.contains('/') && !newName.contains('\\') && !newName.contains(".."),
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
                     Text("Rename", fontWeight = FontWeight.SemiBold)
@@ -828,7 +835,7 @@ fun RootFileBrowserSheet(
 
     // Delete Confirmation Dialog inside Root Browser
     deleteTarget?.let { item ->
-        val isMounted = mountedPaths.contains(item.path)
+        val isMounted = mountedPaths.any { UsbGadgetEngine.resolveDirectPath(it) == UsbGadgetEngine.resolveDirectPath(item.path) }
         AlertDialog(
             onDismissRequest = { if (!fileOpBusy) deleteTarget = null },
             containerColor = PocketColors.surfaceCard,
@@ -998,11 +1005,30 @@ fun RootFolderPickerSheet(
             .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "")
             .trim().trim('.')
         AlertDialog(
-            onDismissRequest = { showNewFolderDialog = false }, containerColor = PocketColors.surfaceCard,
+            onDismissRequest = { showNewFolderDialog = false; newFolderName = "" }, containerColor = PocketColors.surfaceCard,
             title = { Text("Create New Folder", color = PocketColors.textPrimary) },
             text = { Column(modifier = Modifier.verticalScroll(rememberScrollState())) { OutlinedTextField(value = newFolderName, onValueChange = { newFolderName = it.replace("/", "").replace("\\", "") }, label = { Text("Folder name") }, placeholder = { Text("e.g., Drivers") }, singleLine = true, modifier = Modifier.fillMaxWidth()) } },
-            confirmButton = { Button(onClick = { if (safeFolderPreview.isNotEmpty()) { val t = "${currentDir.trimEnd('/')}/$safeFolderPreview"; showNewFolderDialog = false; newFolderName = ""; scope.launch { UsbGadgetEngine.ensureDirectoryExists(t, context); currentDir = t; reloadNonce++ } } }, enabled = safeFolderPreview.isNotEmpty(), colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)) { Text("Create", fontWeight = FontWeight.SemiBold) } },
-            dismissButton = { TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel", color = PocketColors.textSecondary) } }
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (safeFolderPreview.isNotEmpty()) {
+                            val t = "${currentDir.trimEnd('/')}/$safeFolderPreview"
+                            showNewFolderDialog = false
+                            newFolderName = ""
+                            scope.launch {
+                                val ok = UsbGadgetEngine.ensureDirectoryExists(t, context)
+                                if (ok) {
+                                    currentDir = t
+                                    reloadNonce++
+                                }
+                            }
+                        }
+                    },
+                    enabled = safeFolderPreview.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
+                ) { Text("Create", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolderDialog = false; newFolderName = "" }) { Text("Cancel", color = PocketColors.textSecondary) } }
         )
     }
 }

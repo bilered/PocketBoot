@@ -979,7 +979,7 @@ fun DownloadsScreen(
                 }
 
                 // 5. Idle Empty State
-                if (turboState == null && pendingResumables.isEmpty() && lastCompletion == null) {
+                if (turboState == null && queuedDownloads.isEmpty() && pendingResumables.isEmpty() && lastCompletion == null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -1116,9 +1116,11 @@ fun DownloadsScreen(
                         {
                             TextButton(
                                 onClick = {
-                                    DownloadHistoryStore.clear(context)
-                                    historyEntries = emptyList()
-                                    onMessage("Cleared download history.", false)
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { DownloadHistoryStore.clear(context) }
+                                        historyEntries = emptyList()
+                                        onMessage("Cleared download history.", false)
+                                    }
                                 },
                                 enabled = verifyingHistoryId == null
                             ) {
@@ -1190,24 +1192,48 @@ fun DownloadsScreen(
                                         modifier = Modifier.weight(1f).bounceClick(enabled = verifyingHistoryId == null) {
                                             scope.launch {
                                                 verifyingHistoryId = item.id
-                                                val liveHash = UsbGadgetEngine.computeSha256(item.savedPath)
-                                                verifyingHistoryId = null
+                                                val liveHash = try {
+                                                    UsbGadgetEngine.computeSha256(item.savedPath)
+                                                } finally {
+                                                    verifyingHistoryId = null
+                                                }
                                                 if (liveHash == null) {
                                                     onMessage("File no longer exists at ${item.savedPath.substringAfterLast('/')}.", true)
                                                 } else {
-                                                    val nextSt = when {
-                                                        item.expectedSha256.isNotBlank() && liveHash.equals(item.expectedSha256, true) -> ChecksumVerifyStatus.VERIFIED_MATCH
-                                                        item.expectedSha256.isNotBlank() -> ChecksumVerifyStatus.MISMATCH
-                                                        item.computedSha256.isNotBlank() && liveHash.equals(item.computedSha256, true) -> ChecksumVerifyStatus.VERIFIED_MATCH
-                                                        else -> ChecksumVerifyStatus.COMPUTED_ONLY
-                                                    }
-                                                    historyEntries = withContext(Dispatchers.IO) {
-                                                        DownloadHistoryStore.updateVerification(context, item.id, liveHash, nextSt)
-                                                    }
-                                                    onMessage(
-                                                        if (nextSt == ChecksumVerifyStatus.MISMATCH) "SHA-256 mismatch on ${item.fileName}!" else "SHA-256 verified on ${item.fileName}.",
-                                                        nextSt == ChecksumVerifyStatus.MISMATCH
-                                                    )
+            val nextSt: ChecksumVerifyStatus
+            val msg: String
+            val isErr: Boolean
+            when {
+                item.expectedSha256.isNotBlank() && liveHash.equals(item.expectedSha256, true) -> {
+                    nextSt = ChecksumVerifyStatus.VERIFIED_MATCH
+                    msg = "SHA-256 matches official hash for ${item.fileName}."
+                    isErr = false
+                }
+                item.expectedSha256.isNotBlank() -> {
+                    nextSt = ChecksumVerifyStatus.MISMATCH
+                    msg = "SHA-256 mismatch on ${item.fileName}!"
+                    isErr = true
+                }
+                item.computedSha256.isNotBlank() && !liveHash.equals(item.computedSha256, true) -> {
+                    nextSt = ChecksumVerifyStatus.MISMATCH
+                    msg = "File changed or corrupted since download on ${item.fileName}!"
+                    isErr = true
+                }
+                item.computedSha256.isNotBlank() -> {
+                    nextSt = ChecksumVerifyStatus.COMPUTED_ONLY
+                    msg = "Matches previous local SHA-256 (no official hash) for ${item.fileName}."
+                    isErr = false
+                }
+                else -> {
+                    nextSt = ChecksumVerifyStatus.COMPUTED_ONLY
+                    msg = "Computed local SHA-256 for ${item.fileName}."
+                    isErr = false
+                }
+            }
+            historyEntries = withContext(Dispatchers.IO) {
+                DownloadHistoryStore.updateVerification(context, item.id, liveHash, nextSt)
+            }
+            onMessage(msg, isErr)
                                                 }
                                             }
                                         },

@@ -222,7 +222,7 @@ class UsbKeepAliveService : Service() {
                 addAction(ACTION_USB_STATE)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(usbAttachReceiver, filter, Context.RECEIVER_EXPORTED)
+                registerReceiver(usbAttachReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {
                 registerReceiver(usbAttachReceiver, filter)
             }
@@ -319,6 +319,7 @@ class UsbKeepAliveService : Service() {
         hotPlugJob?.cancel()
         watchdogJob?.cancel()
         LinkWatchdogTracker.setActive(false)
+        UsbGadgetEngine.setUsbPowerControl(alwaysOn = false)
         releaseWakeLock()
         stopSelf(startId)
     }
@@ -330,7 +331,7 @@ class UsbKeepAliveService : Service() {
             runCatching { unregisterReceiver(usbAttachReceiver) }
             receiverRegistered = false
         }
-        // Power control restored directly by unmountImage()
+        UsbGadgetEngine.setUsbPowerControl(alwaysOn = false)
         releaseWakeLock()
         LinkWatchdogTracker.setActive(false)
         scope.cancel()

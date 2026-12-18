@@ -92,7 +92,8 @@ fun OtgFlasherSheet(
     onStartWindowsOtgFlash: (WindowsBuildConfig) -> Unit,
     onStartLinuxOtgFlash: (LinuxBuildConfig) -> Unit,
     onStartMultiBootOtgFlash: (VentoyBuildConfig) -> Unit,
-    onStartOtgBackup: (OtgBackupConfig) -> Unit = {}
+    onStartOtgBackup: (OtgBackupConfig) -> Unit = {},
+    onMessage: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val isoImages = remember(availableImages) { availableImages.filter { it.name.endsWith(".iso", ignoreCase = true) } }
@@ -623,7 +624,21 @@ fun OtgFlasherSheet(
                                 onWinUtilChange = { winTweaksCfg = it },
                                 onApplyPreset = { p ->
                                     winScheme = runCatching { PartitionScheme.valueOf(p.schemeName) }.getOrDefault(winScheme)
-                                    winExp = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                                    winExp = winExp.copy(
+                                        bypassRequirements = p.bypassRequirements,
+                                        bypassMicrosoftAccount = p.bypassMicrosoftAccount,
+                                        disableDataCollection = p.disableDataCollection,
+                                        disableBitLocker = p.disableBitLocker,
+                                        qolImprovements = p.qolImprovements,
+                                        disableSponsoredApps = p.disableSponsoredApps,
+                                        classicContextMenu = false,
+                                        skipWifiSetup = p.skipWifiSetup,
+                                        createLocalUser = p.createLocalUser,
+                                        localUsername = p.localUsername,
+                                        skipOobe = p.skipOobe,
+                                        useCa2023Bootloaders = p.useCa2023Bootloaders,
+                                        applySkuSiPolicy = p.applySkuSiPolicy
+                                    )
                                     winTweaksCfg = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
                                 },
                                 onSavePreset = { n -> onSavePreset(AutounattendPreset(n, winScheme.name, winExp.bypassRequirements, winExp.bypassMicrosoftAccount, winExp.disableDataCollection, winExp.disableBitLocker, winExp.disableSponsoredApps, false, winExp.skipWifiSetup, winExp.createLocalUser, winExp.localUsername, winExp.skipOobe, winExp.qolImprovements, winExp.useCa2023Bootloaders, winExp.applySkuSiPolicy, winTweaksCfg.toJsonString())) },
@@ -780,7 +795,21 @@ fun OtgFlasherSheet(
                                 onExperienceChange = { mbExp = it },
                                 onWinUtilChange = { mbTweaksCfg = it },
                                 onApplyPreset = { p ->
-                                    mbExp = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                                    mbExp = mbExp.copy(
+                                        bypassRequirements = p.bypassRequirements,
+                                        bypassMicrosoftAccount = p.bypassMicrosoftAccount,
+                                        disableDataCollection = p.disableDataCollection,
+                                        disableBitLocker = p.disableBitLocker,
+                                        qolImprovements = p.qolImprovements,
+                                        disableSponsoredApps = p.disableSponsoredApps,
+                                        classicContextMenu = false,
+                                        skipWifiSetup = p.skipWifiSetup,
+                                        createLocalUser = p.createLocalUser,
+                                        localUsername = p.localUsername,
+                                        skipOobe = p.skipOobe,
+                                        useCa2023Bootloaders = p.useCa2023Bootloaders,
+                                        applySkuSiPolicy = p.applySkuSiPolicy
+                                    )
                                     mbTweaksCfg = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
                                 },
                                 onSavePreset = { n -> onSavePreset(AutounattendPreset(n, mbScheme.name, mbExp.bypassRequirements, mbExp.bypassMicrosoftAccount, mbExp.disableDataCollection, mbExp.disableBitLocker, mbExp.disableSponsoredApps, false, mbExp.skipWifiSetup, mbExp.createLocalUser, mbExp.localUsername, mbExp.skipOobe, mbExp.qolImprovements, mbExp.useCa2023Bootloaders, mbExp.applySkuSiPolicy, mbTweaksCfg.toJsonString())) },
@@ -1033,7 +1062,11 @@ fun OtgFlasherSheet(
                     isoImages.forEach { img ->
                         val isSel = mbInitialIso?.path == img.path
                         Surface(
-                            modifier = Modifier.fillMaxWidth().bounceClick { mbInitialIso = img; showMbIsoPickerDialog = false },
+                            modifier = Modifier.fillMaxWidth().bounceClick {
+                                if (mbInitialIso?.path != img.path) mbMoveInitialIso = false
+                                mbInitialIso = img
+                                showMbIsoPickerDialog = false
+                            },
                             shape = RoundedCornerShape(10.dp),
                             color = if (isSel) PocketColors.accentBg else PocketColors.surfaceInput,
                             border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.accent else PocketColors.border)
@@ -1070,7 +1103,7 @@ fun OtgFlasherSheet(
             defaultDir = defaultDir,
             onDismiss = { showDriverPackManager = false },
             onPacksChanged = { driverPackReloadNonce++ },
-            onMessage = { _, _ -> }
+            onMessage = onMessage
         )
     }
 

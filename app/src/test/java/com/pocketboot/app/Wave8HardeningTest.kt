@@ -325,7 +325,8 @@ class Wave8HardeningTest {
 
         val usb = OtgUsbDevice(
             devName = "sda", devPath = "/dev/block/sda", vendor = "SanDisk", model = "Ultra Fit",
-            sizeBytes = 32_000_000_000L, sysfsRealPath = "/sys/devices/platform/usb1/sda", readOnly = false
+            sizeBytes = 32_000_000_000L, sysfsRealPath = "/sys/devices/platform/usb1/sda", readOnly = false,
+            devMajorMinor = "8:0"
         )
         assertEquals("SanDisk_Ultra_Fit_backup.img.zst", OtgUsbFlasher.deriveBackupFileName(usb, compressZst = true))
         assertEquals("SanDisk_Ultra_Fit_backup.img", OtgUsbFlasher.deriveBackupFileName(usb, compressZst = false))

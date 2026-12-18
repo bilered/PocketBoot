@@ -237,9 +237,9 @@ fun PocketBootApp(
     var renameTargetFile by remember { mutableStateOf<ImageFile?>(null) }
     var confirmDeleteFile by remember { mutableStateOf<ImageFile?>(null) }
     var showQuickDiagnostics by remember { mutableStateOf(false) }
-    var lastHandledShortcutNonce by remember { mutableIntStateOf(0) }
-    var lastHandledSharedUrlNonce by remember { mutableIntStateOf(0) }
-    var lastHandledSharedUriNonce by remember { mutableIntStateOf(0) }
+    var lastHandledShortcutNonce by rememberSaveable { mutableIntStateOf(0) }
+    var lastHandledSharedUrlNonce by rememberSaveable { mutableIntStateOf(0) }
+    var lastHandledSharedUriNonce by rememberSaveable { mutableIntStateOf(0) }
     var pendingSharedUrl by remember { mutableStateOf<String?>(null) }
     var pendingDuplicateDl by remember { mutableStateOf<PendingDuplicateDownload?>(null) }
 

@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -961,10 +962,17 @@ object WindowsCustomizationEngine {
             sb.appendLine("del /f /s /q \"C:\\Windows\\SoftwareDistribution\\Download\\*\" >nul 2>&1")
         }
         if (hasCustomScript && customScriptFileName.isNotBlank()) {
-            if (customScriptFileName.lowercase().endsWith(".ps1")) {
-                sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\\$customScriptFileName\" powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Windows\\Setup\\Custom\\$customScriptFileName\" >> \"%PB_LOG%\" 2>&1")
-            } else {
-                sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\\$customScriptFileName\" call \"C:\\Windows\\Setup\\Custom\\$customScriptFileName\" >> \"%PB_LOG%\" 2>&1")
+            val safeScriptName = customScriptFileName
+                .replace('\\', '/')
+                .substringAfterLast('/')
+                .filter { it !in "!%\"&^|<>;" && it.code >= 0x20 }
+                .trim()
+            if (safeScriptName.isNotBlank()) {
+                if (safeScriptName.lowercase().endsWith(".ps1")) {
+                    sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\\$safeScriptName\" powershell -NoProfile -ExecutionPolicy Bypass -File \"C:\\Windows\\Setup\\Custom\\$safeScriptName\" >> \"%PB_LOG%\" 2>&1")
+                } else {
+                    sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\\$safeScriptName\" call \"C:\\Windows\\Setup\\Custom\\$safeScriptName\" >> \"%PB_LOG%\" 2>&1")
+                }
             }
         }
         sb.appendLine("if exist \"C:\\Windows\\Setup\\Custom\" rmdir /s /q \"C:\\Windows\\Setup\\Custom\" >nul 2>&1")
@@ -1226,7 +1234,18 @@ object WindowsCustomizationEngine {
             if (directFile.length() > MAX_EXTERNAL_XML_BYTES) {
                 return null to "External XML exceeds 512 KB limit."
             }
-            runCatching { directFile.readText(Charsets.UTF_8) }.getOrNull()
+            runCatching {
+                val bytes = directFile.readBytes()
+                when {
+                    bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+                        String(bytes, 2, bytes.size - 2, Charsets.UTF_16LE)
+                    bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+                        String(bytes, 2, bytes.size - 2, Charsets.UTF_16BE)
+                    bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+                        String(bytes, 3, bytes.size - 3, Charsets.UTF_8)
+                    else -> String(bytes, Charsets.UTF_8)
+                }
+            }.getOrNull()
         } else {
             val qPath = ShellSafety.shellQuote(direct)
             val sz = runCatching {
@@ -1300,9 +1319,10 @@ object WindowsCustomizationEngine {
                 if (selectedEditionIndex != null) {
                     sb.appendLine("""      <ImageInstall><OSImage><InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>$selectedEditionIndex</Value></MetaData></InstallFrom></OSImage></ImageInstall>""")
                 }
-                if (selectedEditionIndex != null || validKey != null) {
-                    val keyTag = validKey ?: ""
-                    sb.appendLine("""      <UserData><AcceptEula>true</AcceptEula><ProductKey><Key>$keyTag</Key><WillShowUI>Never</WillShowUI></ProductKey></UserData>""")
+                if (validKey != null) {
+                    sb.appendLine("""      <UserData><AcceptEula>true</AcceptEula><ProductKey><Key>$validKey</Key><WillShowUI>Never</WillShowUI></ProductKey></UserData>""")
+                } else if (selectedEditionIndex != null) {
+                    sb.appendLine("""      <UserData><AcceptEula>true</AcceptEula></UserData>""")
                 }
                 if (peCommands.isNotEmpty()) {
                     sb.appendLine("""      <RunSynchronous>""")
@@ -1435,7 +1455,7 @@ object WindowsCustomizationEngine {
                 REG_RC=${'$'}?
                 set -e
                 AFTER_SZ=${'$'}(stat -c '%s' "${'$'}SYS_HIVE" 2>/dev/null || echo 0)
-                if [ "${'$'}{AFTER_SZ:-0}" -ge 4096 ]; then
+                if [ "${'$'}REG_RC" -eq 0 ] && [ "${'$'}{AFTER_SZ:-0}" -ge 4096 ]; then
                     echo "add '${'$'}SYS_HIVE' /Windows/System32/config/SYSTEM" >> "${'$'}UPD_CMD"
                     LAB_READY=1
                 else
@@ -1924,7 +1944,7 @@ fun WindowsTwoPaneCustomizer(
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedTextField(value = experience.localUsername, onValueChange = { onExperienceChange(experience.copy(localUsername = WindowsCustomizationEngine.filterUsernameInput(it))) }, label = { Text("Username") }, singleLine = true, isError = userInvalid, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary))
-                                    OutlinedTextField(value = experience.localPassword, onValueChange = { onExperienceChange(experience.copy(localPassword = it.take(32))) }, label = { Text("Password (opt)") }, singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary))
+                                    OutlinedTextField(value = experience.localPassword, onValueChange = { onExperienceChange(experience.copy(localPassword = it.take(32))) }, label = { Text("Password (opt)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PocketColors.accent, unfocusedBorderColor = PocketColors.border, focusedTextColor = PocketColors.textPrimary, unfocusedTextColor = PocketColors.textPrimary))
                                 }
                                 if (userInvalid) {
                                     Text("Reserved or invalid Windows username (avoid Administrator, Guest, CON, NUL, or symbols).", fontSize = 11.sp, color = PocketColors.warning)

@@ -227,8 +227,7 @@ class TurboDownloadService : Service() {
 
         fun pauseLocks(context: Context) {
             runCatching {
-                val intent = Intent(context, TurboDownloadService::class.java).setAction(ACTION_PAUSE_LOCKS)
-                ContextCompat.startForegroundService(context, intent)
+                context.stopService(Intent(context, TurboDownloadService::class.java))
             }
         }
 
@@ -498,6 +497,18 @@ object FastIsoDownloader {
         return File(baseDir, "turbo_dl").apply { mkdirs() }
     }
 
+    internal fun isValidPendingMeta(
+        stagingDirPath: String,
+        partPath: String,
+        targetDir: String,
+        targetMultiBootPath: String
+    ): Boolean {
+        if (!ShellSafety.isStrictChildPath(stagingDirPath, partPath)) return false
+        if (!ShellSafety.isCleanAbsolutePath(targetDir)) return false
+        if (targetMultiBootPath.isNotBlank() && !ShellSafety.isCleanAbsolutePath(targetMultiBootPath)) return false
+        return true
+    }
+
     fun scanPendingResumableDownloads(context: Context): List<PendingResumableDownload> {
         val dir = stagingDir(context)
         val activePartPath = stagingFile?.absolutePath
@@ -506,7 +517,13 @@ object FastIsoDownloader {
                 runCatching {
                     val obj = JSONObject(meta.readText(Charsets.UTF_8))
                     val partPath = obj.optString("partFilePath", "")
+                    val rawTargetDir = obj.optString("targetDir", "/data/media/0/Download")
+                    val rawMbPath = obj.optString("targetMultiBootPath", "")
                     if (partPath.isBlank() || partPath == activePartPath) return@mapNotNull null
+                    if (!isValidPendingMeta(dir.absolutePath, partPath, rawTargetDir, rawMbPath)) {
+                        meta.delete()
+                        return@mapNotNull null
+                    }
                     val partFile = File(partPath)
                     if (!partFile.exists()) {
                         meta.delete()
@@ -518,14 +535,15 @@ object FastIsoDownloader {
                     for (i in 0 until minOf(starts.length(), cursors.length())) {
                         done += (cursors.optLong(i) - starts.optLong(i)).coerceAtLeast(0L)
                     }
+                    val safeName = sanitizeDownloadFileName(obj.optString("fileName", partFile.name.removeSuffix(".part")))
                     PendingResumableDownload(
                         metaFilePath = meta.absolutePath,
                         partFilePath = partPath,
-                        title = obj.optString("title", partFile.name.removeSuffix(".part")),
-                        fileName = obj.optString("fileName", partFile.name.removeSuffix(".part")),
+                        title = obj.optString("title", safeName),
+                        fileName = safeName,
                         url = obj.optString("url", ""),
-                        targetDir = obj.optString("targetDir", "/data/media/0/Download"),
-                        targetMultiBootPath = obj.optString("targetMultiBootPath", ""),
+                        targetDir = rawTargetDir,
+                        targetMultiBootPath = rawMbPath,
                         downloadedBytes = done,
                         totalBytes = obj.optLong("totalBytes", 0L),
                         expectedSha256 = obj.optString("expectedSha256", ""),
@@ -538,9 +556,25 @@ object FastIsoDownloader {
             .orEmpty()
     }
 
+    fun discardPendingDownload(context: Context, pending: PendingResumableDownload) {
+        val dirPath = stagingDir(context).absolutePath
+        if (ShellSafety.isStrictChildPath(dirPath, pending.partFilePath)) {
+            runCatching { File(pending.partFilePath).delete() }
+        }
+        if (ShellSafety.isStrictChildPath(dirPath, pending.metaFilePath)) {
+            runCatching { File(pending.metaFilePath).delete() }
+        }
+    }
+
     fun discardPendingDownload(pending: PendingResumableDownload) {
-        runCatching { File(pending.partFilePath).delete() }
-        runCatching { File(pending.metaFilePath).delete() }
+        val partParent = File(pending.partFilePath).parentFile?.absolutePath.orEmpty()
+        if (partParent.endsWith("/turbo_dl") && ShellSafety.isStrictChildPath(partParent, pending.partFilePath)) {
+            runCatching { File(pending.partFilePath).delete() }
+        }
+        val metaParent = File(pending.metaFilePath).parentFile?.absolutePath.orEmpty()
+        if (metaParent.endsWith("/turbo_dl") && ShellSafety.isStrictChildPath(metaParent, pending.metaFilePath)) {
+            runCatching { File(pending.metaFilePath).delete() }
+        }
     }
 
     /**
@@ -594,8 +628,13 @@ object FastIsoDownloader {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val url = o.optString("url", "").trim()
-                val fileName = o.optString("fileName", "").trim()
-                if (url.isEmpty() || fileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+                val rawFileName = o.optString("fileName", "").trim()
+                val targetDir = o.optString("targetDir", "/data/media/0/Download").trim()
+                val targetMb = o.optString("targetMultiBootPath", "").trim()
+                if (url.isEmpty() || rawFileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+                if (!ShellSafety.isCleanAbsolutePath(targetDir)) continue
+                if (targetMb.isNotEmpty() && !ShellSafety.isCleanAbsolutePath(targetMb)) continue
+                val fileName = sanitizeDownloadFileName(rawFileName)
                 val id = o.optString("id", "").ifBlank { "${i}_${fileName.hashCode()}" }
                 out.add(
                     QueuedDownloadRequest(
@@ -603,8 +642,8 @@ object FastIsoDownloader {
                         title = o.optString("title", fileName).ifBlank { fileName },
                         url = url,
                         fileName = fileName,
-                        targetDir = o.optString("targetDir", "/data/media/0/Download"),
-                        targetMultiBootPath = o.optString("targetMultiBootPath", ""),
+                        targetDir = targetDir,
+                        targetMultiBootPath = targetMb,
                         approxBytes = o.optLong("approxBytes", 0L).coerceAtLeast(0L),
                         expectedSha256 = o.optString("expectedSha256", ""),
                         refreshSourceKey = o.optString("refreshSourceKey", ""),
@@ -827,6 +866,10 @@ object FastIsoDownloader {
 
     private fun openFollowingRedirects(urlStr: String, method: String, rangeHeader: String? = null, userAgent: String = cachedUserAgent): HttpURLConnection {
         var current = urlStr; var redirects = 0
+        val startedStrictHttps = runCatching {
+            val u = URL(urlStr)
+            u.protocol.equals("https", true) && ShellSafety.isStrictHttpsHost(u.host.orEmpty())
+        }.getOrDefault(false)
         val cookiesByHost = LinkedHashMap<String, LinkedHashMap<String, String>>()
         while (redirects < 12) {
             val curUrl = URL(current)
@@ -838,7 +881,12 @@ object FastIsoDownloader {
                 if (cookieHeader.isNotEmpty()) setRequestProperty("Cookie", cookieHeader)
                 if (rangeHeader != null) setRequestProperty("Range", rangeHeader)
             }
-            val code = conn.responseCode
+            val code = try {
+                conn.responseCode
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw e
+            }
             val hostJar = cookiesByHost.getOrPut(curHost) { LinkedHashMap() }
             conn.headerFields.entries
                 .filter { it.key.equals("Set-Cookie", ignoreCase = true) }
@@ -853,7 +901,8 @@ object FastIsoDownloader {
                 conn.disconnect()
                 if (loc.isNullOrBlank()) throw IllegalStateException("Redirect without Location header")
                 val nextUrl = URL(curUrl, loc).toString()
-                if (ShellSafety.isForbiddenHttpsDowngrade(current, nextUrl)) {
+                val nextIsHttp = nextUrl.lowercase(Locale.US).startsWith("http://")
+                if (ShellSafety.isForbiddenHttpsDowngrade(current, nextUrl) || (startedStrictHttps && nextIsHttp)) {
                     throw IllegalStateException("Blocked insecure HTTPS-to-HTTP redirect from trusted host")
                 }
                 current = nextUrl
@@ -1217,6 +1266,8 @@ object FastIsoDownloader {
                         }
                     } else if (remoteSizeMismatch) {
                         throw IllegalStateException("Remote file size changed since download was paused; discard and restart to prevent a corrupt ISO.")
+                    } else {
+                        throw IllegalStateException("Could not verify resumable download link (HTTP error or no Range support). Check connection or retry.")
                     }
                 }
                 runDownloadWorkers(n, true)
@@ -1677,6 +1728,7 @@ object FastIsoDownloader {
                                     if (n <= 0) break
                                     written += n.toLong()
                                     if (written > maxZipExtractBytes) {
+                                        outTmp.delete()
                                         throw IllegalStateException("Archive entry exceeds 32 GB safety limit")
                                     }
                                     out.write(copyBuf, 0, n)
@@ -1797,6 +1849,13 @@ object FastIsoDownloader {
                     if (startPos > 0L && code == 200) {
                         throw IllegalStateException("Server ignored Range header (HTTP 200 at offset $startPos) on chunk $idx")
                     }
+                    if (code == 206) {
+                        val cr = conn.getHeaderField("Content-Range").orEmpty().trim()
+                        val crStart = Regex("^bytes\\s+(\\d+)-").find(cr)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                        if (crStart != null && crStart != startPos) {
+                            throw IllegalStateException("Server returned mismatched Content-Range ($cr) for offset $startPos on chunk $idx")
+                        }
+                    }
                     if (code in listOf(401, 403, 404, 410) && cachedRefreshSourceKey.isNotBlank() && refreshCount < 3) {
                         needRefresh = true
                     } else if (code != 206 && code != 200) {
@@ -1807,15 +1866,21 @@ object FastIsoDownloader {
                             raf.seek(startPos)
                             conn.inputStream.use { input ->
                                 while (!pausedFlag.get() && !cancelledFlag.get()) {
-                                    val dynamicEnd = range.end.get()
-                                    val remainingInChunk = (dynamicEnd - range.cursor.get() + 1L).coerceAtLeast(0L)
-                                    if (remainingInChunk <= 0L) break
+                                    if (range.cursor.get() > range.end.get()) break
                                     val read = input.read(buf)
                                     if (read <= 0) break
-                                    val toWrite = minOf(read.toLong(), remainingInChunk).toInt()
+                                    val toWrite = synchronized(chunkLock) {
+                                        val dynamicEnd = range.end.get()
+                                        val cur = range.cursor.get()
+                                        val remaining = (dynamicEnd - cur + 1L).coerceAtLeast(0L)
+                                        val n = minOf(read.toLong(), remaining).toInt()
+                                        if (n > 0) {
+                                            raf.write(buf, 0, n)
+                                            range.cursor.addAndGet(n.toLong())
+                                        }
+                                        n
+                                    }
                                     if (toWrite <= 0) break
-                                    raf.write(buf, 0, toWrite)
-                                    range.cursor.addAndGet(toWrite.toLong())
                                     totalCounter.addAndGet(toWrite.toLong())
                                     throttleReadBytes(toWrite.toLong())
                                 }

@@ -2,8 +2,10 @@ name: Build PocketBoot APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, dev ]
     tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
 
 permissions:
@@ -360,15 +362,18 @@ jobs:
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > /tmp/pocketboot-release.jks
             export SIGNING_STORE_FILE=/tmp/pocketboot-release.jks
+            echo "HAS_SIGNING_KEY=true" >> "$GITHUB_ENV"
             echo "Building SIGNED Release APK (R8 minify + shrinkResources)..."
           else
-            echo "No signing secrets configured; building UNSIGNED Release APK to verify R8 shrinking..."
+            echo "HAS_SIGNING_KEY=false" >> "$GITHUB_ENV"
+            echo "No signing secrets configured; building UNSIGNED Release APK to verify R8 shrinking (not uploaded as installable artifact)..."
           fi
           gradle assembleRelease --stacktrace
           rm -f /tmp/pocketboot-release.jks || true
           sha256sum app/build/outputs/apk/release/*.apk
 
-      - name: Upload Release APK Artifact
+      - name: Upload Release APK Artifact (Signed Only)
+        if: ${{ env.HAS_SIGNING_KEY == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: PocketBoot-release-apk

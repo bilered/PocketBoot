@@ -135,7 +135,10 @@ object VentoyPersistenceHelper {
         return@withContext runCatching {
             onProgress(WindowsBuildProgress("Opening Multi-Boot drive...", "Mounting Partition 1", 0.10f, true))
             val fsLabel = VentoyImageBuilder.mountVentoyPartition1(context, partLoop)
-                ?: return@withContext ActionResult(false, "Could not mount Multi-Boot Partition 1.")
+                ?: run {
+                    cleanupAll(deleteDat = false)
+                    return@withContext ActionResult(false, "Could not mount Multi-Boot Partition 1.")
+                }
 
             if (isFat32PersistenceTooLarge(fsLabel, sizeBytes)) {
                 cleanupAll(deleteDat = false)
@@ -178,7 +181,11 @@ object VentoyPersistenceHelper {
             }
 
             if (!oldBackend.isNullOrBlank() && oldBackend != backendRel) {
-                Shell.cmd("rm -f ${shellQuote("${VentoyImageBuilder.TEMP_VENTOY_MNT}$oldBackend")} 2>/dev/null || true").exec()
+                val safeOld = VentoyThemeCatalog.normalizeRelPath(oldBackend)
+                val oldFull = "${VentoyImageBuilder.TEMP_VENTOY_MNT}$safeOld"
+                if (safeOld.length > 1 && ShellSafety.isStrictChildPath(VentoyImageBuilder.TEMP_VENTOY_MNT, oldFull)) {
+                    Shell.cmd("rm -f ${shellQuote(oldFull)} 2>/dev/null || true").exec()
+                }
             }
 
             onProgress(WindowsBuildProgress("Allocating ${clampedGb} GB persistence...", "${style.volumeLabel} ($fsLabel)", 0.30f, false))
@@ -325,7 +332,11 @@ object VentoyPersistenceHelper {
             val rootObj = runCatching { if (raw.isNotBlank()) JSONObject(raw) else JSONObject() }.getOrDefault(JSONObject())
             val (_, removedBackend) = VentoyThemeCatalog.removePersistenceEntry(rootObj, isoRelativePath)
             if (!removedBackend.isNullOrBlank()) {
-                Shell.cmd("rm -f ${shellQuote("${VentoyImageBuilder.TEMP_VENTOY_MNT}$removedBackend")} 2>/dev/null || true").exec()
+                val safeRem = VentoyThemeCatalog.normalizeRelPath(removedBackend)
+                val remFull = "${VentoyImageBuilder.TEMP_VENTOY_MNT}$safeRem"
+                if (safeRem.length > 1 && ShellSafety.isStrictChildPath(VentoyImageBuilder.TEMP_VENTOY_MNT, remFull)) {
+                    Shell.cmd("rm -f ${shellQuote(remFull)} 2>/dev/null || true").exec()
+                }
             }
             val tmpJson = File(context.cacheDir, "pb_vtoy_pers_rm.json").apply {
                 writeText(rootObj.toString(2), Charsets.UTF_8)

@@ -283,19 +283,44 @@ object DriverPackManager {
         val libDir = driverLibraryDir(defaultDir)
         val slug = sanitizePackSlug(packName.ifBlank { src.substringAfterLast('/').substringBeforeLast('.') })
         val dst = "$libDir/$slug"
-        val stageDir = "/data/local/tmp/pb_drv_extract_${System.currentTimeMillis() % 10000}"
+        val privateBase = BuildThermalHelper.ensurePrivateRootTmpDir(context)
+        val stageDir = "$privateBase/pb_drv_extract_${System.nanoTime()}"
         val qStage = shellQuote(stageDir)
         val qLib = shellQuote(libDir)
         val qDst = shellQuote(dst)
+        val qDstTmp = shellQuote("$libDir/.$slug.pb_tmp_${System.nanoTime()}")
         val q7z = shellQuote(sevenZip)
 
         return@withContext try {
+            // Pre-flight archive inspection (reject traversal entries & >2 GB bombs BEFORE extracting as root)
+            val listRes = Shell.cmd("$q7z l -slt $qSrc 2>/dev/null").exec()
+            if (!listRes.isSuccess) {
+                return@withContext ActionResult(false, "Could not inspect ${src.substringAfterLast('/')} (corrupt or unsupported archive).")
+            }
+            var totalDeclaredBytes = 0L
+            for (line in listRes.out) {
+                val t = line.trim()
+                if (t.startsWith("Path = ")) {
+                    val entryPath = t.removePrefix("Path = ").replace('\\', '/')
+                    if (entryPath.startsWith("/") || entryPath.split('/').any { it == ".." }) {
+                        return@withContext ActionResult(false, "Rejected unsafe archive containing path traversal entry: $entryPath")
+                    }
+                } else if (t.startsWith("Size = ")) {
+                    val sz = t.removePrefix("Size = ").trim().toLongOrNull() ?: 0L
+                    if (sz > 0L) {
+                        totalDeclaredBytes = if (Long.MAX_VALUE - totalDeclaredBytes < sz) Long.MAX_VALUE else totalDeclaredBytes + sz
+                        if (totalDeclaredBytes > MAX_EXTRACTED_PACK_BYTES) {
+                            return@withContext ActionResult(false, "Driver archive exceeds the 2 GB safety limit.")
+                        }
+                    }
+                }
+            }
             val extRes = Shell.cmd(
                 """
                 (
                     set -e
                     rm -rf $qStage
-                    mkdir -p $qStage
+                    mkdir -p -m 0700 $qStage
                     $q7z x -y -o$qStage $qSrc >/dev/null 2>&1
                     find $qStage -type l -delete 2>/dev/null || true
                 )
@@ -322,18 +347,23 @@ object DriverPackManager {
                 (
                     set -e
                     mkdir -p $qLib
-                    rm -rf $qDst
-                    mkdir -p $qDst
-                    cp -rPf $qStage/. $qDst/ 2>/dev/null || cp -rf $qStage/. $qDst/
+                    rm -rf $qDstTmp
+                    mkdir -p $qDstTmp
+                    cp -rf $qStage/. $qDstTmp/
                 )
                 """.trimIndent()
             ).exec()
             val copiedInfs = if (moveRes.isSuccess) {
-                Shell.cmd("find $qDst -type f -iname '*.inf' 2>/dev/null | wc -l").exec().out.firstOrNull()?.trim()?.toIntOrNull() ?: 0
+                Shell.cmd("find $qDstTmp -type f -iname '*.inf' 2>/dev/null | wc -l").exec().out.firstOrNull()?.trim()?.toIntOrNull() ?: 0
             } else 0
             if (!moveRes.isSuccess || copiedInfs != infCount) {
-                Shell.cmd("rm -rf $qDst 2>/dev/null || true").exec()
+                Shell.cmd("rm -rf $qDstTmp 2>/dev/null || true").exec()
                 return@withContext ActionResult(false, "Failed to save extracted driver pack into PocketBoot Drivers.")
+            }
+            val swapRes = Shell.cmd("rm -rf $qDst && mv -f $qDstTmp $qDst").exec()
+            if (!swapRes.isSuccess) {
+                Shell.cmd("rm -rf $qDstTmp 2>/dev/null || true").exec()
+                return@withContext ActionResult(false, "Failed to replace driver pack '$slug'.")
             }
             UsbGadgetEngine.fixUserStoragePermissions(context, libDir, isDir = true)
             UsbGadgetEngine.fixUserStoragePermissions(context, dst, isDir = true)
