@@ -71,18 +71,19 @@ fun PartitionSchemeSelector(
         PartitionScheme.entries.forEach { s ->
             val disabled = disableMbr && s == PartitionScheme.MBR
             val isSel = selected == s
-            val cardBg by animateColorAsState(if (isSel) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "psBg")
-            val cardBorder by animateColorAsState(if (isSel) PocketColors.accent else PocketColors.border, tween(180), label = "psBorder")
+            val cardBg by animateColorAsState(if (isSel && !disabled) PocketColors.accentBg else PocketColors.surfaceCard, tween(180), label = "psBg")
+            val cardBorder by animateColorAsState(if (isSel && !disabled) PocketColors.accent else PocketColors.border, tween(180), label = "psBorder")
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp))
                     .combinedClickable(
-                        enabled = !disabled,
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(s)
+                            if (!disabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(s)
+                            }
                         },
                         onLongClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
