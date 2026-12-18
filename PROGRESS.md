@@ -1,6 +1,12 @@
 # PocketBoot Development Progress
 
-## Current Milestone: v4.13.0 (Final r2 — Waves 1–6 + Deep Adversarial Recheck Complete, `versionCode = 44`)
+## Current Milestone: v4.13.0 (Audit Hardening + UX/Safety Polish Complete, `versionCode = 44`)
+- **Completed post-merge hardening on `dev`:**
+  - **UX & Destructive Safety:** Added reusable `PocketConfirmDialog` across Downloads (Cancel `.part`, Clear Queue, Discard Resumable, Clear History), Settings (Reset Multi-Boot Engine, Clean Temp Cache noting paused downloads), DownloadScreen (Remove Custom Repo), SystemTweaksScreen (Delete Custom Preset + horizontal preview scroll), VentoyBuilderUi (Overwrite `.img` + multi-dot validation), CreateBlankSheet (multi-dot + `KeyboardType.Number`), and WindowsCustomization (password visibility eye toggle). Wrapped all remaining 12 `VentoyManagerUi` `opBusy` blocks in `try/finally` and reset `moveOnAdd` after add.
+  - **Look & Feel / A11y:** Added adaptive + monochrome launcher icon (`mipmap-anydpi-v26/` + `ic_launcher_bg/fg/mono.xml`), light/dark launch window themes (`values/themes.xml` + `values-night/themes.xml`), long-press help on disabled `PartitionSchemeSelector` cards, and fixed `FirstLaunchFolderDialog` duplicate TalkBack focus targets.
+  - **Performance & Security:** Switched `UsbGadgetEngine.readUsbActivitySample()` to reuse persistent `libsu` shell (no 1.5 s `ProcessBuilder("su")` spawn), locked `ImageLoopExplorer.listDir` + mounted with `nosuid,nodev,noexec` + GPT slice overflow guard, synchronized `FastIsoDownloader` queue mutations, added `webViewMutex` + `shouldOverrideUrlLoading` origin confinement in `WindowsDirectCatalog` and `NtriverCatalog`.
+  - **CI & Tests:** Added weekly `.github/workflows/check-distros.yml` schema + HEAD link check and asserted all previously unchecked round-trip fields in `AppPrefsBackupTest`.
+- **Completed in PR #1 (`71ec8a8`):** Waves A–D security/correctness/lifecycle fixes (all 68 JVM tests + CI green).
 - **Fixed in `v4.13.0-final-r2`:**
   - `FastIsoDownloader`: switched to `registerDefaultNetworkCallback(cb)` (eliminates false cellular pauses while on Wi-Fi) and moved initial Wi-Fi-Only Guard pause after staging/chunk/`supportsRange` initialization.
   - `PocketBootWidgetProvider` + `AndroidManifest.xml`: `exported="true"` widget provider (`APPWIDGET_UPDATE` only) + non-exported `PocketBootWidgetActionReceiver` for privileged toggle/refresh actions (kept in `proguard-rules.pro`).

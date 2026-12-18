@@ -1,0 +1,64 @@
+name: Check distros.json Links
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Weekly on Mondays at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-distros:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Validate schema & probe URLs
+        run: |
+          python3 - <<'PY'
+          import json, sys, urllib.request
+
+          with open("distros.json", encoding="utf-8") as f:
+              data = json.load(f)
+
+          distros = data.get("distros", [])
+          assert distros, "distros array is empty"
+
+          seen_titles = set()
+          schema_errors = []
+          link_warnings = []
+
+          for d in distros:
+              title = d.get("title", "").strip()
+              if not title:
+                  schema_errors.append("Distro missing title")
+              elif title in seen_titles:
+                  schema_errors.append(f"Duplicate distro title: {title}")
+              seen_titles.add(title)
+
+              for v in d.get("versions", []):
+                  url = v.get("url", "").strip()
+                  label = f"{title} ({v.get('label', '?')})"
+                  if not url.startswith("https://"):
+                      schema_errors.append(f"Non-HTTPS URL: {label} -> {url}")
+                      continue
+                  if "api.pop-os.org" in url or url.endswith(".json"):
+                      continue
+                  req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "PocketBoot-LinkCheck/1.0"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=15) as resp:
+                          if resp.status >= 400:
+                              link_warnings.append(f"HTTP {resp.status}: {label} -> {url}")
+                  except Exception as e:
+                      link_warnings.append(f"Unreachable ({e}): {label} -> {url}")
+
+          for w in link_warnings:
+              print(f"::warning::{w}")
+          if schema_errors:
+              for e in schema_errors:
+                  print(f"::error::{e}")
+              sys.exit(1)
+          print(f"Checked {len(distros)} distros cleanly ({len(link_warnings)} link warning(s)).")
+          PY
