@@ -870,10 +870,15 @@ object WindowsImageBuilder {
                 val trimBytes = Shell.cmd("stat -c '%s' $qTrimDst 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
                 if (trimRes.isSuccess && trimBytes >= 64L * 1024L * 1024L) {
                     val origBytes = Shell.cmd("stat -c '%s' $qSrcWim 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
-                    Shell.cmd("rm -f $qSrcWim && mv -f $qTrimDst $qFinalDst").exec()
-                    effectiveEditionIndexForXml = 1
-                    val savedTxt = if (origBytes > trimBytes) " (saved ${UsbGadgetEngine.formatBytes(origBytes - trimBytes)})" else ""
-                    entries.add(LogEntry(ts, "win-build", "Trimmed install image to edition #$edIdx -> index 1 (${UsbGadgetEngine.formatBytes(trimBytes)}$savedTxt)"))
+                    val swapRes = Shell.cmd("rm -f $qSrcWim && mv -f $qTrimDst $qFinalDst").exec()
+                    if (swapRes.isSuccess) {
+                        effectiveEditionIndexForXml = 1
+                        val savedTxt = if (origBytes > trimBytes) " (saved ${UsbGadgetEngine.formatBytes(origBytes - trimBytes)})" else ""
+                        entries.add(LogEntry(ts, "win-build", "Trimmed install image to edition #$edIdx -> index 1 (${UsbGadgetEngine.formatBytes(trimBytes)}$savedTxt)"))
+                    } else {
+                        Shell.cmd("rm -f $qTrimDst 2>/dev/null || true").exec()
+                        entries.add(LogEntry(ts, "win-build", "Single-edition trim swap failed; kept full multi-edition image.", true))
+                    }
                 } else {
                     Shell.cmd("rm -f $qTrimDst 2>/dev/null || true").exec()
                     entries.add(LogEntry(ts, "win-build", "Single-edition trim skipped (wimlib fallback); kept full multi-edition image.", false))
@@ -1063,8 +1068,11 @@ object WindowsImageBuilder {
                     "[Channel]\r\n_Default\r\n[VL]\r\n0\r\n"
                 }
                 val tmpEi = File(context.cacheDir, "ei.cfg").apply { writeText(eiContent, Charsets.UTF_8) }
-                Shell.cmd("mkdir -p $qSourcesDir && find $qSourcesDir -maxdepth 1 -type f -iname 'ei.cfg' -exec rm -f {} + 2>/dev/null || true && cp -f ${shellQuote(tmpEi.absolutePath)} ${shellQuote("$sourcesDir/ei.cfg")}").exec()
-                tmpEi.delete()
+                try {
+                    Shell.cmd("mkdir -p $qSourcesDir && find $qSourcesDir -maxdepth 1 -type f -iname 'ei.cfg' -exec rm -f {} + 2>/dev/null || true && cp -f ${shellQuote(tmpEi.absolutePath)} ${shellQuote("$sourcesDir/ei.cfg")}").exec()
+                } finally {
+                    tmpEi.delete()
+                }
                 entries.add(LogEntry(ts, "win-build", "Wrote OEM-compatible sources/ei.cfg"))
             }
 

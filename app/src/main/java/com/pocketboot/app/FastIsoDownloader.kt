@@ -867,6 +867,10 @@ object FastIsoDownloader {
 
     private fun openFollowingRedirects(urlStr: String, method: String, rangeHeader: String? = null, userAgent: String = cachedUserAgent): HttpURLConnection {
         var current = urlStr; var redirects = 0
+        val startedStrictHttps = runCatching {
+            val u = URL(urlStr)
+            u.protocol.equals("https", true) && ShellSafety.isStrictHttpsHost(u.host.orEmpty())
+        }.getOrDefault(false)
         val cookiesByHost = LinkedHashMap<String, LinkedHashMap<String, String>>()
         while (redirects < 12) {
             val curUrl = URL(current)
@@ -878,7 +882,12 @@ object FastIsoDownloader {
                 if (cookieHeader.isNotEmpty()) setRequestProperty("Cookie", cookieHeader)
                 if (rangeHeader != null) setRequestProperty("Range", rangeHeader)
             }
-            val code = conn.responseCode
+            val code = try {
+                conn.responseCode
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw e
+            }
             val hostJar = cookiesByHost.getOrPut(curHost) { LinkedHashMap() }
             conn.headerFields.entries
                 .filter { it.key.equals("Set-Cookie", ignoreCase = true) }
@@ -893,7 +902,8 @@ object FastIsoDownloader {
                 conn.disconnect()
                 if (loc.isNullOrBlank()) throw IllegalStateException("Redirect without Location header")
                 val nextUrl = URL(curUrl, loc).toString()
-                if (ShellSafety.isForbiddenHttpsDowngrade(current, nextUrl)) {
+                val nextIsHttp = nextUrl.lowercase(Locale.US).startsWith("http://")
+                if (ShellSafety.isForbiddenHttpsDowngrade(current, nextUrl) || (startedStrictHttps && nextIsHttp)) {
                     throw IllegalStateException("Blocked insecure HTTPS-to-HTTP redirect from trusted host")
                 }
                 current = nextUrl
@@ -1257,6 +1267,8 @@ object FastIsoDownloader {
                         }
                     } else if (remoteSizeMismatch) {
                         throw IllegalStateException("Remote file size changed since download was paused; discard and restart to prevent a corrupt ISO.")
+                    } else {
+                        throw IllegalStateException("Could not verify resumable download link (HTTP error or no Range support). Check connection or retry.")
                     }
                 }
                 runDownloadWorkers(n, true)
@@ -1717,6 +1729,7 @@ object FastIsoDownloader {
                                     if (n <= 0) break
                                     written += n.toLong()
                                     if (written > maxZipExtractBytes) {
+                                        outTmp.delete()
                                         throw IllegalStateException("Archive entry exceeds 32 GB safety limit")
                                     }
                                     out.write(copyBuf, 0, n)
@@ -1837,6 +1850,13 @@ object FastIsoDownloader {
                     if (startPos > 0L && code == 200) {
                         throw IllegalStateException("Server ignored Range header (HTTP 200 at offset $startPos) on chunk $idx")
                     }
+                    if (code == 206) {
+                        val cr = conn.getHeaderField("Content-Range").orEmpty().trim()
+                        val crStart = Regex("^bytes\\s+(\\d+)-").find(cr)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                        if (crStart != null && crStart != startPos) {
+                            throw IllegalStateException("Server returned mismatched Content-Range ($cr) for offset $startPos on chunk $idx")
+                        }
+                    }
                     if (code in listOf(401, 403, 404, 410) && cachedRefreshSourceKey.isNotBlank() && refreshCount < 3) {
                         needRefresh = true
                     } else if (code != 206 && code != 200) {
@@ -1847,15 +1867,21 @@ object FastIsoDownloader {
                             raf.seek(startPos)
                             conn.inputStream.use { input ->
                                 while (!pausedFlag.get() && !cancelledFlag.get()) {
-                                    val dynamicEnd = range.end.get()
-                                    val remainingInChunk = (dynamicEnd - range.cursor.get() + 1L).coerceAtLeast(0L)
-                                    if (remainingInChunk <= 0L) break
+                                    if (range.cursor.get() > range.end.get()) break
                                     val read = input.read(buf)
                                     if (read <= 0) break
-                                    val toWrite = minOf(read.toLong(), remainingInChunk).toInt()
+                                    val toWrite = synchronized(chunkLock) {
+                                        val dynamicEnd = range.end.get()
+                                        val cur = range.cursor.get()
+                                        val remaining = (dynamicEnd - cur + 1L).coerceAtLeast(0L)
+                                        val n = minOf(read.toLong(), remaining).toInt()
+                                        if (n > 0) {
+                                            raf.write(buf, 0, n)
+                                            range.cursor.addAndGet(n.toLong())
+                                        }
+                                        n
+                                    }
                                     if (toWrite <= 0) break
-                                    raf.write(buf, 0, toWrite)
-                                    range.cursor.addAndGet(toWrite.toLong())
                                     totalCounter.addAndGet(toWrite.toLong())
                                     throttleReadBytes(toWrite.toLong())
                                 }

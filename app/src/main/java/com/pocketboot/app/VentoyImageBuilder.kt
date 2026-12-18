@@ -899,6 +899,9 @@ object VentoyImageBuilder {
                 put("localUsername", effExp.localUsername)
                 put("skipOobe", effExp.skipOobe)
                 put("applySkuSiPolicy", effExp.applySkuSiPolicy)
+                put("externalUnattendXmlPath", effExp.externalUnattendXmlPath)
+                put("customPostInstallScriptPath", effExp.customPostInstallScriptPath)
+                put("useCa2023Bootloaders", effExp.useCa2023Bootloaders)
                 put("winUtilJson", effWu.toJsonString())
                 put("excludedAutoInstallIsos", JSONArray(effExcluded.sorted()))
                 put("isoProfileIds", encodeIsoProfileIdsJson(effProfileMap))
@@ -976,16 +979,19 @@ object VentoyImageBuilder {
             val exp = WindowsExperienceConfig(
                 bypassRequirements = o.optBoolean("bypassRequirements", defaultCheck),
                 bypassMicrosoftAccount = o.optBoolean("bypassMicrosoftAccount", defaultNro),
-                disableDataCollection = o.optBoolean("disableDataCollection", true),
-                disableBitLocker = o.optBoolean("disableBitLocker", true),
-                qolImprovements = o.optBoolean("qolImprovements", true),
+                disableDataCollection = o.optBoolean("disableDataCollection", false),
+                disableBitLocker = o.optBoolean("disableBitLocker", false),
+                qolImprovements = o.optBoolean("qolImprovements", false),
                 disableSponsoredApps = o.optBoolean("disableSponsoredApps", false),
                 classicContextMenu = false,
-                skipWifiSetup = o.optBoolean("skipWifiSetup", true),
+                skipWifiSetup = o.optBoolean("skipWifiSetup", false),
                 createLocalUser = o.optBoolean("createLocalUser", false),
                 localUsername = o.optString("localUsername", ""),
                 skipOobe = o.optBoolean("skipOobe", false),
-                applySkuSiPolicy = o.optBoolean("applySkuSiPolicy", false)
+                applySkuSiPolicy = o.optBoolean("applySkuSiPolicy", false),
+                externalUnattendXmlPath = o.optString("externalUnattendXmlPath", ""),
+                customPostInstallScriptPath = o.optString("customPostInstallScriptPath", ""),
+                useCa2023Bootloaders = o.optBoolean("useCa2023Bootloaders", false)
             )
             val legacyClassic = o.optBoolean("classicContextMenu", false)
             val excluded = mutableSetOf<String>()

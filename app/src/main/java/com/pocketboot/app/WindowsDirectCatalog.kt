@@ -158,7 +158,8 @@ object WindowsDirectCatalog {
     @Volatile private var mdtCustomerId = "71828191-7845-4120-8833-4a943b6b3b21"
 
     private val releasesCache = ConcurrentHashMap<String, List<DirectWindowsRelease>>()
-    private val skuCache = ConcurrentHashMap<String, Pair<String, List<DirectLanguageSku>>>()
+    private const val SKU_CACHE_TTL_MS = 10L * 60L * 1000L
+    private val skuCache = ConcurrentHashMap<String, Triple<Long, String, List<DirectLanguageSku>>>()
 
     private val fallbackReleases = listOf(
         DirectWindowsRelease("win11", "26H2 (Latest Retail)", "Windows 11 Home/Pro/Edu", 3813, isArm64Only = false),
@@ -206,8 +207,9 @@ object WindowsDirectCatalog {
         return try {
             val code = conn.responseCode
             require(conn.url.protocol.equals("https", ignoreCase = true)) { "Rejected redirect to non-HTTPS URL." }
-            if (uri != null) {
-                runCatching { localCookieManager.put(uri, conn.headerFields) }
+            val finalUri = runCatching { conn.url.toURI() }.getOrNull() ?: uri
+            if (finalUri != null) {
+                runCatching { localCookieManager.put(finalUri, conn.headerFields) }
             }
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -505,13 +507,14 @@ object WindowsDirectCatalog {
                     webView.webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             val loaded = url.orEmpty()
-                            if (view == null || finished.get() || !loaded.startsWith("https://www.microsoft.com", ignoreCase = true)) return
+                            val hostOk = runCatching { ShellSafety.isHostOrSubdomain(URL(loaded).host.orEmpty(), "microsoft.com") }.getOrDefault(false)
+                            if (view == null || finished.get() || !loaded.startsWith("https://", true) || !hostOk) return
                             if (!triggered.compareAndSet(false, true)) return
-                            val safeUrl = apiUrl.replace("\\", "\\\\").replace("'", "\\'")
+                            val safeUrl = org.json.JSONObject.quote(apiUrl)
                             val js = """
                                 (function(){
                                   setTimeout(function(){
-                                    fetch('$safeUrl', { credentials: 'include', headers: { 'Accept': 'application/json' } })
+                                    fetch($safeUrl, { credentials: 'include', headers: { 'Accept': 'application/json' } })
                                       .then(function(r){ return r.text(); })
                                       .then(function(t){ PocketBootBridge.onApiResult(t); })
                                       .catch(function(e){ PocketBootBridge.onApiError(String(e)); });
@@ -632,7 +635,11 @@ object WindowsDirectCatalog {
     ): DirectApiResult<Pair<String, List<DirectLanguageSku>>> = withContext(Dispatchers.IO) {
         val cacheKey = "${release.osFamily}_${release.editionId}"
         if (!forceRefresh) {
-            skuCache[cacheKey]?.let { return@withContext DirectApiResult(data = it) }
+            skuCache[cacheKey]?.let { (ts, sid, list) ->
+                if (System.currentTimeMillis() - ts < SKU_CACHE_TTL_MS) {
+                    return@withContext DirectApiResult(data = sid to list)
+                }
+            }
         }
 
         val sessionId = UUID.randomUUID().toString()
@@ -649,7 +656,7 @@ object WindowsDirectCatalog {
                 val parsed = parseSkusFromBody(body)
                 if (parsed.data != null) {
                     val pair = sessionId to parsed.data
-                    skuCache[cacheKey] = pair
+                    skuCache[cacheKey] = Triple(System.currentTimeMillis(), sessionId, parsed.data)
                     return@withContext DirectApiResult(data = pair)
                 }
             }
@@ -660,7 +667,7 @@ object WindowsDirectCatalog {
             val parsed = parseSkusFromBody(wvBody)
             if (parsed.data != null) {
                 val pair = sessionId to parsed.data
-                skuCache[cacheKey] = pair
+                skuCache[cacheKey] = Triple(System.currentTimeMillis(), sessionId, parsed.data)
                 return@withContext DirectApiResult(data = pair)
             }
             return@withContext DirectApiResult(errorMessage = parsed.errorMessage, isRateLimited = parsed.isRateLimited)

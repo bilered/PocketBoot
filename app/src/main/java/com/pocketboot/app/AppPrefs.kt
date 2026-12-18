@@ -398,7 +398,8 @@ class AppPrefs(context: Context) {
         fun importBackupJson(rawJson: String, current: AppSettings): AppSettings? = runCatching {
             if (rawJson.length > 2 * 1024 * 1024) return null
             val obj = JSONObject(rawJson)
-            if (!obj.has("pocketbootBackupVersion")) return null
+            val backupVer = obj.optInt("pocketbootBackupVersion", 0)
+            if (backupVer < 1) return null
             val rawDefDir = obj.optString("defaultDir", current.defaultDir).trim()
             val defDir = if (rawDefDir.isNotBlank() && ShellSafety.isCleanAbsolutePath(rawDefDir)) rawDefDir else current.defaultDir
             val parsedDirs = mutableListOf<String>()
@@ -422,7 +423,9 @@ class AppPrefs(context: Context) {
                 while (keys.hasNext()) {
                     val k = keys.next().trim()
                     val v = m.optString(k, "").trim()
-                    if (k.isNotBlank() && ShellSafety.isCleanAbsolutePath(k) && v.isNotBlank()) modesMap[k] = v
+                    if (k.isNotBlank() && ShellSafety.isCleanAbsolutePath(k) && '|' !in k && v.isNotBlank() && '|' !in v && '\n' !in v && '\r' !in v) {
+                        modesMap[k] = v
+                    }
                 }
             }
             fun parseCleanPathList(key: String, fallback: List<String>): List<String> {

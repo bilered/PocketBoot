@@ -141,25 +141,31 @@ fun VentoyManagerSheet(
     var profileEditTarget by remember { mutableStateOf<VentoyIsoItem?>(null) }
     var persistenceEditTarget by remember { mutableStateOf<VentoyIsoItem?>(null) }
 
+    var reloadJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun reloadContents() {
         if (isMountedToPc) {
             loading = false
             return
         }
-        scope.launch {
+        reloadJob?.cancel()
+        reloadJob = scope.launch {
             loading = true
-            val loaded = VentoyImageBuilder.inspectDriveContents(context, ventoyFile.path)
-            contents = loaded
-            if (loaded != null) {
-                mgrExp = loaded.savedExperience
-                mgrWinUtil = loaded.savedWinUtil
-                mgrThemeId = loaded.menuConfig.themeId
-                mgrMenuTimeout = loaded.menuConfig.menuTimeoutSec
-                mgrDisplayMode = loaded.menuConfig.displayMode
-                mgrGfxMode = loaded.menuConfig.gfxMode
-                mgrDefaultImage = loaded.menuConfig.defaultImagePath
+            try {
+                val loaded = VentoyImageBuilder.inspectDriveContents(context, ventoyFile.path)
+                contents = loaded
+                if (loaded != null) {
+                    mgrExp = loaded.savedExperience
+                    mgrWinUtil = loaded.savedWinUtil
+                    mgrThemeId = loaded.menuConfig.themeId
+                    mgrMenuTimeout = loaded.menuConfig.menuTimeoutSec
+                    mgrDisplayMode = loaded.menuConfig.displayMode
+                    mgrGfxMode = loaded.menuConfig.gfxMode
+                    mgrDefaultImage = loaded.menuConfig.defaultImagePath
+                }
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -503,7 +509,9 @@ fun VentoyManagerSheet(
                                         val activePill = assignedProfiles.isNotEmpty() && (assignedProfiles.any { it != VentoyImageBuilder.PROFILE_ID_DEFAULT } || hasDriveTweaks)
                                         val pillText = when (assignedProfiles.size) {
                                             0 -> "Stock"
-                                            1 -> if (assignedProfiles.first() == VentoyImageBuilder.PROFILE_ID_DEFAULT) "Tweaks" else VentoyImageBuilder.profileDisplayLabel(assignedProfiles.first()).take(10)
+                                            1 -> if (assignedProfiles.first() == VentoyImageBuilder.PROFILE_ID_DEFAULT) {
+                                                if (hasDriveTweaks) "Tweaks" else "Stock"
+                                            } else VentoyImageBuilder.profileDisplayLabel(assignedProfiles.first()).take(10)
                                             else -> "${assignedProfiles.size} Profiles"
                                         }
                                         Surface(
@@ -578,11 +586,14 @@ fun VentoyManagerSheet(
                         onCheckedChange = { newVal ->
                             scope.launch {
                                 opBusy = true
-                                opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
-                                val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, newVal, c.win11BypassNro)
-                                opBusy = false
-                                onMessage(res.userMessage, !res.success)
-                                reloadContents()
+                                try {
+                                    opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
+                                    val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, newVal, c.win11BypassNro)
+                                    onMessage(res.userMessage, !res.success)
+                                    reloadContents()
+                                } finally {
+                                    opBusy = false
+                                }
                             }
                         },
                         activeColor = PocketColors.success
@@ -595,11 +606,14 @@ fun VentoyManagerSheet(
                         onCheckedChange = { newVal ->
                             scope.launch {
                                 opBusy = true
-                                opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
-                                val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, c.win11BypassCheck, newVal)
-                                opBusy = false
-                                onMessage(res.userMessage, !res.success)
-                                reloadContents()
+                                try {
+                                    opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
+                                    val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, c.win11BypassCheck, newVal)
+                                    onMessage(res.userMessage, !res.success)
+                                    reloadContents()
+                                } finally {
+                                    opBusy = false
+                                }
                             }
                         },
                         activeColor = PocketColors.success
@@ -791,7 +805,21 @@ fun VentoyManagerSheet(
                         showCa2023Option = false, showCustomScriptOption = false, defaultBrowseDir = defaultDir,
                         onExperienceChange = { mgrExp = it }, onWinUtilChange = { mgrWinUtil = it },
                         onApplyPreset = { p ->
-                            mgrExp = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                            mgrExp = mgrExp.copy(
+                                bypassRequirements = p.bypassRequirements,
+                                bypassMicrosoftAccount = p.bypassMicrosoftAccount,
+                                disableDataCollection = p.disableDataCollection,
+                                disableBitLocker = p.disableBitLocker,
+                                qolImprovements = p.qolImprovements,
+                                disableSponsoredApps = p.disableSponsoredApps,
+                                classicContextMenu = false,
+                                skipWifiSetup = p.skipWifiSetup,
+                                createLocalUser = p.createLocalUser,
+                                localUsername = p.localUsername,
+                                skipOobe = p.skipOobe,
+                                useCa2023Bootloaders = p.useCa2023Bootloaders,
+                                applySkuSiPolicy = p.applySkuSiPolicy
+                            )
                             mgrWinUtil = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
                         },
                         onSavePreset = { n -> onSavePreset(AutounattendPreset(n, PartitionScheme.GPT.name, mgrExp.bypassRequirements, mgrExp.bypassMicrosoftAccount, mgrExp.disableDataCollection, mgrExp.disableBitLocker, mgrExp.disableSponsoredApps, false, mgrExp.skipWifiSetup, mgrExp.createLocalUser, mgrExp.localUsername, mgrExp.skipOobe, mgrExp.qolImprovements, mgrExp.useCa2023Bootloaders, mgrExp.applySkuSiPolicy, mgrWinUtil.toJsonString())) },

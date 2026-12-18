@@ -438,7 +438,8 @@ private fun parseDistrosJson(rawJson: String): List<CuratedIso> {
             val fileName = item.optString("fileName").trim()
             val category = item.optString("category", "Linux")
             if (category.equals("Windows", true) && url.contains("microsoft.com/software-download", true)) continue
-            if (title.isEmpty() || url.isEmpty() || fileName.isEmpty()) continue
+            if (title.isEmpty() || url.isEmpty() || fileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+            val safeFileName = UsbGadgetEngine.sanitizeOutputFileName(fileName, if (fileName.contains('.')) ".${fileName.substringAfterLast('.')}" else ".iso")
 
             val versArr = item.optJSONArray("versions")
             val parsedVersions = mutableListOf<DistroVersion>()
@@ -447,16 +448,18 @@ private fun parseDistrosJson(rawJson: String): List<CuratedIso> {
                     val v = versArr.optJSONObject(j) ?: continue
                     val vUrl = v.optString("url").trim()
                     val vName = v.optString("fileName").trim()
-                    if (vUrl.isEmpty() || vName.isEmpty()) continue
+                    if (vUrl.isEmpty() || vName.isEmpty() || !ShellSafety.isValidHttpUrl(vUrl)) continue
+                    val safeVName = UsbGadgetEngine.sanitizeOutputFileName(vName, if (vName.contains('.')) ".${vName.substringAfterLast('.')}" else ".iso")
+                    val vDate = v.optString("date", "").ifBlank { v.optString("releaseYear", "") }
                     parsedVersions.add(
                         DistroVersion(
-                            label = v.optString("label", vName),
-                            date = v.optString("date", ""),
+                            label = v.optString("label", safeVName),
+                            date = vDate,
                             sizeLabel = v.optString("sizeLabel", "ISO"),
-                            approxBytes = v.optLong("approxBytes", 0L),
-                            fileName = vName,
+                            approxBytes = v.optLong("approxBytes", 0L).coerceAtLeast(0L),
+                            fileName = safeVName,
                             url = vUrl,
-                            sha256 = v.optString("sha256", "")
+                            sha256 = v.optString("sha256", "").trim().lowercase(Locale.ROOT)
                         )
                     )
                 }
@@ -467,8 +470,8 @@ private fun parseDistrosJson(rawJson: String): List<CuratedIso> {
                     subtitle = item.optString("subtitle", "Bootable OS image"),
                     category = category,
                     sizeLabel = item.optString("sizeLabel", "ISO"),
-                    approxBytes = item.optLong("approxBytes", 0L),
-                    fileName = fileName,
+                    approxBytes = item.optLong("approxBytes", 0L).coerceAtLeast(0L),
+                    fileName = safeFileName,
                     url = url,
                     versions = parsedVersions
                 )
@@ -495,6 +498,7 @@ private fun serializeDistrosJson(list: List<CuratedIso>): String {
                     vArr.put(
                         JSONObject().apply {
                             put("label", v.label)
+                            put("releaseYear", v.date)
                             put("date", v.date)
                             put("sizeLabel", v.sizeLabel)
                             put("approxBytes", v.approxBytes)
@@ -509,7 +513,7 @@ private fun serializeDistrosJson(list: List<CuratedIso>): String {
         }
         arr.put(obj)
     }
-    return JSONObject().put("version", 4).put("distros", arr).toString()
+    return JSONObject().put("version", AppSettings.CURRENT_CATALOG_VERSION).put("distros", arr).toString()
 }
 
 private suspend fun fetchUrlText(urlStr: String): String? = withContext(Dispatchers.IO) {
@@ -656,27 +660,32 @@ fun DownloadScreen(
     }
 
     fun syncCatalogs(showToast: Boolean) {
+        if (syncing) return
         if (activeRepoUrls.isEmpty()) {
             distroList = fallbackIsos
             if (showToast) onMessage("No repositories enabled. Showing built-in catalog.", false)
             return
         }
+        val snapshotSettings = settings
         scope.launch {
             syncing = true
-            val fetched = fetchAllRepos(activeRepoUrls)
-            if (fetched.isNotEmpty() && fetched.any { it.versions.isNotEmpty() }) {
-                distroList = fetched
-                onUpdateSettings(settings.copy(cachedDistrosJson = serializeDistrosJson(fetched)))
-                if (showToast) onMessage("Synced ${fetched.size} distros from ${activeRepoUrls.size} repo(s).", false)
-            } else if (fetched.isNotEmpty()) {
-                val knownTitles = fallbackIsos.map { it.title.lowercase() }.toSet()
-                val extras = fetched.filter { it.title.lowercase() !in knownTitles }
-                distroList = fallbackIsos + extras
-                if (showToast) onMessage("Synced catalog (${distroList.size} distros).", false)
-            } else {
-                if (showToast) onMessage("Could not reach remote repo. Using built-in catalog.", true)
+            try {
+                val fetched = fetchAllRepos(activeRepoUrls)
+                if (fetched.isNotEmpty() && fetched.any { it.versions.isNotEmpty() }) {
+                    distroList = fetched
+                    onUpdateSettings(snapshotSettings.copy(cachedDistrosJson = serializeDistrosJson(fetched)))
+                    if (showToast) onMessage("Synced ${fetched.size} distros from ${activeRepoUrls.size} repo(s).", false)
+                } else if (fetched.isNotEmpty()) {
+                    val knownTitles = fallbackIsos.map { it.title.lowercase(Locale.ROOT) }.toSet()
+                    val extras = fetched.filter { it.title.lowercase(Locale.ROOT) !in knownTitles }
+                    distroList = fallbackIsos + extras
+                    if (showToast) onMessage("Synced catalog (${distroList.size} distros).", false)
+                } else {
+                    if (showToast) onMessage("Could not reach remote repo. Using cached/built-in catalog.", true)
+                }
+            } finally {
+                syncing = false
             }
-            syncing = false
         }
     }
 
@@ -705,14 +714,14 @@ fun DownloadScreen(
     val nonWinDistros = remember(distroList) {
         distroList.filterNot { it.category.equals("Windows", true) }
     }
-    val q = catalogSearch.trim().lowercase()
+    val q = catalogSearch.trim().lowercase(Locale.ROOT)
     val matchedWinFamilies = remember(q) {
         if (q.isEmpty()) WindowsCatalogFamily.entries.toList()
         else WindowsCatalogFamily.entries.filter {
-            it.title.lowercase().contains(q) ||
-                it.subtitle.lowercase().contains(q) ||
-                it.searchTags.lowercase().contains(q) ||
-                "windows".contains(q)
+            it.title.lowercase(Locale.ROOT).contains(q) ||
+                it.subtitle.lowercase(Locale.ROOT).contains(q) ||
+                it.searchTags.lowercase(Locale.ROOT).contains(q) ||
+                (q.length >= 3 && "windows".contains(q))
         }
     }
     val matchedNonWin = remember(nonWinDistros, q) {
@@ -1294,7 +1303,7 @@ fun DownloadScreen(
         var showSchemaExample by remember { mutableStateOf(false) }
         val schemaSample = remember {
             """{
-  "version": 4,
+  "version": ${AppSettings.CURRENT_CATALOG_VERSION},
   "distros": [
     {
       "title": "My Custom Linux",
@@ -1303,7 +1312,17 @@ fun DownloadScreen(
       "sizeLabel": "1.2 GB",
       "approxBytes": 1288490188,
       "fileName": "custom-live.iso",
-      "url": "https://example.com/custom-live.iso"
+      "url": "https://example.com/custom-live.iso",
+      "versions": [
+        {
+          "label": "1.0 LTS",
+          "releaseYear": "2026",
+          "sizeLabel": "1.2 GB",
+          "approxBytes": 1288490188,
+          "fileName": "custom-live.iso",
+          "url": "https://example.com/custom-live.iso"
+        }
+      ]
     }
   ]
 }"""

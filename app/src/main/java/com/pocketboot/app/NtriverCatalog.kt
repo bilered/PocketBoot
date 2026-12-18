@@ -1561,7 +1561,8 @@ object NtriverCatalog {
                             webView.webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     val u = url.orEmpty()
-                                    if (!u.startsWith(SITE_ORIGIN, true) || fired.get()) return
+                                    val hostOk = runCatching { ShellSafety.isHostOrSubdomain(java.net.URL(u).host.orEmpty(), "ntriver.org") }.getOrDefault(false)
+                                    if (!u.startsWith("https://", true) || !hostOk || fired.get()) return
                                     val titleLow = view?.title.orEmpty().lowercase(Locale.US)
                                     if (titleLow.contains("just a moment") || titleLow.contains("attention required")) return
                                     if (!fired.compareAndSet(false, true)) return
@@ -1807,7 +1808,8 @@ object NtriverCatalog {
                             webView.webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     val u = url.orEmpty()
-                                    if (!u.startsWith(SITE_ORIGIN, true) || fired.get()) return
+                                    val hostOk = runCatching { ShellSafety.isHostOrSubdomain(java.net.URL(u).host.orEmpty(), "ntriver.org") }.getOrDefault(false)
+                                    if (!u.startsWith("https://", true) || !hostOk || fired.get()) return
                                     val pageTitle = view?.title.orEmpty().lowercase(Locale.US)
                                     if (pageTitle.contains("just a moment") || pageTitle.contains("attention required")) {
                                         return

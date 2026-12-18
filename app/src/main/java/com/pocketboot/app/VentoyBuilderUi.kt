@@ -302,7 +302,7 @@ fun VentoyBuilderSheet(
                 val isExfatSelected = filesystem == VentoyFilesystem.EXFAT
                 val maxLabelLen = if (isExfatSelected) 11 else 32
                 val syncedMbLabel = remember(outputName, isExfatSelected) {
-                    val raw = outputName.removeSuffix(".img")
+                    val raw = outputName.replace(Regex("(?i)\\.img$"), "")
                     if (isExfatSelected) {
                         IsoInspector.sanitizeFatLabel(raw, fallback = IsoInspector.DEFAULT_MULTIBOOT_EXFAT_LABEL, uppercase = false)
                     } else {
@@ -310,8 +310,8 @@ fun VentoyBuilderSheet(
                     }
                 }
                 UnifiedDriveNameField(
-                    driveName = outputName.removeSuffix(".img"),
-                    onDriveNameChange = { next -> outputName = next.removeSuffix(".img") },
+                    driveName = outputName.replace(Regex("(?i)\\.img$"), ""),
+                    onDriveNameChange = { next -> outputName = next.replace(Regex("(?i)\\.img$"), "") },
                     placeholder = IsoInspector.DEFAULT_MULTIBOOT_FILE_BASE,
                     effectiveVolumeLabel = syncedMbLabel,
                     fsLabel = when (filesystem) {
@@ -513,7 +513,21 @@ fun VentoyBuilderSheet(
                     showCa2023Option = false, showCustomScriptOption = false, defaultBrowseDir = defaultDir,
                     onExperienceChange = { experience = it }, onWinUtilChange = { winUtil = it },
                     onApplyPreset = { p ->
-                        experience = WindowsExperienceConfig(p.bypassRequirements, p.bypassMicrosoftAccount, p.disableDataCollection, p.disableBitLocker, p.qolImprovements, p.disableSponsoredApps, false, p.skipWifiSetup, p.createLocalUser, p.localUsername, "", p.skipOobe, p.useCa2023Bootloaders, p.applySkuSiPolicy)
+                        experience = experience.copy(
+                            bypassRequirements = p.bypassRequirements,
+                            bypassMicrosoftAccount = p.bypassMicrosoftAccount,
+                            disableDataCollection = p.disableDataCollection,
+                            disableBitLocker = p.disableBitLocker,
+                            qolImprovements = p.qolImprovements,
+                            disableSponsoredApps = p.disableSponsoredApps,
+                            classicContextMenu = false,
+                            skipWifiSetup = p.skipWifiSetup,
+                            createLocalUser = p.createLocalUser,
+                            localUsername = p.localUsername,
+                            skipOobe = p.skipOobe,
+                            useCa2023Bootloaders = p.useCa2023Bootloaders,
+                            applySkuSiPolicy = p.applySkuSiPolicy
+                        )
                         winUtil = WinUtilTweaksConfig.fromJsonString(p.winUtilJson, legacyClassicContextMenu = p.classicContextMenu)
                     },
                     onSavePreset = { n -> onSavePreset(AutounattendPreset(n, scheme.name, experience.bypassRequirements, experience.bypassMicrosoftAccount, experience.disableDataCollection, experience.disableBitLocker, experience.disableSponsoredApps, false, experience.skipWifiSetup, experience.createLocalUser, experience.localUsername, experience.skipOobe, experience.qolImprovements, experience.useCa2023Bootloaders, experience.applySkuSiPolicy, winUtil.toJsonString())) },
@@ -549,7 +563,10 @@ fun VentoyBuilderSheet(
                             title = "Add ${initialIso.name} now",
                             subtitle = UsbGadgetEngine.formatBytes(initialIso.sizeBytes),
                             checked = includeInitial,
-                            onCheckedChange = { includeInitial = it },
+                            onCheckedChange = {
+                                includeInitial = it
+                                if (!it) moveInitial = false
+                            },
                             activeColor = PocketColors.success
                         )
                         if (includeInitial) {

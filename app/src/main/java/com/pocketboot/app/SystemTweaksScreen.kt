@@ -970,9 +970,9 @@ fun SystemTweaksScreen(
     var showUnsavedDialog by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
-    val hasUnsavedChanges = draft != config
-    val totalActive = draft.activeCount()
     val normDraft = remember(draft) { draft.normalizedForComparison() }
+    val hasUnsavedChanges = remember(normDraft, config) { normDraft != config.normalizedForComparison() }
+    val totalActive = draft.activeCount()
     val exactBuiltInMatch = remember(normDraft) { WinUtilTweaksConfig.matchedBuiltInPresetName(normDraft) }
     val exactCustomMatch = remember(normDraft, customPresets) {
         customPresets.firstOrNull { WinUtilTweaksConfig.fromJsonString(it.tweaksJson).normalizedForComparison() == normDraft }?.name
