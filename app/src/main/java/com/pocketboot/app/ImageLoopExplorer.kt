@@ -171,10 +171,12 @@ object ImageLoopExplorer {
                     .order(ByteOrder.LITTLE_ENDIAN).long
                 val p1LastLba = ByteBuffer.wrap(headerBytes.copyOfRange(1024 + 40, 1024 + 48))
                     .order(ByteOrder.LITTLE_ENDIAN).long
-                if (p1FirstLba > 0L && p1LastLba >= p1FirstLba) {
+                if (p1FirstLba > 0L && p1LastLba >= p1FirstLba && p1FirstLba <= totalImgBytes / 512L) {
                     val off = p1FirstLba * 512L
-                    val sz = (p1LastLba - p1FirstLba + 1L) * 512L
-                    if (off + sz <= totalImgBytes + 512L) {
+                    val maxRemainingLbas = ((totalImgBytes - off) / 512L) + 1L
+                    val spanLbas = p1LastLba - p1FirstLba
+                    if (spanLbas < maxRemainingLbas) {
+                        val sz = (spanLbas + 1L) * 512L
                         return ImagePartitionSlice("GPT Part 1", off, sz.coerceAtMost(totalImgBytes - off))
                     }
                 }
@@ -265,17 +267,17 @@ object ImageLoopExplorer {
             Shell.cmd("mkdir -p $TEMP_EXPLORE_MNT").exec()
 
             val rwCandidates = mutableListOf<Pair<String, String>>()
-            if ("ntfs3" in procFs) rwCandidates.add("NTFS (ntfs3)" to "mount -t ntfs3 -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
-            if ("tntfs" in procFs) rwCandidates.add("NTFS (tntfs)" to "mount -t tntfs -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
-            if ("exfat" in procFs) rwCandidates.add("exFAT" to "mount -t exfat -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
-            if ("sdfat" in procFs) rwCandidates.add("exFAT (sdfat)" to "mount -t sdfat -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            if ("ntfs3" in procFs) rwCandidates.add("NTFS (ntfs3)" to "mount -t ntfs3 -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            if ("tntfs" in procFs) rwCandidates.add("NTFS (tntfs)" to "mount -t tntfs -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            if ("exfat" in procFs) rwCandidates.add("exFAT" to "mount -t exfat -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            if ("sdfat" in procFs) rwCandidates.add("exFAT (sdfat)" to "mount -t sdfat -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
             if (ntfs3gBin != null && hasFuse) {
                 val qN3g = shellQuote(ntfs3gBin)
-                rwCandidates.add("NTFS (ntfs-3g)" to "$qN3g -o rw,big_writes,noatime $qLoop $TEMP_EXPLORE_MNT 2>&1")
+                rwCandidates.add("NTFS (ntfs-3g)" to "$qN3g -o rw,nosuid,nodev,noexec,big_writes,noatime $qLoop $TEMP_EXPLORE_MNT 2>&1")
             }
-            rwCandidates.add("FAT32" to "mount -t vfat -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
-            if ("ext4" in procFs) rwCandidates.add("ext4" to "mount -t ext4 -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
-            rwCandidates.add("Auto" to "mount -o rw $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            rwCandidates.add("FAT32" to "mount -t vfat -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            if ("ext4" in procFs) rwCandidates.add("ext4" to "mount -t ext4 -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
+            rwCandidates.add("Auto" to "mount -o rw,nosuid,nodev,noexec $qLoop $TEMP_EXPLORE_MNT 2>&1")
 
             for ((label, cmd) in rwCandidates) {
                 if (Shell.cmd(cmd).exec().isSuccess) {
@@ -355,6 +357,7 @@ object ImageLoopExplorer {
     }
 
     suspend fun listDir(session: ImageMountSession, relDir: String): Pair<List<ImageExplorerEntry>, Pair<Long, Long>> =
+        sessionMutex.withLock {
         withContext(Dispatchers.IO) {
             val fullDir = safeInsidePath(session, relDir)
             val qDir = shellQuote(fullDir)
@@ -376,6 +379,7 @@ object ImageLoopExplorer {
             }.sortedWith(compareBy<ImageExplorerEntry> { !it.isDirectory }.thenBy { it.name.lowercase() })
             val space = VentoyImageBuilder.queryMountSpaceBytes(session.mountPoint)
             items to space
+        }
         }
 
     suspend fun createDir(session: ImageMountSession, relDir: String, rawFolderName: String): ActionResult =

@@ -694,37 +694,47 @@ object FastIsoDownloader {
         return true
     }
 
+    private val queueLock = Any()
+
     fun moveQueueItemUp(id: String): Boolean {
-        val cur = _queue.value
-        val idx = cur.indexOfFirst { it.id == id }
-        if (idx <= 0) return false
-        val mut = cur.toMutableList()
-        val item = mut.removeAt(idx)
-        mut.add(idx - 1, item)
-        _queue.value = mut
+        synchronized(queueLock) {
+            val cur = _queue.value
+            val idx = cur.indexOfFirst { it.id == id }
+            if (idx <= 0) return false
+            val mut = cur.toMutableList()
+            val item = mut.removeAt(idx)
+            mut.add(idx - 1, item)
+            _queue.value = mut
+        }
         persistQueue()
         return true
     }
 
     fun moveQueueItemToTop(id: String): Boolean {
-        val cur = _queue.value
-        val idx = cur.indexOfFirst { it.id == id }
-        if (idx <= 0) return false
-        val mut = cur.toMutableList()
-        val item = mut.removeAt(idx)
-        mut.add(0, item)
-        _queue.value = mut
+        synchronized(queueLock) {
+            val cur = _queue.value
+            val idx = cur.indexOfFirst { it.id == id }
+            if (idx <= 0) return false
+            val mut = cur.toMutableList()
+            val item = mut.removeAt(idx)
+            mut.add(0, item)
+            _queue.value = mut
+        }
         persistQueue()
         return true
     }
 
     fun removeFromQueue(id: String) {
-        _queue.value = _queue.value.filterNot { it.id == id }
+        synchronized(queueLock) {
+            _queue.value = _queue.value.filterNot { it.id == id }
+        }
         persistQueue()
     }
 
     fun clearQueue() {
-        _queue.value = emptyList()
+        synchronized(queueLock) {
+            _queue.value = emptyList()
+        }
         persistQueue()
     }
 
