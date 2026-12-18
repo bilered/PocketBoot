@@ -1945,25 +1945,16 @@ fun SystemTweaksScreen(
     }
 
     pendingDeletePresetName?.let { presetToDel ->
-        AlertDialog(
-            onDismissRequest = { pendingDeletePresetName = null },
-            containerColor = PocketColors.surfaceCard,
-            title = { Text("Delete Custom Preset?", color = PocketColors.textPrimary) },
-            text = { Text("Delete saved preset \"$presetToDel\"? This cannot be undone.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingDeletePresetName = null
-                        if (lastSelectedPreset.equals(presetToDel, ignoreCase = true)) {
-                            lastSelectedPreset = null
-                        }
-                        onDeleteCustomPreset(presetToDel)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PocketColors.danger, contentColor = Color.White)
-                ) { Text("Delete", fontWeight = FontWeight.SemiBold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeletePresetName = null }) { Text("Cancel", color = PocketColors.textSecondary) }
+        PocketConfirmDialog(
+            title = "Delete Custom Preset?",
+            message = "Delete saved preset \"$presetToDel\"? This cannot be undone.",
+            confirmLabel = "Delete",
+            onDismiss = { pendingDeletePresetName = null },
+            onConfirm = {
+                if (lastSelectedPreset.equals(presetToDel, ignoreCase = true)) {
+                    lastSelectedPreset = null
+                }
+                onDeleteCustomPreset(presetToDel)
             }
         )
     }
