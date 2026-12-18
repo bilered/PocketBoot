@@ -498,6 +498,18 @@ object FastIsoDownloader {
         return File(baseDir, "turbo_dl").apply { mkdirs() }
     }
 
+    internal fun isValidPendingMeta(
+        stagingDirPath: String,
+        partPath: String,
+        targetDir: String,
+        targetMultiBootPath: String
+    ): Boolean {
+        if (!ShellSafety.isStrictChildPath(stagingDirPath, partPath)) return false
+        if (!ShellSafety.isCleanAbsolutePath(targetDir)) return false
+        if (targetMultiBootPath.isNotBlank() && !ShellSafety.isCleanAbsolutePath(targetMultiBootPath)) return false
+        return true
+    }
+
     fun scanPendingResumableDownloads(context: Context): List<PendingResumableDownload> {
         val dir = stagingDir(context)
         val activePartPath = stagingFile?.absolutePath
@@ -506,7 +518,13 @@ object FastIsoDownloader {
                 runCatching {
                     val obj = JSONObject(meta.readText(Charsets.UTF_8))
                     val partPath = obj.optString("partFilePath", "")
+                    val rawTargetDir = obj.optString("targetDir", "/data/media/0/Download")
+                    val rawMbPath = obj.optString("targetMultiBootPath", "")
                     if (partPath.isBlank() || partPath == activePartPath) return@mapNotNull null
+                    if (!isValidPendingMeta(dir.absolutePath, partPath, rawTargetDir, rawMbPath)) {
+                        meta.delete()
+                        return@mapNotNull null
+                    }
                     val partFile = File(partPath)
                     if (!partFile.exists()) {
                         meta.delete()
@@ -518,14 +536,15 @@ object FastIsoDownloader {
                     for (i in 0 until minOf(starts.length(), cursors.length())) {
                         done += (cursors.optLong(i) - starts.optLong(i)).coerceAtLeast(0L)
                     }
+                    val safeName = sanitizeDownloadFileName(obj.optString("fileName", partFile.name.removeSuffix(".part")))
                     PendingResumableDownload(
                         metaFilePath = meta.absolutePath,
                         partFilePath = partPath,
-                        title = obj.optString("title", partFile.name.removeSuffix(".part")),
-                        fileName = obj.optString("fileName", partFile.name.removeSuffix(".part")),
+                        title = obj.optString("title", safeName),
+                        fileName = safeName,
                         url = obj.optString("url", ""),
-                        targetDir = obj.optString("targetDir", "/data/media/0/Download"),
-                        targetMultiBootPath = obj.optString("targetMultiBootPath", ""),
+                        targetDir = rawTargetDir,
+                        targetMultiBootPath = rawMbPath,
                         downloadedBytes = done,
                         totalBytes = obj.optLong("totalBytes", 0L),
                         expectedSha256 = obj.optString("expectedSha256", ""),
@@ -538,9 +557,25 @@ object FastIsoDownloader {
             .orEmpty()
     }
 
+    fun discardPendingDownload(context: Context, pending: PendingResumableDownload) {
+        val dirPath = stagingDir(context).absolutePath
+        if (ShellSafety.isStrictChildPath(dirPath, pending.partFilePath)) {
+            runCatching { File(pending.partFilePath).delete() }
+        }
+        if (ShellSafety.isStrictChildPath(dirPath, pending.metaFilePath)) {
+            runCatching { File(pending.metaFilePath).delete() }
+        }
+    }
+
     fun discardPendingDownload(pending: PendingResumableDownload) {
-        runCatching { File(pending.partFilePath).delete() }
-        runCatching { File(pending.metaFilePath).delete() }
+        val partParent = File(pending.partFilePath).parentFile?.absolutePath.orEmpty()
+        if (partParent.endsWith("/turbo_dl") && ShellSafety.isStrictChildPath(partParent, pending.partFilePath)) {
+            runCatching { File(pending.partFilePath).delete() }
+        }
+        val metaParent = File(pending.metaFilePath).parentFile?.absolutePath.orEmpty()
+        if (metaParent.endsWith("/turbo_dl") && ShellSafety.isStrictChildPath(metaParent, pending.metaFilePath)) {
+            runCatching { File(pending.metaFilePath).delete() }
+        }
     }
 
     /**
@@ -594,8 +629,13 @@ object FastIsoDownloader {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val url = o.optString("url", "").trim()
-                val fileName = o.optString("fileName", "").trim()
-                if (url.isEmpty() || fileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+                val rawFileName = o.optString("fileName", "").trim()
+                val targetDir = o.optString("targetDir", "/data/media/0/Download").trim()
+                val targetMb = o.optString("targetMultiBootPath", "").trim()
+                if (url.isEmpty() || rawFileName.isEmpty() || !ShellSafety.isValidHttpUrl(url)) continue
+                if (!ShellSafety.isCleanAbsolutePath(targetDir)) continue
+                if (targetMb.isNotEmpty() && !ShellSafety.isCleanAbsolutePath(targetMb)) continue
+                val fileName = sanitizeDownloadFileName(rawFileName)
                 val id = o.optString("id", "").ifBlank { "${i}_${fileName.hashCode()}" }
                 out.add(
                     QueuedDownloadRequest(
@@ -603,8 +643,8 @@ object FastIsoDownloader {
                         title = o.optString("title", fileName).ifBlank { fileName },
                         url = url,
                         fileName = fileName,
-                        targetDir = o.optString("targetDir", "/data/media/0/Download"),
-                        targetMultiBootPath = o.optString("targetMultiBootPath", ""),
+                        targetDir = targetDir,
+                        targetMultiBootPath = targetMb,
                         approxBytes = o.optLong("approxBytes", 0L).coerceAtLeast(0L),
                         expectedSha256 = o.optString("expectedSha256", ""),
                         refreshSourceKey = o.optString("refreshSourceKey", ""),

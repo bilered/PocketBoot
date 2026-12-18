@@ -52,7 +52,13 @@ object VentoyThemeCatalog {
 
     private fun shellQuote(value: String): String = ShellSafety.shellQuote(value)
 
-    fun normalizeRelPath(raw: String): String = "/" + raw.trim().trimStart('/')
+    fun normalizeRelPath(raw: String): String {
+        val cleaned = raw.trim().replace('\\', '/')
+        if (cleaned.any { it.code < 0x20 || it.code == 0x7F }) return ""
+        val parts = cleaned.split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.any { it == ".." }) return ""
+        return if (parts.isEmpty()) "/" else "/" + parts.joinToString("/")
+    }
 
     fun themeFilePathFor(preset: MultiBootThemePreset): String =
         "/ventoy/theme/${preset.id}/theme.txt"

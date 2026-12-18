@@ -310,7 +310,7 @@ object IsoInspector {
 
     fun sanitizeFatLabel(raw: String, fallback: String = "POCKETBOOT", uppercase: Boolean = true): String {
         val base = raw
-            .filter { ch -> ch.code in 0x20..0x7E && ch !in "\\/:*?\"<>|.,;+=[]'`" }
+            .filter { ch -> ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == ' ' || ch == '_' || ch == '-' }
             .trim()
             .let { if (uppercase) it.uppercase(Locale.US).replace(' ', '_') else it }
             .replace(Regex("_+"), "_")

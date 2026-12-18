@@ -209,18 +209,38 @@ object UsbGadgetEngine {
     fun requestAbortWatchdog() { ejectRequested.set(true) }
     fun clearAbortWatchdog() { ejectRequested.set(false) }
 
-    private fun runIndependentRootScript(script: String): String {
+    private fun runIndependentRootScript(script: String, timeoutSec: Long = 10L): String {
+        var proc: Process? = null
         return runCatching {
-            val proc = ProcessBuilder("su", "-c", "sh").redirectErrorStream(true).start()
-            proc.outputStream.bufferedWriter(Charsets.UTF_8).use { w -> w.write(script); w.write("\nexit\n"); w.flush() }
-            val lines = proc.inputStream.bufferedReader(Charsets.UTF_8).readLines()
-            proc.waitFor()
-            lines.lastOrNull { it.startsWith("OK|") || it == "NONE" } ?: lines.lastOrNull().orEmpty()
-        }.getOrDefault("")
+            val p = ProcessBuilder("su", "-c", "sh").redirectErrorStream(true).start()
+            proc = p
+            val outLines = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val readerThread = Thread {
+                runCatching {
+                    p.inputStream.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                        seq.forEach { outLines.add(it) }
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            p.outputStream.bufferedWriter(Charsets.UTF_8).use { w ->
+                w.write(script)
+                w.write("\nexit\n")
+                w.flush()
+            }
+            val finished = p.waitFor(timeoutSec, TimeUnit.SECONDS)
+            if (!finished) {
+                p.destroyForcibly()
+                return@runCatching ""
+            }
+            readerThread.join(1000L)
+            outLines.lastOrNull { it.startsWith("OK|") || it == "NONE" } ?: outLines.lastOrNull().orEmpty()
+        }.getOrDefault("").also {
+            proc?.let { p -> if (p.isAlive) p.destroyForcibly() }
+        }
     }
 
-
-    private const val STATE_FILE = "/data/local/tmp/.pocketboot_prev_usb"
+    private const val STATE_FILE = "/data/adb/.pocketboot_tmp/.pocketboot_prev_usb"
+    private const val LEGACY_STATE_FILE = "/data/local/tmp/.pocketboot_prev_usb"
 
     // Universal ConfigFS gadget & config auto-detection snippet for Samsung, Pixel, OnePlus, Xiaomi, MediaTek, etc.
     private const val DETECT_GADGET_SH = """
@@ -266,8 +286,8 @@ object UsbGadgetEngine {
 
     fun resolveDirectPath(rawPath: String): String {
         return rawPath.trim()
-            .replaceFirst(Regex("^/sdcard"), "/data/media/0")
-            .replaceFirst(Regex("^/storage/emulated/0"), "/data/media/0")
+            .replaceFirst(Regex("^/sdcard(?=/|$)"), "/data/media/0")
+            .replaceFirst(Regex("^/storage/emulated/0(?=/|$)"), "/data/media/0")
     }
 
     fun friendlyFolderName(dirPath: String): String {
@@ -864,7 +884,7 @@ object UsbGadgetEngine {
             .replace('\\', '/')
             .substringAfterLast('/')
             .replace("..", "")
-            .replace(Regex("[\\x00-\\x1F:*?\"<>|]"), "")
+            .replace(Regex("[\\x00-\\x1F:*?\"<>|\$`();&]"), "")
             .trim()
             .trim('.')
         val base = stripped.ifBlank { fallbackBase }
@@ -883,11 +903,15 @@ object UsbGadgetEngine {
         val ts = nowTs()
         val entries = mutableListOf<LogEntry>()
         runCatching {
-            if (mountedLun != null) {
-                val unmountRes = unmountImage(mountedLun)
-                entries.addAll(unmountRes.entries)
-            }
             val resolved = resolveDirectPath(path)
+            val actualLun = mountedLun ?: getStatus().mountedLunFor(resolved)
+            if (actualLun != null) {
+                val unmountRes = unmountImage(actualLun)
+                entries.addAll(unmountRes.entries)
+                if (!unmountRes.success || getStatus().mountedLunFor(resolved) != null) {
+                    return@withContext ActionResult(false, "Could not unmount ${resolved.substringAfterLast('/')} before deleting.", entries = entries)
+                }
+            }
             val qPath = shellQuote(resolved)
             val res = Shell.cmd("rm -f $qPath 2>&1").exec()
             val fileName = resolved.substringAfterLast('/')
@@ -1184,7 +1208,7 @@ object UsbGadgetEngine {
                 set +e
                 pb_mount() {
                     if [ ! -f $qImg ]; then
-                        echo "ERR|file|File not found: $img"
+                        printf 'ERR|file|File not found: %s\n' $qImg
                         return 1
                     fi
 
@@ -1201,8 +1225,9 @@ object UsbGadgetEngine {
                     fi
 
                     if [ ! -f "$STATE_FILE" ]; then
+                        mkdir -p -m 0700 /data/adb/.pocketboot_tmp 2>/dev/null || true
                         CUR_PROP=${'$'}(getprop sys.usb.config 2>/dev/null)
-                        [ -n "${'$'}CUR_PROP" ] && [ "${'$'}CUR_PROP" != "none" ] && echo "${'$'}CUR_PROP" > "$STATE_FILE"
+                        [ -n "${'$'}CUR_PROP" ] && [ "${'$'}CUR_PROP" != "none" ] && printf '%s' "${'$'}CUR_PROP" > "$STATE_FILE" 2>/dev/null || true
                     fi
 
                     $selinuxBlock
@@ -1275,10 +1300,10 @@ object UsbGadgetEngine {
 
                     if ! echo $qImg > "${'$'}TARGET_LUN/file" 2>/dev/null; then
                         setprop sys.usb.configfs 1 2>/dev/null
-                        echo "ERR|permissions|System blocked access to $img. Check SELinux Auto-Fix in Settings."
+                        printf 'ERR|permissions|System blocked access to %s. Check SELinux Auto-Fix in Settings.\n' $qImg
                         return 1
                     fi
-                    echo "LOG|drive|Loaded $img on LUN $targetLun"
+                    printf 'LOG|drive|Loaded %s on LUN %s\n' $qImg $targetLun
 
                     ln -s "${'$'}ACTIVE_FUNC" "${'$'}CFG/f1"
                     $adbBlock
@@ -1435,8 +1460,8 @@ object UsbGadgetEngine {
             val script = """
                 set +e
                 pb_mount_combo() {
-                    if [ ! -f $qImg0 ]; then echo "ERR|file|LUN 0 file not found: $img0"; return 1; fi
-                    if [ ! -f $qImg1 ]; then echo "ERR|file|LUN 1 file not found: $img1"; return 1; fi
+                    if [ ! -f $qImg0 ]; then printf 'ERR|file|LUN 0 file not found: %s\n' $qImg0; return 1; fi
+                    if [ ! -f $qImg1 ]; then printf 'ERR|file|LUN 1 file not found: %s\n' $qImg1; return 1; fi
 
                     $DETECT_GADGET_SH
                     if [ -z "${'$'}GADGET" ] || [ -z "${'$'}CFG" ]; then
@@ -1451,8 +1476,9 @@ object UsbGadgetEngine {
                     fi
 
                     if [ ! -f "$STATE_FILE" ]; then
+                        mkdir -p -m 0700 /data/adb/.pocketboot_tmp 2>/dev/null || true
                         CUR_PROP=${'$'}(getprop sys.usb.config 2>/dev/null)
-                        [ -n "${'$'}CUR_PROP" ] && [ "${'$'}CUR_PROP" != "none" ] && echo "${'$'}CUR_PROP" > "$STATE_FILE"
+                        [ -n "${'$'}CUR_PROP" ] && [ "${'$'}CUR_PROP" != "none" ] && printf '%s' "${'$'}CUR_PROP" > "$STATE_FILE" 2>/dev/null || true
                     fi
 
                     $selinuxBlock
@@ -1466,9 +1492,9 @@ object UsbGadgetEngine {
                         [ -n "${'$'}ACTIVE_FUNC" ] && [ -f "${'$'}ACTIVE_FUNC/lun.1/file" ] && echo "" > "${'$'}ACTIVE_FUNC/lun.1/file" 2>/dev/null || true
                         PREV_CFG="mtp"
                         if [ -f "$STATE_FILE" ]; then
-                            READ_CFG=${'$'}(cat "$STATE_FILE" 2>/dev/null)
+                            READ_CFG=${'$'}(cat "$STATE_FILE" 2>/dev/null | tr -cd 'a-zA-Z0-9,_-')
                             [ -n "${'$'}READ_CFG" ] && [ "${'$'}READ_CFG" != "none" ] && PREV_CFG="${'$'}READ_CFG"
-                            rm -f "$STATE_FILE" 2>/dev/null || true
+                            rm -f "$STATE_FILE" "$LEGACY_STATE_FILE" 2>/dev/null || true
                         fi
                         setprop sys.usb.configfs 1 2>/dev/null || true
                         setprop sys.usb.config "${'$'}PREV_CFG" 2>/dev/null || true
@@ -1525,10 +1551,10 @@ object UsbGadgetEngine {
                     [ -f "${'$'}ACTIVE_FUNC/lun.0/nofua" ] && echo 1 > "${'$'}ACTIVE_FUNC/lun.0/nofua" 2>/dev/null
                     if ! echo $qImg0 > "${'$'}ACTIVE_FUNC/lun.0/file" 2>/dev/null; then
                         pb_restore_usb_on_err
-                        echo "ERR|permissions|System blocked access to LUN 0 image: $img0"
+                        printf 'ERR|permissions|System blocked access to LUN 0 image: %s\n' $qImg0
                         return 1
                     fi
-                    echo "LOG|drive|Loaded $img0 on LUN 0 (cdrom=${mode0.cdrom}, ro=${mode0.ro})"
+                    printf 'LOG|drive|Loaded %s on LUN 0 (cdrom=%s, ro=%s)\n' $qImg0 ${mode0.cdrom} ${mode0.ro}
 
                     echo 1 > "${'$'}ACTIVE_FUNC/lun.1/removable" 2>/dev/null
                     echo ${mode1.ro} > "${'$'}ACTIVE_FUNC/lun.1/ro" 2>/dev/null
@@ -1536,10 +1562,10 @@ object UsbGadgetEngine {
                     [ -f "${'$'}ACTIVE_FUNC/lun.1/nofua" ] && echo 1 > "${'$'}ACTIVE_FUNC/lun.1/nofua" 2>/dev/null
                     if ! echo $qImg1 > "${'$'}ACTIVE_FUNC/lun.1/file" 2>/dev/null; then
                         pb_restore_usb_on_err
-                        echo "ERR|permissions|System blocked access to LUN 1 image: $img1"
+                        printf 'ERR|permissions|System blocked access to LUN 1 image: %s\n' $qImg1
                         return 1
                     fi
-                    echo "LOG|drive|Loaded $img1 on LUN 1 (cdrom=${mode1.cdrom}, ro=${mode1.ro})"
+                    printf 'LOG|drive|Loaded %s on LUN 1 (cdrom=%s, ro=%s)\n' $qImg1 ${mode1.cdrom} ${mode1.ro}
 
                     ln -s "${'$'}ACTIVE_FUNC" "${'$'}CFG/f1"
                     $adbBlock
@@ -1665,8 +1691,10 @@ object UsbGadgetEngine {
 
                 PREV_CFG=""
                 if [ -f "$STATE_FILE" ]; then
-                    PREV_CFG=${'$'}(cat "$STATE_FILE")
-                    rm -f "$STATE_FILE"
+                    PREV_CFG=${'$'}(cat "$STATE_FILE" 2>/dev/null | tr -cd 'a-zA-Z0-9,_-')
+                    rm -f "$STATE_FILE" "$LEGACY_STATE_FILE" 2>/dev/null || true
+                elif [ -f "$LEGACY_STATE_FILE" ]; then
+                    rm -f "$LEGACY_STATE_FILE" 2>/dev/null || true
                 fi
                 if [ -z "${'$'}PREV_CFG" ] || [ "${'$'}PREV_CFG" = "none" ]; then
                     PREV_CFG=${'$'}(getprop persist.sys.usb.config 2>/dev/null)
@@ -1737,10 +1765,10 @@ object UsbGadgetEngine {
                     rm -f $qOut
                     if command -v truncate >/dev/null 2>&1; then
                         truncate -s $expectedBytes $qOut 2>&1
-                        echo "LOG|create|Created ${sizeMb} MB sparse drive at $outPath"
+                        printf 'LOG|create|Created %s MB sparse drive at %s\n' $sizeMb $qOut
                     else
                         dd if=/dev/zero of=$qOut bs=1M count=0 seek=$sizeMb 2>/dev/null || dd if=/dev/zero of=$qOut bs=1M count=$sizeMb 2>&1
-                        echo "LOG|create|Created ${sizeMb} MB drive at $outPath"
+                        printf 'LOG|create|Created %s MB drive at %s\n' $sizeMb $qOut
                     fi
                 )
             """.trimIndent()
@@ -1791,9 +1819,10 @@ object UsbGadgetEngine {
     }
 
     fun createSafeTempWorkDir(context: Context, defaultDir: String, prefix: String): String {
+        val safePrefix = prefix.filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' || it == '-' }.ifBlank { "pb_work" }
         val resolvedDefault = resolveDirectPath(defaultDir).trimEnd('/')
         val parentTmp = "$resolvedDefault/.pocketboot_tmp"
-        val candidate = "$parentTmp/$prefix"
+        val candidate = "$parentTmp/$safePrefix"
         val qParent = shellQuote(parentTmp)
         val qCand = shellQuote(candidate)
 
@@ -1809,19 +1838,24 @@ object UsbGadgetEngine {
         if (posixOk) {
             fixUserStoragePermissions(context, parentTmp, isDir = true)
             fixUserStoragePermissions(context, candidate, isDir = true)
-            Shell.cmd("chmod -R 0777 $qCand 2>/dev/null || true").exec()
+            Shell.cmd("chmod 0700 $qCand 2>/dev/null || true").exec()
             return candidate
         }
 
-        val fallback = "/data/local/tmp/$prefix"
-        Shell.cmd("mkdir -p ${shellQuote(fallback)} && chmod 0777 ${shellQuote(fallback)}").exec()
+        val privateBase = BuildThermalHelper.ensurePrivateRootTmpDir(context)
+        val fallback = "$privateBase/$safePrefix"
+        val qFallback = shellQuote(fallback)
+        Shell.cmd("mkdir -p -m 0700 $qFallback && chmod 0700 $qFallback").exec()
         return fallback
     }
 
     fun cleanupTempWorkDir(workDir: String) {
-        val qWork = shellQuote(workDir)
+        val norm = workDir.trim().replace('\\', '/').trimEnd('/')
+        val isAllowed = norm.contains("/.pocketboot_tmp/") && ShellSafety.isCleanAbsolutePath(norm)
+        if (!isAllowed) return
+        val qWork = shellQuote(norm)
         Shell.cmd("rm -rf $qWork 2>/dev/null || true").exec()
-        val parent = workDir.substringBeforeLast('/')
+        val parent = norm.substringBeforeLast('/')
         if (parent.endsWith("/.pocketboot_tmp")) {
             val qParent = shellQuote(parent)
             Shell.cmd(
@@ -1862,8 +1896,21 @@ object UsbGadgetEngine {
                 """
                 for p in /data/local/tmp/pb_*; do
                     [ -e "${'$'}p" ] || continue
-                    umount "${'$'}p" 2>/dev/null || true
-                    rm -rf "${'$'}p" 2>/dev/null || true
+                    case "${'$'}p" in
+                        *active_build_pid*) continue ;;
+                    esac
+                    P_ESC=${'$'}(printf '%s' "${'$'}p" | sed 's/ /\\040/g')
+                    if grep -qsF " ${'$'}P_ESC " /proc/mounts 2>/dev/null; then
+                        umount "${'$'}p" 2>/dev/null || continue
+                    fi
+                    if grep -qsF " ${'$'}P_ESC " /proc/mounts 2>/dev/null; then
+                        continue
+                    fi
+                    if [ -d "${'$'}p" ]; then
+                        rmdir "${'$'}p" 2>/dev/null || true
+                    else
+                        rm -f "${'$'}p" 2>/dev/null || true
+                    fi
                 done
                 """.trimIndent()
             ).exec()

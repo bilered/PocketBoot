@@ -262,7 +262,7 @@ object OtgUsbFlasher {
                 real=${'$'}(readlink -f "${'$'}d" 2>/dev/null || echo "")
                 sectors=${'$'}(cat "${'$'}d/size" 2>/dev/null || echo 0)
                 ro=${'$'}(cat "${'$'}d/ro" 2>/dev/null || echo 1)
-                lbs=${'$'}(cat "${'$'}d/queue/logical_block_size" 2>/dev/null || echo 512)
+                lbs=${'$'}(cat "${'$'}d/queue/logical_block_size" 2>/dev/null || echo 0)
                 devnum=${'$'}(cat "${'$'}d/dev" 2>/dev/null | tr -d '\n\r|' || echo "")
                 vendor=${'$'}(cat "${'$'}d/device/vendor" 2>/dev/null | tr '\n\r|' '   ' || echo "")
                 model=${'$'}(cat "${'$'}d/device/model" 2>/dev/null | tr '\n\r|' '   ' || echo "")
@@ -279,7 +279,7 @@ object OtgUsbFlasher {
             val real = p[1].trim()
             val sectors = p[2].trim().toLongOrNull() ?: 0L
             val ro = p[3].trim() != "0"
-            val lbs = p[4].trim().toIntOrNull() ?: 512
+            val lbs = p[4].trim().toIntOrNull() ?: 0
             val devNum = p[5].trim()
             val vendor = p[6].trim()
             val model = p[7].trim()
@@ -362,7 +362,7 @@ object OtgUsbFlasher {
             Shell.cmd("sync").exec()
             for (mp in initialMounts.sortedByDescending { it.length }) {
                 val qMp = shellQuote(mp)
-                Shell.cmd("umount $qMp 2>/dev/null || umount -l $qMp 2>/dev/null || true").exec()
+                Shell.cmd("umount $qMp 2>/dev/null || true").exec()
             }
             Shell.cmd("sync").exec()
         }
@@ -408,8 +408,8 @@ object OtgUsbFlasher {
         fresh: OtgUsbDevice,
         allowReadOnly: Boolean = false
     ): Boolean {
-        val majorMinorOk = requested.devMajorMinor.isBlank() ||
-            fresh.devMajorMinor.isBlank() ||
+        val majorMinorOk = requested.devMajorMinor.isNotBlank() &&
+            fresh.devMajorMinor.isNotBlank() &&
             fresh.devMajorMinor == requested.devMajorMinor
         return fresh.devName == requested.devName &&
             fresh.sysfsRealPath == requested.sysfsRealPath &&
@@ -606,10 +606,10 @@ object OtgUsbFlasher {
 
         val freshList = scanUsbOtgDevices()
         val verifiedTarget = freshList.firstOrNull {
-            it.devName == target.devName && it.sysfsRealPath == target.sysfsRealPath
+            matchesVerifiedOtgTarget(target, it, allowReadOnly = false)
         } ?: return@withContext ActionResult(
             false,
-            "Target USB drive (${target.devPath}) disconnected or failed safety verification. Re-scan and retry.",
+            "Target USB drive (${target.devPath}) disconnected, changed identity, or failed safety verification. Re-scan and retry.",
             entries = entries
         )
 
@@ -664,9 +664,11 @@ object OtgUsbFlasher {
                 Shell.cmd("cat $qStat 2>/dev/null").exec().out.firstOrNull().orEmpty()
             )
             val prof = BuildThermalHelper.currentDefaultThermalProfile()
-            val rcFile = "/data/local/tmp/pb_otg_pipe_rc"
+            val privateTmp = BuildThermalHelper.ensurePrivateRootTmpDir(context)
+            val stamp = System.nanoTime()
+            val rcFile = "$privateTmp/pb_otg_pipe_rc_$stamp"
             val qRc = shellQuote(rcFile)
-            val headTmpFile = "/data/local/tmp/pb_otg_head_chk.bin"
+            val headTmpFile = "$privateTmp/pb_otg_head_chk_$stamp.bin"
             val qHeadTmp = shellQuote(headTmpFile)
 
             val flashScript = if (compFmt == null) {
@@ -907,7 +909,8 @@ object OtgUsbFlasher {
         val qTmp = shellQuote(tmpPath)
         val qOut = shellQuote(outPath)
         val qDir = shellQuote(safeDir)
-        val qRc = shellQuote("/data/local/tmp/pb_otg_backup_rc")
+        val privateTmp = BuildThermalHelper.ensurePrivateRootTmpDir(context)
+        val qRc = shellQuote("$privateTmp/pb_otg_backup_rc_${System.nanoTime()}")
 
         return@withContext runCatching {
             onProgress(WindowsBuildProgress("Cloning USB drive (read-only)...", verifiedSource.displayTitle, 0.04f, false))
@@ -928,7 +931,7 @@ object OtgUsbFlasher {
             } else {
                 """
                 ${BuildThermalHelper.thermalExecPrefix(prof)}
-                ${'$'}THERM_PFX dd if=$qDev of=$qTmp bs=4194304 conv=sparse 2>&1
+                ${'$'}THERM_PFX dd if=$qDev of=$qTmp bs=4194304 conv=sparse 2>&1 || ${'$'}THERM_PFX dd if=$qDev of=$qTmp bs=4194304 2>&1
                 """.trimIndent()
             }
 

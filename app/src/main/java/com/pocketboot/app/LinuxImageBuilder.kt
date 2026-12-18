@@ -202,7 +202,7 @@ object LinuxImageBuilder {
             BuildThermalHelper.waitForThermalCooldownIfNeeded(context, linuxProf) { temp, resumeAt ->
                 onProgress(WindowsBuildProgress("Cooling down phone...", String.format(Locale.US, "%.1f°C -> resuming at %.1f°C", temp, resumeAt), 0.25f, true))
             }
-            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(true); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
+            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(false); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
 
             val otgToWrite = verifiedOtg
             if (otgToWrite != null) {
@@ -258,7 +258,7 @@ object LinuxImageBuilder {
                 ddWatchJob?.cancel()
             }
             if (otgYankedDd) { cleanup(true); return@withContext ActionResult(false, "USB-C pen drive was unplugged during flashing.", entries = entries) }
-            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(true); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
+            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(false); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
             if (!isDirectBlock) {
                 val copiedIsoBytes = Shell.cmd("stat -c '%s' $qOut 2>/dev/null").exec().out.firstOrNull()?.trim()?.toLongOrNull() ?: 0L
                 if (!cpRes.isSuccess || copiedIsoBytes != isoSize) {
@@ -464,7 +464,7 @@ object LinuxImageBuilder {
             BuildThermalHelper.waitForThermalCooldownIfNeeded(context, linuxProf) { temp, resumeAt ->
                 onProgress(WindowsBuildProgress("Cooling down phone...", String.format(Locale.US, "%.1f°C -> resuming at %.1f°C", temp, resumeAt), 0.42f, true))
             }
-            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(true); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
+            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(false); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
             onProgress(WindowsBuildProgress("Extracting ISO files...", "${config.isoFile.name} · ${linuxProf.shortLabel} thermal", 0.45f, true))
             if (!Shell.cmd("mkdir -p $TEMP_FAT_MNT && mount -t vfat -o rw $qFatLoop $TEMP_FAT_MNT 2>&1").exec().isSuccess) { cleanup(true); return@withContext ActionResult(false, "Could not mount FAT32 partition.", entries = entries) }
             var otgYankedFat = false
@@ -509,20 +509,31 @@ object LinuxImageBuilder {
                 fatWatchJob?.cancel()
             }
             if (otgYankedFat) { cleanup(true); return@withContext ActionResult(false, "USB-C pen drive was unplugged during Linux ISO extraction.", entries = entries) }
-            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(true); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
+            if (!isActive || BuildThermalHelper.isBuildCancelled()) { cleanup(false); return@withContext ActionResult(false, "Build cancelled.", entries = entries) }
             if (!extRes.isSuccess) { cleanup(true); return@withContext ActionResult(false, "ISO extraction failed: ${(extRes.out + extRes.err).takeLast(4).joinToString(" ").take(200)}", entries = entries) }
 
             // Sync label-dependent distro boot configs (CDLABEL=, root=live:LABEL=, archisolabel=, misolabel=, GRUB search -l/--label)
-            val safeSedLbl = fatLabel.replace("/", "").replace("&", "").replace("|", "").replace("#", "")
-            Shell.cmd(
-                """
-                find $TEMP_FAT_MNT -maxdepth 4 -type f \( -iname 'grub.cfg' -o -iname 'isolinux.cfg' -o -iname 'syslinux.cfg' -o -iname 'loopback.cfg' -o -iname 'txt.cfg' \) 2>/dev/null | while IFS= read -r cfg; do
-                    if sed -E "s#(CDLABEL=)[^[:space:]\"']+#\1$safeSedLbl#g; s#(root=live:LABEL=)[^[:space:]\"']+#\1$safeSedLbl#g; s#(archisolabel=)[^[:space:]\"']+#\1$safeSedLbl#g; s#(misolabel=)[^[:space:]\"']+#\1$safeSedLbl#g; s#(search[[:space:]][^;#]*[[:space:]](-l|--label)[[:space:]]+['\"]?)[^[:space:]'\"]+(['\"]?)#\1$safeSedLbl\3#g" "${'$'}cfg" > "${'$'}{cfg}.pb_tmp" 2>/dev/null && [ -s "${'$'}{cfg}.pb_tmp" ]; then
-                        mv -f "${'$'}{cfg}.pb_tmp" "${'$'}cfg" 2>/dev/null || rm -f "${'$'}{cfg}.pb_tmp" 2>/dev/null
-                    else
-                        rm -f "${'$'}{cfg}.pb_tmp" 2>/dev/null || true
-                    fi
-                done
+            val safeSedLbl = fatLabel.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
+            val qSedScript = shellQuote(
+                "s#(CDLABEL=)[^[:space:]\"']+#\\1$safeSedLbl#g; " +
+                    "s#(root=live:LABEL=)[^[:space:]\"']+#\\1$safeSedLbl#g; " +
+                    "s#(archisolabel=)[^[:space:]\"']+#\\1$safeSedLbl#g; " +
+                    "s#(misolabel=)[^[:space:]\"']+#\\1$safeSedLbl#g; " +
+                    "s#(search[[:space:]][^;#]*[[:space:]](-l|--label)[[:space:]]+['\"]?)[^[:space:]'\"]+(['\"]?)#\\1$safeSedLbl\\3#g"
+            )
+            if (safeSedLbl.isNotBlank()) {
+                Shell.cmd(
+                    """
+                    find $TEMP_FAT_MNT -maxdepth 4 -type f \( -iname 'grub.cfg' -o -iname 'isolinux.cfg' -o -iname 'syslinux.cfg' -o -iname 'loopback.cfg' -o -iname 'txt.cfg' \) 2>/dev/null | while IFS= read -r cfg; do
+                        if sed -E $qSedScript "${'$'}cfg" > "${'$'}{cfg}.pb_tmp" 2>/dev/null && [ -s "${'$'}{cfg}.pb_tmp" ]; then
+                            mv -f "${'$'}{cfg}.pb_tmp" "${'$'}cfg" 2>/dev/null || rm -f "${'$'}{cfg}.pb_tmp" 2>/dev/null
+                        else
+                            rm -f "${'$'}{cfg}.pb_tmp" 2>/dev/null || true
+                        fi
+                    done
+                    """.trimIndent()
+                ).exec()
+            }
                 """.trimIndent()
             ).exec()
             entries.add(LogEntry(ts, "linux-build", "Formatted FAT32 ($fatLabel) & synced bootloader label entries"))
@@ -613,8 +624,11 @@ object LinuxImageBuilder {
         """.trimIndent()).exec()
         if (!ext4Res.isSuccess) return "ext4 format failed: ${(ext4Res.out + ext4Res.err).joinToString(" ").take(200)}"
         if (style == LinuxPersistenceStyle.DEBIAN_KALI) {
-            if (Shell.cmd("mkdir -p $TEMP_LINUX_MNT && mount -t ext4 -o rw $qLoop $TEMP_LINUX_MNT 2>&1 && printf '/ union\\n' > $TEMP_LINUX_MNT/persistence.conf").exec().isSuccess) {
+            val pRes = Shell.cmd("mkdir -p $TEMP_LINUX_MNT && mount -t ext4 -o rw $qLoop $TEMP_LINUX_MNT 2>&1 && printf '/ union\\n' > $TEMP_LINUX_MNT/persistence.conf").exec()
+            if (pRes.isSuccess) {
                 entries.add(LogEntry(ts, "linux-build", "Created /persistence.conf (/ union)"))
+            } else {
+                return "Failed to initialize /persistence.conf: ${(pRes.out + pRes.err).joinToString(" ").take(200)}"
             }
         }
         return null
