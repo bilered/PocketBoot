@@ -182,10 +182,18 @@ class DisconnectReceiver : BroadcastReceiver() {
 
 class TurboDownloadActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        when (intent?.action) {
-            NotificationHelper.ACTION_DL_PAUSE -> FastIsoDownloader.pause()
-            NotificationHelper.ACTION_DL_RESUME -> FastIsoDownloader.resume()
-            NotificationHelper.ACTION_DL_CANCEL -> FastIsoDownloader.cancel(true)
+        val action = intent?.action ?: return
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                when (action) {
+                    NotificationHelper.ACTION_DL_PAUSE -> FastIsoDownloader.pause()
+                    NotificationHelper.ACTION_DL_RESUME -> FastIsoDownloader.resume()
+                    NotificationHelper.ACTION_DL_CANCEL -> FastIsoDownloader.cancel(true)
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

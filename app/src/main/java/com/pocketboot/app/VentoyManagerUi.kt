@@ -129,7 +129,12 @@ fun VentoyManagerSheet(
     var showResizeDialog by remember { mutableStateOf(false) }
     var pendingRemoveIso by remember { mutableStateOf<VentoyIsoItem?>(null) }
     var moveOnAdd by remember { mutableStateOf(false) }
-    var assetInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
+    var assetInfo by remember { mutableStateOf(VentoyAssetInfo(version = "", isUpdatedInApp = false, ready = false)) }
+    LaunchedEffect(Unit) {
+        assetInfo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            VentoyImageBuilder.getInstalledVentoyInfo(context)
+        }
+    }
     var showMenuAppearancePanel by remember { mutableStateOf(true) }
     var mgrActiveTab by remember { mutableIntStateOf(0) }
     var mgrThemeId by remember { mutableStateOf(MultiBootThemePreset.STOCK.id) }

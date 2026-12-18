@@ -979,7 +979,7 @@ fun DownloadsScreen(
                 }
 
                 // 5. Idle Empty State
-                if (turboState == null && pendingResumables.isEmpty() && lastCompletion == null) {
+                if (turboState == null && queuedDownloads.isEmpty() && pendingResumables.isEmpty() && lastCompletion == null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -1116,9 +1116,11 @@ fun DownloadsScreen(
                         {
                             TextButton(
                                 onClick = {
-                                    DownloadHistoryStore.clear(context)
-                                    historyEntries = emptyList()
-                                    onMessage("Cleared download history.", false)
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { DownloadHistoryStore.clear(context) }
+                                        historyEntries = emptyList()
+                                        onMessage("Cleared download history.", false)
+                                    }
                                 },
                                 enabled = verifyingHistoryId == null
                             ) {

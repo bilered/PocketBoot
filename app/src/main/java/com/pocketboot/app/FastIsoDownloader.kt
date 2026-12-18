@@ -227,8 +227,7 @@ class TurboDownloadService : Service() {
 
         fun pauseLocks(context: Context) {
             runCatching {
-                val intent = Intent(context, TurboDownloadService::class.java).setAction(ACTION_PAUSE_LOCKS)
-                ContextCompat.startForegroundService(context, intent)
+                context.stopService(Intent(context, TurboDownloadService::class.java))
             }
         }
 

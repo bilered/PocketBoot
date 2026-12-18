@@ -96,7 +96,12 @@ fun VentoyBuilderSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var assetInfo by remember { mutableStateOf(VentoyImageBuilder.getInstalledVentoyInfo(context)) }
+    var assetInfo by remember { mutableStateOf(VentoyAssetInfo(version = "", isUpdatedInApp = false, ready = false)) }
+    LaunchedEffect(Unit) {
+        assetInfo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            VentoyImageBuilder.getInstalledVentoyInfo(context)
+        }
+    }
     var updatingAssets by remember { mutableStateOf(false) }
     var updateProgress by remember { mutableStateOf(WindowsBuildProgress()) }
 

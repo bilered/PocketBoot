@@ -87,6 +87,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -170,9 +171,13 @@ internal fun HomeScreen(
     LaunchedEffect(images) {
         val valid = images.map { it.path }.toSet()
         selectedPaths = selectedPaths.intersect(valid)
+        if (selectedPaths.isEmpty()) {
+            showBatchDeleteConfirm = false
+            showBatchMbPicker = false
+        }
     }
 
-    val filteredImages = remember(images, searchQuery, sortBy, activeFilter, isoTypes.toMap()) {
+    val filteredImages = remember(images, searchQuery, sortBy, activeFilter, isoTypes) {
         val q = searchQuery.trim().lowercase()
         val byQuery = if (q.isEmpty()) images else images.filter {
             it.name.lowercase().contains(q) || it.folderLabel.lowercase().contains(q)
@@ -678,7 +683,7 @@ internal fun HomeScreen(
                 }
             }
         } else {
-            itemsIndexed(filteredImages, key = { idx, img -> "drive_${idx}_${img.path}" }) { _, img ->
+            itemsIndexed(filteredImages, key = { _, img -> img.path }) { _, img ->
                         val mountedLun = status.mountedLunFor(img.path)
                         val isActive = mountedLun != null
                         val isIso = img.name.endsWith(".iso", ignoreCase = true)
@@ -922,7 +927,7 @@ internal fun HomeScreen(
         )
     }
     if (showBatchMbPicker && multiBootTargets.isNotEmpty()) {
-        val targets = images.filter { it.path in selectedPaths }
+        val targets = images.filter { it.path in selectedPaths && it.name.endsWith(".iso", ignoreCase = true) }
         ModalBottomSheet(
             onDismissRequest = { showBatchMbPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -1049,6 +1054,7 @@ private fun ConnectionStatusCard(
     var liveLinkState by remember(status.usbLinkState) { mutableStateOf(status.usbLinkState) }
     var liveLinkSpeed by remember(status.usbLinkSpeed) { mutableStateOf(status.usbLinkSpeed) }
 
+    val currentBusy by rememberUpdatedState(busy)
     LaunchedEffect(status.isAnyMounted, status.mountedFile, status.secondaryMountedFile) {
         if (!status.isAnyMounted) {
             ioBytesPerSec = 0L
@@ -1075,7 +1081,7 @@ private fun ConnectionStatusCard(
         var prevCpu = -1L
         var prevMs = System.currentTimeMillis()
         while (isActive) {
-            if (busy) { delay(800L); continue }
+            if (currentBusy) { delay(800L); continue }
             val sample = UsbGadgetEngine.readUsbActivitySample()
             val nowMs = System.currentTimeMillis()
             if (sample.linkState.isNotBlank()) liveLinkState = sample.linkState
