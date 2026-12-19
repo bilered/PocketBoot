@@ -245,12 +245,11 @@ fun UnifiedDriveNameField(
         OutlinedTextField(
             value = driveName,
             onValueChange = onDriveNameChange,
-            label = { Text("Drive & Volume Name") },
             placeholder = { Text(placeholder) },
             suffix = { Text(".img", style = PocketColors.monoStyle, color = PocketColors.accentSoft) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(PocketTokens.ButtonRadius),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = PocketColors.accent,
                 unfocusedBorderColor = PocketColors.border,

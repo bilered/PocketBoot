@@ -534,19 +534,15 @@ internal fun HomeScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 PocketSectionHeader(title = "Drives (${filteredImages.size})", modifier = Modifier.weight(1f))
                 if (status.hasRoot) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = PocketColors.infoBlueBg,
-                        border = BorderStroke(0.5.dp, PocketColors.infoBlue.copy(alpha = 0.55f)),
-                        modifier = Modifier.bounceClick(onClick = onOpenStorageHygiene)
-                    ) {
-                        Text(
-                            text = if (freeSpaceBytes > 0L) "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else "Storage",
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PocketColors.infoBlue
-                        )
-                    }
+                    Text(
+                        text = if (freeSpaceBytes > 0L) "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else "Storage",
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .bounceClick(onClick = onOpenStorageHygiene)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        style = PocketColors.monoStyle,
+                        color = PocketColors.textMuted
+                    )
                 }
                 if (status.hasRoot && dualLunCombos.isEmpty()) {
                     Surface(shape = RoundedCornerShape(8.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, PocketColors.border), modifier = Modifier.bounceClick { onOpenDualLunCombos() }) {

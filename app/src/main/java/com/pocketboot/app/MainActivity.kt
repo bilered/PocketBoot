@@ -556,82 +556,13 @@ fun PocketBootApp(
                         titleContentColor = PocketColors.textPrimary
                     ),
                     title = {
-                        if (activeTab == NavTab.HOME) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(if (status.isAnyMounted) PocketColors.successBg else PocketColors.surfaceSubtle),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Usb,
-                                        contentDescription = null,
-                                        tint = if (status.isAnyMounted) PocketColors.success else PocketColors.accentSoft,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Text(
-                                    text = "PocketBoot",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontSize = 18.sp,
-                                    color = PocketColors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = when {
-                                        !status.hasRoot -> PocketColors.warningBg
-                                        status.isAnyMounted -> PocketColors.successBg
-                                        else -> PocketColors.surfaceSubtle
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        PulsingStatusDot(
-                                            color = when {
-                                                !status.hasRoot -> PocketColors.warning
-                                                status.isAnyMounted -> PocketColors.success
-                                                else -> PocketColors.accentSoft
-                                            },
-                                            pulsing = status.isAnyMounted,
-                                            dotSize = 5.dp
-                                        )
-                                        Text(
-                                            text = when {
-                                                !status.hasRoot -> "No Root"
-                                                status.isMounted && status.isSecondaryMounted -> "Dual-LUN"
-                                                status.isAnyMounted -> "Mounted"
-                                                else -> "Ready"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = when {
-                                                !status.hasRoot -> PocketColors.warning
-                                                status.isAnyMounted -> PocketColors.success
-                                                else -> PocketColors.textSecondary
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
-                                text = activeTab.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontSize = 19.sp,
-                                color = PocketColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = if (activeTab == NavTab.HOME) "PocketBoot" else activeTab.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PocketColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     },
                     actions = {
                         if (hasTransferActivity) {

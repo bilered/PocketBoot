@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
@@ -1201,11 +1202,12 @@ fun PocketOsIcon(
         val fallback = when {
             osType == IsoOsType.COMPRESSED_IMAGE -> Icons.Rounded.FolderOpen
             low.contains("kali") || low.contains("parrot") || low.contains("tails") || low.contains("blackarch") -> Icons.Rounded.Security
-            low.contains("gparted") || low.contains("clonezilla") || low.contains("rescue") || low.contains("hiren") || low.contains("memtest") -> Icons.Rounded.BuildCircle
+            low.contains("memtest") -> Icons.Rounded.Memory
+            low.contains("gparted") || low.contains("clonezilla") || low.contains("rescue") || low.contains("hiren") -> Icons.Rounded.BuildCircle
             low.contains("truenas") || low.contains("server") -> Icons.Rounded.Dns
             osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
             fileName.endsWith(".iso", ignoreCase = true) -> Icons.Rounded.Album
-            else -> Icons.Rounded.Storage
+            else -> Icons.Rounded.SdStorage
         }
         Icon(
             imageVector = fallback,

@@ -1,6 +1,11 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **Completed 5-Screen Distinction Polish Pass on `dev`:**
+  - Simplified `Drives` top bar (removed duplicate USB box & `Ready` pill), kept the 4 colorful bordered Quick Action tiles intact, flattened `free` storage to calm muted mono text, and mapped `memtest` → `Memory` and `.img` → `SdStorage` (`Theme.kt`, `MainActivity.kt`, `HomeScreen.kt`).
+  - Grouped `FileInfoBottomSheet` tool actions inside one subtly bordered card without decorative green badges, flattened `Verify SHA-256` / `Rename` / `Hide` to tonal buttons (`MountAndInfoSheets.kt`).
+  - Removed leftover amber bolt icon box & `"Turbo · "` strings (`DownloadsScreen.kt`, `FastIsoDownloader.kt`, `SettingsScreen.kt`, `WindowsDownloadSheet.kt`), de-bordered resting chunk tiles, switched `Cancel` to tonal `dangerBg`.
+  - Removed duplicate floating label on `UnifiedDriveNameField` (`BuilderComponents.kt`), removed colored icon boxes from `LinuxBuilderSheet` & `WindowsDownloadSheet` top bars, and calmed secondary chip/metadata strokes so the primary amber CTA leads.
 - **Fixed NTriver Drive Link Generation (`NtriverCatalog.kt`):**
   - Switched `/api/drive/generate-link` from `GET` to `PUT` (matching upstream `DriveLinkGenerator/index.jsx`) with `Content-Length: 0` and `X-Original-Referrer`, updated the WebView fallback `fetch` to `PUT`, handled `HTTP 404` & `success: false` payloads, and stopped misreporting Docusaurus SPA fallback HTML as a browser verification challenge.
 - **Completed Graphite Hardware Design System Overhaul on `dev`:**

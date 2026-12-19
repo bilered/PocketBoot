@@ -699,9 +699,6 @@ fun LinuxBuilderSheet(
                     title = "Linux & Tool USB Builder",
                     subtitle = "${isoFile.name} · ${UsbGadgetEngine.formatBytes(isoFile.sizeBytes)}",
                     subtitleMono = true,
-                    icon = Icons.Rounded.Terminal,
-                    iconTint = PocketColors.success,
-                    iconBg = PocketColors.successBg,
                     onBack = { if (!building) onDismiss() },
                     backEnabled = !building
                 )

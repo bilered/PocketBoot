@@ -1541,12 +1541,9 @@ private fun CompactChunkGrid(
                         modifier = Modifier
                             .weight(1f)
                             .height(54.dp),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
                         color = PocketColors.surfaceInput,
-                        border = BorderStroke(
-                            if (ch.status == "Done") 1.dp else 0.75.dp,
-                            if (ch.status == "Done") PocketColors.success.copy(alpha = 0.75f) else PocketColors.border
-                        )
+                        border = if (ch.status == "Done") BorderStroke(1.dp, PocketColors.success.copy(alpha = 0.7f)) else null
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             if (fillFrac > 0f) {
@@ -1689,14 +1686,22 @@ private fun DownloadInspectorBottomSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PocketSheetHeader(
-                icon = Icons.Rounded.Bolt,
-                tint = PocketColors.warning,
-                iconBg = PocketColors.warningBg,
-                title = dl.title,
-                subtitle = if (dl.totalBytes > 0L) "${dl.fileName} · ${(dl.progress * 100).toInt()}%" else dl.fileName,
-                subtitleMono = true
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = dl.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = PocketColors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (dl.totalBytes > 0L) "${dl.fileName} · ${(dl.progress * 100).toInt()}%" else dl.fileName,
+                    style = PocketColors.monoStyle,
+                    color = PocketColors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             if (dl.totalBytes > 0L) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1822,13 +1827,16 @@ private fun DownloadInspectorBottomSheet(
                     Text("Refresh URL", fontSize = 12.sp, color = PocketColors.infoBlue)
                 }
             }
-            OutlinedButton(
+            Button(
                 onClick = onCancel,
                 modifier = Modifier.height(44.dp),
-                shape = RoundedCornerShape(11.dp),
-                border = BorderStroke(0.75.dp, PocketColors.danger)
+                shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PocketColors.dangerBg,
+                    contentColor = PocketColors.danger
+                )
             ) {
-                Text("Cancel", fontSize = 12.sp, color = PocketColors.danger)
+                Text("Cancel", fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
         }

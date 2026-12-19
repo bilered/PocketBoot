@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Storage
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -26,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -397,6 +399,36 @@ internal fun MountProtocolSheet(
 }
 
 @Composable
+private fun MountActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f)
+            .bounceClick(enabled = enabled) { onClick() }
+            .padding(horizontal = 13.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = PocketColors.textSecondary,
+            modifier = Modifier.size(20.dp)
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textMuted)
+        }
+    }
+}
+
+@Composable
 private fun MountActionCard(
     icon: ImageVector,
     title: String,
@@ -623,8 +655,13 @@ internal fun FileInfoBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val fileSpec = PocketSmartIcons.forFile(osType, file.name, isActive = isActive)
+            val sheetIcon = if (fileSpec.icon == Icons.Rounded.Storage && file.name.endsWith(".img", ignoreCase = true)) {
+                Icons.Rounded.SdStorage
+            } else {
+                fileSpec.icon
+            }
             PocketSheetHeader(
-                icon = fileSpec.icon,
+                icon = sheetIcon,
                 tint = if (isActive) PocketColors.success else PocketColors.textPrimary,
                 iconBg = if (isActive) PocketColors.successBg else PocketColors.surfaceSubtle,
                 title = file.name,
@@ -687,78 +724,57 @@ internal fun FileInfoBottomSheet(
                 }
             }
 
-            // OS-Specific Tool (shown cleanly without clutter)
+            // OS-Specific & Image Tools (grouped cleanly with subtle border + hairline dividers)
             val toolsEnabled = !busy && !hashing
-            when (osType) {
-                IsoOsType.WINDOWS -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Build,
-                        title = "Windows USB Builder",
-                        badge = "NTFS",
-                        subtitle = "GPT or MBR with bypasses & Driver folder injection",
-                        highlighted = false,
-                        enabled = toolsEnabled,
-                        onClick = onOpenWindowsBuilder
-                    )
+            val hasOsTool = osType == IsoOsType.WINDOWS || osType == IsoOsType.LINUX || osType == IsoOsType.UTILITY || osType == IsoOsType.VENTOY_IMAGE
+            val hasImgExplore = !isCompressed && file.name.endsWith(".img", ignoreCase = true)
+            val hasCompress = hasImgExplore && mountedLun == null && hasRoot
+            if (hasOsTool || hasImgExplore || hasRoot) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(PocketTokens.CardRadius),
+                    color = PocketColors.surfaceInput,
+                    border = BorderStroke(0.5.dp, PocketColors.border)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        var renderedAny = false
+                        when (osType) {
+                            IsoOsType.WINDOWS -> {
+                                MountActionRow(Icons.Rounded.Build, "Windows USB Builder", "GPT or MBR with bypasses & Driver folder injection", toolsEnabled, onOpenWindowsBuilder)
+                                renderedAny = true
+                            }
+                            IsoOsType.LINUX, IsoOsType.UTILITY -> {
+                                MountActionRow(Icons.Rounded.Terminal, "Linux & Tool USB Builder", "With persistence or standard FAT32/DD", toolsEnabled, onOpenLinuxBuilder)
+                                renderedAny = true
+                            }
+                            IsoOsType.VENTOY_IMAGE -> {
+                                MountActionRow(Icons.Rounded.Layers, "Manage ISOs", "Add, move, or remove ISOs inside this drive", toolsEnabled, onOpenVentoyManager)
+                                renderedAny = true
+                            }
+                            else -> {}
+                        }
+                        if (hasImgExplore) {
+                            if (renderedAny) PocketHairlineDivider()
+                            MountActionRow(Icons.Rounded.FolderOpen, "Explore files inside .img", "Browse, import, export, or delete on phone", toolsEnabled, onOpenImageExplorer)
+                            renderedAny = true
+                        }
+                        if (hasCompress) {
+                            if (renderedAny) PocketHairlineDivider()
+                            MountActionRow(Icons.Rounded.Archive, "Compress to .zst", "Shrink unused .img drives 2x–4x", toolsEnabled, onOpenCompress)
+                            renderedAny = true
+                        }
+                        if (hasRoot) {
+                            if (renderedAny) PocketHairlineDivider()
+                            MountActionRow(
+                                Icons.Rounded.Usb,
+                                "Flash to USB-C OTG drive",
+                                if (isCompressed) "Streams directly onto a physical USB drive" else "Erase & write to a physical USB-C drive",
+                                toolsEnabled,
+                                onOpenOtgFlasherForFile
+                            )
+                        }
+                    }
                 }
-                IsoOsType.LINUX, IsoOsType.UTILITY -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Terminal,
-                        title = "Linux & Tool USB Builder",
-                        badge = "Live / Persist",
-                        subtitle = "With Persistence (writable/persistence) or Standard FAT32/DD",
-                        highlighted = false,
-                        enabled = toolsEnabled,
-                        onClick = onOpenLinuxBuilder
-                    )
-                }
-                IsoOsType.VENTOY_IMAGE -> {
-                    MountActionCard(
-                        icon = Icons.Rounded.Layers,
-                        title = "Manage ISOs",
-                        badge = null,
-                        subtitle = "Add, move, or remove ISOs inside this drive",
-                        highlighted = false,
-                        enabled = toolsEnabled,
-                        onClick = onOpenVentoyManager
-                    )
-                }
-                else -> {}
-            }
-
-            if (!isCompressed && file.name.endsWith(".img", ignoreCase = true)) {
-                MountActionCard(
-                    icon = Icons.Rounded.FolderOpen,
-                    title = "Explore / Edit Files Inside .img",
-                    badge = "On-Phone",
-                    subtitle = "Mount Partition 1 on your phone to browse, import, export, or delete files",
-                    highlighted = false,
-                    enabled = toolsEnabled,
-                    onClick = onOpenImageExplorer
-                )
-                if (mountedLun == null && hasRoot) {
-                    MountActionCard(
-                        icon = Icons.Rounded.Storage,
-                        title = "Archive / Compress to .zst",
-                        badge = "Zstd",
-                        subtitle = "Shrink rarely used .img drives 2x–4x on phone storage",
-                        highlighted = false,
-                        enabled = toolsEnabled,
-                        onClick = onOpenCompress
-                    )
-                }
-            }
-
-            if (hasRoot) {
-                MountActionCard(
-                    icon = Icons.Rounded.Usb,
-                    title = "Flash to USB-C OTG Pen Drive",
-                    badge = if (isCompressed) "Stream" else "Physical USB",
-                    subtitle = if (isCompressed) "Decompresses on-the-fly directly onto a physical USB pen drive" else "Erase & write directly to a physical USB-C OTG drive with verification",
-                    highlighted = false,
-                    enabled = toolsEnabled,
-                    onClick = onOpenOtgFlasherForFile
-                )
             }
 
             // Boot Readiness Inspector Card (hidden for compressed archives)
@@ -926,7 +942,7 @@ internal fun FileInfoBottomSheet(
                     )
                 }
             } else {
-                OutlinedButton(
+                Button(
                     onClick = {
                         scope.launch {
                             hashing = true
@@ -940,8 +956,11 @@ internal fun FileInfoBottomSheet(
                     },
                     enabled = !hashing,
                     modifier = Modifier.fillMaxWidth().height(42.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
+                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PocketColors.surfaceSubtle,
+                        contentColor = PocketColors.textPrimary
+                    )
                 ) {
                     if (hashing) {
                         CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = PocketColors.accent)
@@ -961,26 +980,32 @@ internal fun FileInfoBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                Button(
                     onClick = onRequestRename,
                     enabled = !busy && !hashing,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PocketColors.surfaceSubtle,
+                        contentColor = PocketColors.textPrimary
+                    )
                 ) {
                     Icon(Icons.Rounded.DriveFileRenameOutline, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Rename", color = PocketColors.textPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
-                OutlinedButton(
+                Button(
                     onClick = onRemoveFromList,
                     enabled = !busy && !hashing,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                    border = BorderStroke(0.5.dp, PocketColors.border)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PocketColors.surfaceSubtle,
+                        contentColor = PocketColors.textPrimary
+                    )
                 ) {
                     Icon(Icons.Rounded.VisibilityOff, null, tint = PocketColors.textSecondary, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))

@@ -468,7 +468,7 @@ fun SettingsScreen(
                     SettingsIconBadge(Icons.Rounded.Bolt, PocketColors.warning, PocketColors.warningBg)
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text("Download Engine", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
-                        Text("Turbo · ${settings.downloadConnections}x · ${if (settings.autoVerifySha256) "SHA-256 On" else "SHA-256 Off"}", style = PocketColors.monoStyle, color = PocketColors.textSecondary)
+                        Text("${settings.downloadConnections}x · ${if (settings.autoVerifySha256) "SHA-256 On" else "SHA-256 Off"}", style = PocketColors.monoStyle, color = PocketColors.textSecondary)
                     }
                     Icon(Icons.Rounded.ChevronRight, null, tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
                 }

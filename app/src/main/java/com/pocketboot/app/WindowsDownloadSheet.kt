@@ -361,9 +361,6 @@ fun WindowsDownloadSheet(
                 PocketScreenTopBar(
                     title = family.title,
                     subtitle = if (activeSource == WindowsDownloadSource.NTRIVER_ARCHIVE) "Monthly MVS & RTM Archive · SHA-256" else "Official Retail ISO · Microsoft CDN",
-                    icon = Icons.Rounded.Window,
-                    iconTint = PocketColors.infoBlue,
-                    iconBg = PocketColors.infoBlueBg,
                     onBack = onDismiss,
                     trailing = {
                         IconButton(onClick = {
@@ -398,9 +395,9 @@ fun WindowsDownloadSheet(
                                         ntResolving = false
                                         langPickerOpen = false
                                     },
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = if (sel) PocketColors.accentBg else PocketColors.surfaceCard,
-                                    border = BorderStroke(if (sel) 1.25.dp else 0.75.dp, if (sel) PocketColors.accent else PocketColors.border)
+                                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                    color = if (sel) PocketColors.surfaceSubtle else PocketColors.surfaceCard,
+                                    border = BorderStroke(if (sel) 1.dp else 0.5.dp, if (sel) PocketColors.textSecondary.copy(alpha = 0.65f) else PocketColors.border)
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -411,7 +408,7 @@ fun WindowsDownloadSheet(
                                             text = src.label,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (sel) PocketColors.accentSoft else PocketColors.textPrimary,
+                                            color = if (sel) PocketColors.textPrimary else PocketColors.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -503,8 +500,8 @@ fun WindowsDownloadSheet(
                                             Surface(
                                                 modifier = Modifier.bounceClick { selectNtSectionAndDefaults(sec) },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = if (isSel) PocketColors.accentBg else PocketColors.surfaceCard,
-                                                border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
+                                                color = if (isSel) PocketColors.surfaceSubtle else PocketColors.surfaceCard,
+                                                border = BorderStroke(if (isSel) 1.dp else 0.5.dp, if (isSel) PocketColors.textSecondary.copy(alpha = 0.65f) else PocketColors.border)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
@@ -515,7 +512,7 @@ fun WindowsDownloadSheet(
                                                         text = chipText,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                                        color = if (isSel) PocketColors.accentSoft else PocketColors.textSecondary
+                                                        color = if (isSel) PocketColors.textPrimary else PocketColors.textSecondary
                                                     )
                                                     if (idx == 0 && ntMajorVersions.size <= 1) {
                                                         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(PocketColors.success))
@@ -556,7 +553,7 @@ fun WindowsDownloadSheet(
                                         border = BorderStroke(0.75.dp, PocketColors.border)
                                     ) {
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.success, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
                                             Column {
                                                 Text("BUILD & DATE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
                                                 Text(buildAndDate, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -571,13 +568,13 @@ fun WindowsDownloadSheet(
                                     ) {
                                         val isStatic = activeNtEntry?.isMicrosoftStatic == true
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Icon(Icons.Rounded.VerifiedUser, null, tint = if (isStatic) PocketColors.success else PocketColors.infoBlue, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.VerifiedUser, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
                                             Column {
                                                 Text("SOURCE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
                                                 Text(
                                                     if (isStatic) "MS Static" else "NTriver",
                                                     style = PocketColors.monoStyle,
-                                                    color = if (isStatic) PocketColors.success else PocketColors.textPrimary,
+                                                    color = PocketColors.textPrimary,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -1055,7 +1052,7 @@ fun WindowsDownloadSheet(
                                     } else {
                                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(17.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Download (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -1098,7 +1095,7 @@ fun WindowsDownloadSheet(
                                     } else {
                                         Icon(Icons.Rounded.Download, null, modifier = Modifier.size(17.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Turbo (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                        Text(if (anotherDownloadRunning) "Add to Queue" else "Download (${turboConnections}x)", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
                                 }
                             }

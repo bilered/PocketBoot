@@ -1136,7 +1136,7 @@ object FastIsoDownloader {
                     totalBytes = total,
                     activeThreads = useThreads,
                     supportsRange = probe.acceptsRanges,
-                    statusText = if (useThreads > 1) "Turbo · $useThreads connections" else "Single-stream download"
+                    statusText = if (useThreads > 1) "$useThreads connections · Resumable" else "Single-stream download"
                 )
                 saveSidecarMeta()
 
