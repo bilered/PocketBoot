@@ -949,7 +949,7 @@ fun RootFolderPickerSheet(
     LaunchedEffect(currentDir, reloadNonce) { loading = true; entries = UsbGadgetEngine.listDirectory(currentDir); loading = false }
     val folders = remember(entries) { entries.filter { it.isDirectory }.sortedBy { it.name.lowercase() } }
     val filesCount = remember(entries) { entries.count { !it.isDirectory } }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PocketColors.surfaceCard) {
+    PocketModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PocketColors.surfaceCard) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.84f).navigationBarsPadding().imePadding().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(PocketColors.accentBg), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(20.dp)) }
@@ -1070,7 +1070,7 @@ fun RootSingleFilePickerSheet(
         val files = entries.filter { !it.isDirectory }.filter { f -> allowedExtensions.isEmpty() || f.name.substringAfterLast('.', "").lowercase() in allowedExtensions }.sortedBy { it.name.lowercase() }
         dirs + files
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PocketColors.surfaceCard) {
+    PocketModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = PocketColors.surfaceCard) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.80f).navigationBarsPadding().imePadding().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PocketSheetHeader(icon = Icons.Rounded.Code, tint = PocketColors.accentSoft, iconBg = PocketColors.accentBg, title = title, subtitle = subtitle)
             Surface(shape = RoundedCornerShape(10.dp), color = PocketColors.surfaceInput, border = BorderStroke(0.5.dp, PocketColors.border)) {

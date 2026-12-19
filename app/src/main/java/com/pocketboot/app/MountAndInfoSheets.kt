@@ -136,7 +136,7 @@ internal fun MountProtocolSheet(
     var rememberForQuickMount by remember(file.path) { mutableStateOf(initialRememberMode) }
     val options = listOf(MountMode.CDROM, MountMode.USB_RO, MountMode.USB_RW)
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
@@ -710,7 +710,7 @@ internal fun FileInfoBottomSheet(
         bootReport = if (isCompressed) null else IsoInspector.inspectBootReadiness(context, file.path, file.sizeBytes)
     }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!hashing) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
@@ -1127,7 +1127,7 @@ internal fun DualLunCombosSheet(
     var pendingDeleteCombo by remember { mutableStateOf<DualLunCombo?>(null) }
     val availablePathSet = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!busy) onDismiss() },
         sheetState = rememberModalBottomSheetState(
             skipPartiallyExpanded = true,

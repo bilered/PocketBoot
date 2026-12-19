@@ -524,7 +524,7 @@ fun DriverPackManagerSheet(
         loading = false
     }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!opBusy) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard

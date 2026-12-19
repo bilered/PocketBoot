@@ -966,7 +966,7 @@ fun VentoyManagerSheet(
         val isoCandidates = remember(availableIsos) {
             availableIsos.filter { it.name.endsWith(".iso", true) }
         }
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showAddIsoPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

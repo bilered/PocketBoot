@@ -373,43 +373,60 @@ internal fun HomeScreen(
             }
         }
 
-        // Rich Hero Connection Card (restored telemetry depth + gradient glow + spring animations)
+        // Rich Hero Connection Card (with subtle border + optional storage breakdown bar)
+        val isoBytesSum = remember(images) {
+            images.filter { it.name.endsWith(".iso", ignoreCase = true) }.sumOf { it.actualDiskBytes.takeIf { b -> b > 0L } ?: it.sizeBytes }
+        }
+        val imgBytesSum = remember(images) {
+            images.filterNot { it.name.endsWith(".iso", ignoreCase = true) }.sumOf { it.actualDiskBytes.takeIf { b -> b > 0L } ?: it.sizeBytes }
+        }
         ConnectionStatusCard(
             status = status,
             watchdogStatus = watchdogStatus,
             busy = busy,
+            showStorageBar = images.isNotEmpty() && images.size < 4 && freeSpaceBytes > 0L,
+            isoBytes = isoBytesSum,
+            imgBytes = imgBytesSum,
+            freeBytes = freeSpaceBytes,
             onRetryRoot = onRetryRoot,
             onUnmountSlot = onUnmountSlot,
             onToggleReadOnly = onToggleMountedReadOnly,
             onForceReconnect = onForceReconnect
         )
 
-        // Compact 1-row 4-action dock
+        // 2x2 Quick Action Grid (preserves signature colors + soft accent borders)
         if (status.hasRoot) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CommandActionTile(
-                    Icons.Rounded.Layers, "Multi-Boot", "", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Multi-Boot Drive", "Creates a sparse Ventoy-powered virtual USB image that holds multiple Windows, Linux & rescue ISOs on one drive.", "Best when you want one bootable drive with a menu for multiple operating systems.") },
-                    onClick = onOpenCreateVentoy
-                )
-                CommandActionTile(
-                    Icons.Rounded.AddCircleOutline, "Blank", "", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Blank Virtual USB", "Creates an empty sparse .img drive formatted as FAT32, exFAT, or NTFS.", "Useful for transferring files to a PC, BIOS updates, or storing drivers.") },
-                    onClick = onOpenCreateBlank
-                )
-                CommandActionTile(
-                    Icons.Rounded.Usb, "OTG Flash", "", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("USB-C OTG Flasher", "Directly flashes a physical USB pen drive plugged into your phone via OTG (Windows NTFS, Linux Persistent, Multi-Boot, or Raw DD).", "Use when you need a standalone physical bootable pen drive.") },
-                    onClick = onOpenOtgFlasher
-                )
-                CommandActionTile(
-                    Icons.Rounded.FolderOpen, "Import", "", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f),
-                    onLongClick = { dockInfoTarget = FeatureInfoSpec("Import / Root Browser", "Browse any folder on your phone storage to import existing .iso, .img, or compressed archives into PocketBoot.", "Use if you downloaded an ISO in a browser outside your default PocketBoot folder.") },
-                    onClick = onOpenBrowse
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CommandActionTile(
+                        Icons.Rounded.Layers, "Multi-Boot", "Ventoy .img", PocketColors.violet, PocketColors.violetBg, !busy, Modifier.weight(1f),
+                        onLongClick = { dockInfoTarget = FeatureInfoSpec("Multi-Boot Drive", "Creates a sparse Ventoy-powered virtual USB image that holds multiple Windows, Linux & rescue ISOs on one drive.", "Best when you want one bootable drive with a menu for multiple operating systems.") },
+                        onClick = onOpenCreateVentoy
+                    )
+                    CommandActionTile(
+                        Icons.Rounded.AddCircleOutline, "Blank Drive", "Empty FAT/NTFS", PocketColors.infoBlue, PocketColors.infoBlueBg, !busy, Modifier.weight(1f),
+                        onLongClick = { dockInfoTarget = FeatureInfoSpec("Blank Virtual USB", "Creates an empty sparse .img drive formatted as FAT32, exFAT, or NTFS.", "Useful for transferring files to a PC, BIOS updates, or storing drivers.") },
+                        onClick = onOpenCreateBlank
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CommandActionTile(
+                        Icons.Rounded.Usb, "OTG Flash", "USB-C pen drive", PocketColors.warning, PocketColors.warningBg, !busy, Modifier.weight(1f),
+                        onLongClick = { dockInfoTarget = FeatureInfoSpec("USB-C OTG Flasher", "Directly flashes a physical USB pen drive plugged into your phone via OTG (Windows NTFS, Linux Persistent, Multi-Boot, or Raw DD).", "Use when you need a standalone physical bootable pen drive.") },
+                        onClick = onOpenOtgFlasher
+                    )
+                    CommandActionTile(
+                        Icons.Rounded.FolderOpen, "Import ISO", "From storage", PocketColors.success, PocketColors.successBg, !busy, Modifier.weight(1f),
+                        onLongClick = { dockInfoTarget = FeatureInfoSpec("Import / Root Browser", "Browse any folder on your phone storage to import existing .iso, .img, or compressed archives into PocketBoot.", "Use if you downloaded an ISO in a browser outside your default PocketBoot folder.") },
+                        onClick = onOpenBrowse
+                    )
+                }
             }
 
             if (status.multiLunSupported && dualLunCombos.isNotEmpty()) {
@@ -534,15 +551,19 @@ internal fun HomeScreen(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 PocketSectionHeader(title = "Drives (${filteredImages.size})", modifier = Modifier.weight(1f))
                 if (status.hasRoot) {
-                    Text(
-                        text = if (freeSpaceBytes > 0L) "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else "Storage",
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .bounceClick(onClick = onOpenStorageHygiene)
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        style = PocketColors.monoStyle,
-                        color = PocketColors.textMuted
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = PocketColors.infoBlueBg,
+                        border = BorderStroke(0.75.dp, PocketColors.infoBlue.copy(alpha = 0.45f)),
+                        modifier = Modifier.bounceClick(onClick = onOpenStorageHygiene)
+                    ) {
+                        Text(
+                            text = if (freeSpaceBytes > 0L) "${UsbGadgetEngine.formatBytes(freeSpaceBytes)} free" else "Storage",
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            style = PocketColors.monoStyle,
+                            color = PocketColors.infoBlue
+                        )
+                    }
                 }
                 if (status.hasRoot && dualLunCombos.isEmpty()) {
                     Surface(shape = RoundedCornerShape(8.dp), color = PocketColors.surfaceCard, border = BorderStroke(0.75.dp, PocketColors.border), modifier = Modifier.bounceClick { onOpenDualLunCombos() }) {
@@ -744,7 +765,14 @@ internal fun HomeScreen(
                                 ),
                             shape = RoundedCornerShape(PocketTokens.CardRadius),
                             color = rowBg,
-                            border = if (isSelected) BorderStroke(1.dp, PocketColors.accent) else null
+                            border = BorderStroke(
+                                width = if (isSelected || isActive) 1.25.dp else 0.75.dp,
+                                color = when {
+                                    isSelected -> PocketColors.accent
+                                    isActive -> PocketColors.success.copy(alpha = 0.75f)
+                                    else -> PocketColors.border
+                                }
+                            )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -944,7 +972,7 @@ internal fun HomeScreen(
     }
     if (showBatchMbPicker && multiBootTargets.isNotEmpty()) {
         val targets = images.filter { it.path in selectedPaths && it.name.endsWith(".iso", ignoreCase = true) }
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showBatchMbPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1017,31 +1045,31 @@ private fun CommandActionTile(
                     }
                 }
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(PocketTokens.CardRadius),
         color = PocketColors.surfaceCard,
-        border = BorderStroke(1.dp, PocketColors.border)
+        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.30f))
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(PocketColors.surfaceCard)
-                .padding(horizontal = 10.dp, vertical = 11.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(horizontal = 13.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(38.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(iconBg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 11.sp, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1053,6 +1081,10 @@ private fun ConnectionStatusCard(
     status: GadgetStatus,
     watchdogStatus: LinkWatchdogStatus,
     busy: Boolean,
+    showStorageBar: Boolean = false,
+    isoBytes: Long = 0L,
+    imgBytes: Long = 0L,
+    freeBytes: Long = 0L,
     onRetryRoot: () -> Unit,
     onUnmountSlot: (Int?) -> Unit,
     onToggleReadOnly: (Int) -> Unit = {},
@@ -1231,7 +1263,7 @@ private fun ConnectionStatusCard(
                 }
             }
 
-            // Calm Graphite Standby Hero Card (borderless tonal layer)
+            // Distinct Graphite Standby Hero Card (subtle border + status pill + mini storage bar)
             1 -> {
                 val isLinked = status.usbLinkState.equals("configured", true)
                 Surface(
@@ -1240,7 +1272,8 @@ private fun ConnectionStatusCard(
                         .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
                         .bounceClick { techExpanded = !techExpanded },
                     shape = RoundedCornerShape(PocketTokens.HeroCardRadius),
-                    color = PocketColors.surfaceCard
+                    color = PocketColors.surfaceCard,
+                    border = BorderStroke(0.75.dp, if (isLinked) PocketColors.success.copy(alpha = 0.55f) else PocketColors.border)
                 ) {
                     Column(
                         modifier = Modifier
@@ -1253,39 +1286,103 @@ private fun ConnectionStatusCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Usb,
-                                contentDescription = null,
-                                tint = if (isLinked) PocketColors.success else PocketColors.textSecondary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "Ready to mount",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PocketColors.textPrimary
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isLinked) PocketColors.successBg else PocketColors.surfaceSubtle),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Usb,
+                                    contentDescription = null,
+                                    tint = if (isLinked) PocketColors.success else PocketColors.accentSoft,
+                                    modifier = Modifier.size(20.dp)
                                 )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Text(
+                                        text = "Ready to mount",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = PocketColors.textPrimary
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isLinked) PocketColors.successBg else PocketColors.accentBg,
+                                        border = BorderStroke(0.75.dp, if (isLinked) PocketColors.success.copy(alpha = 0.5f) else PocketColors.accent.copy(alpha = 0.4f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(if (isLinked) PocketColors.success else PocketColors.accent)
+                                            )
+                                            Text(
+                                                text = if (isLinked) "PC Linked" else "Ready",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isLinked) PocketColors.success else PocketColors.accentSoft
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = if (isLinked) "PC connected · Root active" else "USB-C gadget idle · Root active",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PocketColors.textMuted
                                 )
                             }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "Details",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PocketColors.textMuted
-                                )
-                                Icon(
-                                    imageVector = if (techExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = "Toggle details",
-                                    tint = PocketColors.textMuted,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            Icon(
+                                imageVector = if (techExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = "Toggle details",
+                                tint = PocketColors.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        if (showStorageBar && (isoBytes + imgBytes + freeBytes) > 0L) {
+                            val total = (isoBytes + imgBytes + freeBytes).toFloat()
+                            val isoFrac = (isoBytes / total).coerceIn(0f, 1f)
+                            val imgFrac = (imgBytes / total).coerceIn(0f, 1f)
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(PocketColors.surfaceSubtle)
+                                ) {
+                                    if (isoFrac > 0.005f) {
+                                        Box(modifier = Modifier.weight(isoFrac.coerceAtLeast(0.02f)).fillMaxHeight().background(PocketColors.infoBlue))
+                                    }
+                                    if (imgFrac > 0.005f) {
+                                        Box(modifier = Modifier.weight(imgFrac.coerceAtLeast(0.02f)).fillMaxHeight().background(PocketColors.violet))
+                                    }
+                                    Box(modifier = Modifier.weight((1f - isoFrac - imgFrac).coerceAtLeast(0.04f)).fillMaxHeight().background(PocketColors.surfaceSubtle))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "ISOs ${UsbGadgetEngine.formatBytes(isoBytes)} · Drives ${UsbGadgetEngine.formatBytes(imgBytes)}",
+                                        style = PocketColors.monoStyle,
+                                        color = PocketColors.textMuted
+                                    )
+                                    Text(
+                                        text = "${UsbGadgetEngine.formatBytes(freeBytes)} free",
+                                        style = PocketColors.monoStyle,
+                                        color = PocketColors.infoBlue
+                                    )
+                                }
                             }
                         }
 

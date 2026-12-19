@@ -1120,7 +1120,7 @@ fun DownloadScreen(
     }
 
     selectedDistroForVersion?.let { iso ->
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { selectedDistroForVersion = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1373,7 +1373,7 @@ fun DownloadScreen(
                 onConfirm = { onUpdateSettings(settings.copy(customRepoUrls = settings.customRepoUrls - repoToRm)) }
             )
         }
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { if (!testingRepo) showReposDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

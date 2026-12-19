@@ -1139,7 +1139,7 @@ fun SettingsScreen(
 
     // Activity Log Bottom Sheet
     if (showActivityLogSheet) {
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showActivityLogSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1250,7 +1250,7 @@ fun SettingsScreen(
         var makeDefault by remember { mutableStateOf(false) }
         val candidateResolved = remember(newPath) { UsbGadgetEngine.resolveDirectPath(newPath) }
         val candidateValid = candidateResolved.isNotBlank() && ShellSafety.isCleanAbsolutePath(candidateResolved)
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showAddDirDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1335,7 +1335,7 @@ fun SettingsScreen(
         val previewColor = Color.hsv(hue, sat, 0.96f)
         val previewLong = (0xFF000000L or (previewColor.toArgb().toLong() and 0x00FFFFFFL))
 
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showColorPickerDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1500,7 +1500,7 @@ fun SettingsScreen(
     }
 
     if (showDlSpeedDialog) {
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showDlSpeedDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

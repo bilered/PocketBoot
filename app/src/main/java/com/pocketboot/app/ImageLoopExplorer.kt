@@ -659,7 +659,7 @@ fun ImageExplorerSheet(
         }
     }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!opBusy) closeCleanly() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
@@ -1078,7 +1078,7 @@ fun ImageExplorerSheet(
     pendingRename?.let { item ->
         val activeSess = session
         val sanitized = ImageLoopExplorer.sanitizeEntryName(renameInput)
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { pendingRename = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -1130,7 +1130,7 @@ fun ImageExplorerSheet(
     }
 
     previewTitle?.let { pTitle ->
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { previewTitle = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

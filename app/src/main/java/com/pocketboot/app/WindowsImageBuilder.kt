@@ -1546,7 +1546,7 @@ fun WindowsBuilderSheet(
     }
     winInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { winInfoTarget = null }) }
     if (showEditionPickerDialog) {
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showEditionPickerDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

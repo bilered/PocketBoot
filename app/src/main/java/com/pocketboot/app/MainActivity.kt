@@ -23,6 +23,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -48,6 +50,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
@@ -61,6 +65,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -94,6 +99,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -667,7 +674,106 @@ fun PocketBootApp(
                 )
             },
             bottomBar = {
-                Column {
+                Column(modifier = Modifier.background(PocketColors.bgCanvas)) {
+                    val miniHaptic = LocalHapticFeedback.current
+                    AnimatedVisibility(
+                        visible = activeTurboDl != null && !showDownloadsScreen,
+                        enter = if (reducedMotion) fadeIn(tween(0)) else fadeIn(tween(180)) + expandVertically(),
+                        exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut(tween(140)) + shrinkVertically()
+                    ) {
+                        activeTurboDl?.let { dl ->
+                            val barColor = when {
+                                dl.isVerifying -> PocketColors.success
+                                dl.isPaused -> PocketColors.warning
+                                else -> PocketColors.accent
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .bounceClick {
+                                        miniHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showDownloadsScreen = true
+                                    },
+                                shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                color = PocketColors.surfaceCard,
+                                border = BorderStroke(0.75.dp, barColor.copy(alpha = 0.45f))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 11.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        PocketOsIcon(
+                                            osType = IsoInspector.quickGuessByName(dl.fileName),
+                                            fileName = dl.fileName,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                                        ) {
+                                            Text(
+                                                text = dl.title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = PocketColors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val metaText = when {
+                                                dl.isVerifying -> "Verifying SHA-256…"
+                                                dl.isInjectingMultiBoot -> "Moving to Multi-Boot…"
+                                                dl.isPaused -> "Paused · ${(dl.progress * 100).toInt()}%"
+                                                dl.totalBytes > 0L -> "${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)} · ${(dl.progress * 100).toInt()}%"
+                                                else -> FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)
+                                            }
+                                            Text(
+                                                text = metaText + if (queuedTurboDownloads.isNotEmpty()) " · +${queuedTurboDownloads.size} queued" else "",
+                                                style = PocketColors.monoStyle,
+                                                fontSize = 11.sp,
+                                                color = barColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (dl.supportsRange && !dl.isVerifying && !dl.isInjectingMultiBoot) {
+                                            IconButton(
+                                                onClick = {
+                                                    miniHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    if (dl.isPaused) FastIsoDownloader.resume() else FastIsoDownloader.pause()
+                                                },
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (dl.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                                    contentDescription = if (dl.isPaused) "Resume download" else "Pause download",
+                                                    tint = PocketColors.textPrimary,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (dl.isVerifying || dl.isInjectingMultiBoot || dl.totalBytes <= 0L) {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                                            color = barColor,
+                                            trackColor = PocketColors.surfaceSubtle
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            progress = { dl.progress.coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth().height(3.dp),
+                                            color = barColor,
+                                            trackColor = PocketColors.surfaceSubtle
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     PocketHairlineDivider()
                     NavigationBar(
                         containerColor = PocketColors.bgCanvas,
@@ -1314,7 +1420,7 @@ fun PocketBootApp(
 
         // Create Blank Drive Bottom Sheet
         if (showCreateSheet) {
-            ModalBottomSheet(
+            PocketModalBottomSheet(
                 onDismissRequest = { if (!busy) showCreateSheet = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = PocketColors.surfaceCard
@@ -1538,7 +1644,7 @@ fun PocketBootApp(
 
         pendingSharedUrl?.let { sharedUrl ->
             var sharedName by remember(sharedUrl) { mutableStateOf(ShareIntentParser.deriveFileNameFromUrl(sharedUrl)) }
-            ModalBottomSheet(
+            PocketModalBottomSheet(
                 onDismissRequest = { pendingSharedUrl = null },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = PocketColors.surfaceCard

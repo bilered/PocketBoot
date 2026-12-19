@@ -2166,7 +2166,7 @@ fun WindowsTwoPaneCustomizer(
     if (showScriptPicker) RootSingleFilePickerSheet("Select Post-Install Script", "Runs automatically at end of SetupComplete.cmd", setOf("cmd", "bat", "ps1"), defaultBrowseDir, { showScriptPicker = false }) { onExperienceChange(experience.copy(customPostInstallScriptPath = it)); showScriptPicker = false }
     if (showExternalXmlPicker) RootSingleFilePickerSheet("Import autounattend.xml", "Select a valid Windows answer file (<=512 KB)", setOf("xml"), defaultBrowseDir, { showExternalXmlPicker = false }) { onExperienceChange(experience.copy(externalUnattendXmlPath = it)); showExternalXmlPicker = false }
     if (showSavePresetDialog) {
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showSavePresetDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
@@ -2289,7 +2289,7 @@ fun WindowsTwoPaneCustomizer(
                 rawActiveContent
             }
         }
-        ModalBottomSheet(
+        PocketModalBottomSheet(
             onDismissRequest = { showPreviewDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard

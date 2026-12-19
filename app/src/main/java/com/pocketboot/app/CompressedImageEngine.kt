@@ -595,7 +595,7 @@ fun CompressImageSheet(
     val estNeeded = (srcAlloc / 2L).coerceAtLeast(256L * 1024L * 1024L) + (256L * 1024L * 1024L)
     val lowSpace = freeBytes in 1L until estNeeded
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!compressing) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
@@ -754,7 +754,7 @@ fun CompressedImageSheet(
     val lowSpace = freeSpace in 1L until estNeeded
     val toolMissing = pInfo?.toolMissingMessage != null
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (!building) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard

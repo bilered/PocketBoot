@@ -144,7 +144,7 @@ fun StorageHygieneSheet(
         }
     }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = { if (busyOp == null) onDismiss() },
         sheetState = rememberModalBottomSheetState(
             skipPartiallyExpanded = true,

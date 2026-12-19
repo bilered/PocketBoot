@@ -288,7 +288,7 @@ fun DiagnosticsSheet(
 
     LaunchedEffect(Unit) { runChecks() }
 
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard

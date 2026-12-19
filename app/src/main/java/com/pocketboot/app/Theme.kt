@@ -58,7 +58,15 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.SheetState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -956,7 +964,8 @@ fun <T> PocketSegmentedControl(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-        color = PocketColors.surfaceInput
+        color = PocketColors.surfaceInput,
+        border = BorderStroke(0.75.dp, PocketColors.border)
     ) {
         Row(
             modifier = Modifier
@@ -1021,7 +1030,7 @@ fun PocketGroupedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(PocketTokens.CardRadius),
         color = PocketColors.surfaceCard,
-        border = if (borderColor == PocketColors.border) null else BorderStroke(0.75.dp, borderColor)
+        border = BorderStroke(0.75.dp, borderColor)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             content()
@@ -1123,7 +1132,7 @@ fun PocketSourcePickerRow(
             .bounceClick(onClick = onClick),
         shape = RoundedCornerShape(PocketTokens.CardRadius),
         color = PocketColors.surfaceCard,
-        border = if (accentBorder) BorderStroke(1.dp, PocketColors.accent.copy(alpha = 0.7f)) else null
+        border = BorderStroke(if (accentBorder) 1.dp else 0.75.dp, if (accentBorder) PocketColors.accent.copy(alpha = 0.7f) else PocketColors.border)
     ) {
         Row(
             modifier = Modifier
@@ -1359,13 +1368,39 @@ data class FeatureInfoSpec(
     val notes: String = ""
 )
 
+/**
+ * Notch- and status-bar-safe Material 3 bottom sheet wrapper used app-wide.
+ * Keeps the rounded sheet top and drag handle strictly below camera cutouts under edge-to-edge.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PocketModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor: Color = PocketColors.surfaceCard,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        modifier = modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)),
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = containerColor,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = PocketColors.textMuted.copy(alpha = 0.55f))
+        },
+        content = content
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeatureInfoBottomSheet(
     info: FeatureInfoSpec,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
+    PocketModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = PocketColors.surfaceCard
