@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -150,6 +151,7 @@ fun SettingsScreen(
     var showConfirmResetUsb by remember { mutableStateOf(false) }
     var showConfirmCleanTemp by remember { mutableStateOf(false) }
     var showConfirmResetVentoy by remember { mutableStateOf(false) }
+    var pendingRemoveScanDir by remember { mutableStateOf<String?>(null) }
     var settingsInfoTarget by remember { mutableStateOf<FeatureInfoSpec?>(null) }
     var showConfirmClearLogs by remember { mutableStateOf(false) }
     var showActivityLogSheet by remember(forceExpandLogs) { mutableStateOf(forceExpandLogs) }
@@ -237,15 +239,22 @@ fun SettingsScreen(
         }
     }
 
+    var prevOpActive by remember { mutableStateOf(isOperationActive) }
     LaunchedEffect(settings.scanDirs) {
         tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
     }
+    LaunchedEffect(isOperationActive) {
+        if (prevOpActive && !isOperationActive) {
+            tempStats = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
+        }
+        prevOpActive = isOperationActive
+    }
 
     LaunchedEffect(settings.scanDirs) {
-        scope.launch {
-            settings.scanDirs.forEach { dir ->
-                dirCounts[dir] = UsbGadgetEngine.countImagesInDir(dir)
-            }
+        val activeSet = settings.scanDirs.toSet()
+        dirCounts.keys.toList().filterNot { it in activeSet }.forEach { dirCounts.remove(it) }
+        settings.scanDirs.forEach { dir ->
+            dirCounts[dir] = UsbGadgetEngine.countImagesInDir(dir)
         }
     }
 
@@ -657,7 +666,7 @@ fun SettingsScreen(
                                             leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = PocketColors.danger, modifier = Modifier.size(17.dp)) },
                                             onClick = {
                                                 menuOpen = false
-                                                onUpdateSettings(settings.copy(scanDirs = settings.scanDirs - dir))
+                                                pendingRemoveScanDir = dir
                                             }
                                         )
                                     }
@@ -1013,15 +1022,31 @@ fun SettingsScreen(
                 }
             },
             text = {
+                val fullNotes = rel.releaseNotes.ifBlank { "A newer PocketBoot release (${rel.tagName}) is ready on GitHub." }
+                val truncatedNotes = fullNotes.length > 2400
                 Column(
                     modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = rel.releaseNotes.ifBlank { "A newer PocketBoot release (${rel.tagName}) is ready on GitHub." }.take(2400),
+                        text = if (truncatedNotes) fullNotes.take(2400).trimEnd() + "…" else fullNotes,
                         style = MaterialTheme.typography.bodySmall,
                         color = PocketColors.textSecondary
                     )
+                    if (truncatedNotes) {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.htmlUrl)))
+                                }.onFailure {
+                                    onMessage("Could not open browser for release notes.", true)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)
+                        ) {
+                            Text("Read full notes on GitHub", style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft)
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1044,6 +1069,18 @@ fun SettingsScreen(
                 TextButton(onClick = { availableRelease = null }) {
                     Text("Later", color = PocketColors.textSecondary)
                 }
+            }
+        )
+    }
+
+    pendingRemoveScanDir?.let { dirToRm ->
+        PocketConfirmDialog(
+            title = "Remove Scan Folder?",
+            message = "Stop scanning ${UsbGadgetEngine.friendlyFolderName(dirToRm)}? Files on your phone will NOT be deleted.",
+            confirmLabel = "Remove",
+            onDismiss = { pendingRemoveScanDir = null },
+            onConfirm = {
+                onUpdateSettings(settings.copy(scanDirs = settings.scanDirs - dirToRm))
             }
         )
     }
@@ -1181,12 +1218,23 @@ fun SettingsScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            logs.takeLast(80).reversed().forEach { entry ->
+                            if (logs.size > 80) {
                                 Text(
-                                    text = "[${entry.timestamp}] ${entry.tag}: ${entry.message}",
-                                    style = PocketColors.monoStyle,
-                                    color = if (entry.isError) PocketColors.danger else PocketColors.textSecondary
+                                    text = "Showing latest 80 of ${logs.size} events",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PocketColors.textMuted
                                 )
+                            }
+                            SelectionContainer {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    logs.takeLast(80).reversed().forEach { entry ->
+                                        Text(
+                                            text = "[${entry.timestamp}] ${entry.tag}: ${entry.message}",
+                                            style = PocketColors.monoStyle,
+                                            color = if (entry.isError) PocketColors.danger else PocketColors.textSecondary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1200,13 +1248,15 @@ fun SettingsScreen(
     if (showAddDirDialog) {
         var newPath by remember { mutableStateOf("/sdcard/ISOs") }
         var makeDefault by remember { mutableStateOf(false) }
+        val candidateResolved = remember(newPath) { UsbGadgetEngine.resolveDirectPath(newPath) }
+        val candidateValid = candidateResolved.isNotBlank() && ShellSafety.isCleanAbsolutePath(candidateResolved)
         ModalBottomSheet(
             onDismissRequest = { showAddDirDialog = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PocketColors.surfaceCard
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PocketSheetHeader(
@@ -1221,10 +1271,14 @@ fun SettingsScreen(
                     onValueChange = { newPath = it },
                     label = { Text("Folder path") },
                     placeholder = { Text("/sdcard/ISOs") },
+                    isError = newPath.isNotBlank() && !candidateValid,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
+                if (newPath.isNotBlank() && !candidateValid) {
+                    Text("Enter a valid absolute folder path without '..' segments.", style = MaterialTheme.typography.bodySmall, color = PocketColors.danger)
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().clickable { makeDefault = !makeDefault }
@@ -1234,25 +1288,31 @@ fun SettingsScreen(
                 }
                 Button(
                     onClick = {
-                        val resolved = UsbGadgetEngine.resolveDirectPath(newPath)
-                        if (resolved.isNotBlank()) {
+                        val resolved = candidateResolved
+                        val snapshot = settings
+                        if (candidateValid) {
+                            showAddDirDialog = false
                             scope.launch {
-                                UsbGadgetEngine.ensureDirectoryExists(resolved, context)
+                                val ok = UsbGadgetEngine.ensureDirectoryExists(resolved, context)
+                                if (!ok) {
+                                    onMessage("Could not create or access $resolved.", true)
+                                    return@launch
+                                }
                                 val updatedDirs = if (makeDefault) {
-                                    (listOf(resolved) + settings.scanDirs.filter { it != resolved }).distinct()
+                                    (listOf(resolved) + snapshot.scanDirs.filter { it != resolved }).distinct()
                                 } else {
-                                    (settings.scanDirs + resolved).distinct()
+                                    (snapshot.scanDirs + resolved).distinct()
                                 }
                                 onUpdateSettings(
-                                    settings.copy(
-                                        defaultDir = if (makeDefault) resolved else settings.defaultDir,
+                                    snapshot.copy(
+                                        defaultDir = if (makeDefault) resolved else snapshot.defaultDir,
                                         scanDirs = updatedDirs
                                     )
                                 )
                             }
-                            showAddDirDialog = false
                         }
                     },
+                    enabled = candidateValid,
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
@@ -1271,7 +1331,7 @@ fun SettingsScreen(
             out
         }
         var hue by remember { mutableFloatStateOf(initialHsv[0]) }
-        var sat by remember { mutableFloatStateOf(initialHsv[1].coerceAtLeast(0.35f)) }
+        var sat by remember { mutableFloatStateOf(initialHsv[1].coerceIn(0.05f, 1f)) }
         val previewColor = Color.hsv(hue, sat, 0.96f)
         val previewLong = (0xFF000000L or (previewColor.toArgb().toLong() and 0x00FFFFFFL))
 

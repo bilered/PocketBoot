@@ -125,7 +125,7 @@ private val TWEAK_CATALOG: List<TweakItemSpec> = listOf(
         title = "Create Restore Point",
         subtitle = "Enables System Protection on C: and creates a post-install snapshot",
         impact = TweakImpact.SAFE,
-        technicalDetails = "Runs in SetupComplete.cmd: starts VSS, enables System Restore on C:\\, clears the 24-hour creation throttle temporarily, runs Checkpoint-Computer ('PocketBoot Fresh Install'), and restores the throttle key.",
+        technicalDetails = "Runs in SetupComplete.cmd: starts VSS, enables System Protection on C:\\, clears the 24-hour creation throttle temporarily, runs Checkpoint-Computer ('PocketBoot Fresh Install'), and restores the throttle key to its default value.",
         keywords = "backup snapshot recovery vss",
         isChecked = { it.createRestorePoint },
         onToggle = { c, v -> c.copy(createRestorePoint = v) }
@@ -671,7 +671,7 @@ private val TWEAK_CATALOG: List<TweakItemSpec> = listOf(
         title = "Remove Microsoft Edge",
         subtitle = "Force-uninstalls Edge browser (keeps WebView2 runtime intact)",
         impact = TweakImpact.DESTRUCTIVE,
-        technicalDetails = "Sets EdgeUpdate DoNotUpdateToEdgeWithChromium=1 and executes Edge Installer setup.exe --uninstall --system-level --force-uninstall.",
+        technicalDetails = "Sets EdgeUpdate DoNotUpdateToEdgeWithChromium=1 and executes Edge Installer setup.exe --uninstall --system-level --force-uninstall --verbose-logging.",
         sideEffects = "Ensure you have another browser installer ready. Mutually exclusive with Debloat Microsoft Edge.",
         keywords = "browser edge uninstall remove",
         isChecked = { it.removeEdge },
@@ -1159,13 +1159,14 @@ fun SystemTweaksScreen(
                                             )
                                             Box(
                                                 modifier = Modifier
-                                                    .size(28.dp)
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
                                                     .clickable {
                                                         onUpdateSearchHistory(searchHistory.filterNot { it.equals(term, ignoreCase = true) })
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(Icons.Rounded.Close, "Remove", tint = PocketColors.textMuted, modifier = Modifier.size(14.dp))
+                                                Icon(Icons.Rounded.Close, "Remove", tint = PocketColors.textMuted, modifier = Modifier.size(15.dp))
                                             }
                                         }
                                     }
@@ -1816,6 +1817,7 @@ fun SystemTweaksScreen(
         val reservedNames = setOf("standard", "minimal", "advanced", "desktop", "laptop")
         val trimmedPresetName = customPresetName.trim()
         val isReservedName = trimmedPresetName.lowercase() in reservedNames
+        val isExistingCustom = customPresets.any { it.name.equals(trimmedPresetName, ignoreCase = true) }
         val canSavePreset = trimmedPresetName.isNotEmpty() && !isReservedName && totalActive > 0
         AlertDialog(
             onDismissRequest = { showSaveCustomDialog = false },
@@ -1856,6 +1858,12 @@ fun SystemTweaksScreen(
                             fontSize = 11.sp,
                             color = PocketColors.warning
                         )
+                    } else if (isExistingCustom) {
+                        Text(
+                            text = "A custom preset named \"$trimmedPresetName\" already exists — saving will overwrite it.",
+                            fontSize = 11.sp,
+                            color = PocketColors.warning
+                        )
                     }
                 }
             },
@@ -1872,7 +1880,7 @@ fun SystemTweaksScreen(
                     enabled = canSavePreset,
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
-                    Text("Save", fontWeight = FontWeight.SemiBold)
+                    Text(if (isExistingCustom) "Overwrite" else "Save", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -1906,6 +1914,20 @@ fun SystemTweaksScreen(
             title = { Text("Generated Script Preview", color = PocketColors.textPrimary) },
             text = {
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (experience.externalUnattendXmlPath.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = PocketColors.warningBg,
+                            border = BorderStroke(0.5.dp, PocketColors.warning)
+                        ) {
+                            Text(
+                                text = "External autounattend.xml is active — Windows builds will use that file instead of the generated scripts shown below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PocketColors.warning,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tabs.forEachIndexed { idx, lbl ->
                             val sel = previewTab == idx

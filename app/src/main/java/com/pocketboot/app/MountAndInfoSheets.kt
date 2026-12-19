@@ -73,6 +73,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -403,12 +404,14 @@ private fun MountActionCard(
     subtitle: String,
     highlighted: Boolean,
     warning: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .bounceClick { onClick() },
+            .alpha(if (enabled) 1f else 0.5f)
+            .bounceClick(enabled = enabled) { onClick() },
         shape = RoundedCornerShape(12.dp),
         color = if (highlighted) PocketColors.accentBg else PocketColors.surfaceInput,
         border = BorderStroke(
@@ -685,6 +688,7 @@ internal fun FileInfoBottomSheet(
             }
 
             // OS-Specific Tool (shown cleanly without clutter)
+            val toolsEnabled = !busy && !hashing
             when (osType) {
                 IsoOsType.WINDOWS -> {
                     MountActionCard(
@@ -693,6 +697,7 @@ internal fun FileInfoBottomSheet(
                         badge = "NTFS",
                         subtitle = "GPT or MBR with bypasses & Driver folder injection",
                         highlighted = false,
+                        enabled = toolsEnabled,
                         onClick = onOpenWindowsBuilder
                     )
                 }
@@ -703,6 +708,7 @@ internal fun FileInfoBottomSheet(
                         badge = "Live / Persist",
                         subtitle = "With Persistence (writable/persistence) or Standard FAT32/DD",
                         highlighted = false,
+                        enabled = toolsEnabled,
                         onClick = onOpenLinuxBuilder
                     )
                 }
@@ -713,6 +719,7 @@ internal fun FileInfoBottomSheet(
                         badge = null,
                         subtitle = "Add, move, or remove ISOs inside this drive",
                         highlighted = false,
+                        enabled = toolsEnabled,
                         onClick = onOpenVentoyManager
                     )
                 }
@@ -726,6 +733,7 @@ internal fun FileInfoBottomSheet(
                     badge = "On-Phone",
                     subtitle = "Mount Partition 1 on your phone to browse, import, export, or delete files",
                     highlighted = false,
+                    enabled = toolsEnabled,
                     onClick = onOpenImageExplorer
                 )
                 if (mountedLun == null && hasRoot) {
@@ -735,6 +743,7 @@ internal fun FileInfoBottomSheet(
                         badge = "Zstd",
                         subtitle = "Shrink rarely used .img drives 2x–4x on phone storage",
                         highlighted = false,
+                        enabled = toolsEnabled,
                         onClick = onOpenCompress
                     )
                 }
@@ -747,6 +756,7 @@ internal fun FileInfoBottomSheet(
                     badge = if (isCompressed) "Stream" else "Physical USB",
                     subtitle = if (isCompressed) "Decompresses on-the-fly directly onto a physical USB pen drive" else "Erase & write directly to a physical USB-C OTG drive with verification",
                     highlighted = false,
+                    enabled = toolsEnabled,
                     onClick = onOpenOtgFlasherForFile
                 )
             }
@@ -953,6 +963,7 @@ internal fun FileInfoBottomSheet(
             ) {
                 OutlinedButton(
                     onClick = onRequestRename,
+                    enabled = !busy && !hashing,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -965,6 +976,7 @@ internal fun FileInfoBottomSheet(
 
                 OutlinedButton(
                     onClick = onRemoveFromList,
+                    enabled = !busy && !hashing,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -977,6 +989,7 @@ internal fun FileInfoBottomSheet(
 
                 Button(
                     onClick = onRequestDelete,
+                    enabled = !busy && !hashing,
                     modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
@@ -1016,11 +1029,15 @@ internal fun DualLunCombosSheet(
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingCombo by remember { mutableStateOf<DualLunCombo?>(null) }
+    var pendingDeleteCombo by remember { mutableStateOf<DualLunCombo?>(null) }
     val availablePathSet = remember(images) { images.map { UsbGadgetEngine.resolveDirectPath(it.path) }.toSet() }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { !busy }
+        ),
         containerColor = PocketColors.surfaceCard
     ) {
         Column(
@@ -1136,7 +1153,8 @@ internal fun DualLunCombosSheet(
                                     }
                                 }
                                 IconButton(
-                                    onClick = { onDeleteCombo(combo.id) },
+                                    onClick = { pendingDeleteCombo = combo },
+                                    enabled = !busy,
                                     modifier = Modifier.size(44.dp)
                                 ) {
                                     Icon(Icons.Rounded.DeleteOutline, "Delete combo", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
@@ -1149,6 +1167,16 @@ internal fun DualLunCombosSheet(
 
             Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+
+    pendingDeleteCombo?.let { target ->
+        PocketConfirmDialog(
+            title = "Delete Saved Combo?",
+            message = "Remove \"${target.name}\" from Dual-LUN Quick-Mount Combos?",
+            confirmLabel = "Delete",
+            onDismiss = { pendingDeleteCombo = null },
+            onConfirm = { onDeleteCombo(target.id) }
+        )
     }
 
     if (showCreateDialog && images.size >= 2) {
@@ -1200,7 +1228,7 @@ internal fun DualLunCombosSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         images.forEach { img ->
-                            val sel = lun0Path == img.path
+                            val sel = UsbGadgetEngine.resolveDirectPath(lun0Path) == UsbGadgetEngine.resolveDirectPath(img.path)
                             Surface(
                                 modifier = Modifier.fillMaxWidth().bounceClick { lun0Path = img.path },
                                 shape = RoundedCornerShape(8.dp),
@@ -1212,7 +1240,7 @@ internal fun DualLunCombosSheet(
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(MountMode.AUTO, MountMode.CDROM, MountMode.USB_RW).forEach { m ->
+                        listOf(MountMode.AUTO, MountMode.CDROM, MountMode.USB_RO, MountMode.USB_RW).forEach { m ->
                             val sel = lun0Mode == m
                             Surface(
                                 modifier = Modifier.weight(1f).bounceClick { lun0Mode = m },
@@ -1233,7 +1261,7 @@ internal fun DualLunCombosSheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         images.forEach { img ->
-                            val sel = lun1Path == img.path
+                            val sel = UsbGadgetEngine.resolveDirectPath(lun1Path) == UsbGadgetEngine.resolveDirectPath(img.path)
                             Surface(
                                 modifier = Modifier.fillMaxWidth().bounceClick { lun1Path = img.path },
                                 shape = RoundedCornerShape(8.dp),
@@ -1245,7 +1273,7 @@ internal fun DualLunCombosSheet(
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(MountMode.USB_RW, MountMode.USB_RO, MountMode.CDROM).forEach { m ->
+                        listOf(MountMode.AUTO, MountMode.USB_RW, MountMode.USB_RO, MountMode.CDROM).forEach { m ->
                             val sel = lun1Mode == m
                             Surface(
                                 modifier = Modifier.weight(1f).bounceClick { lun1Mode = m },

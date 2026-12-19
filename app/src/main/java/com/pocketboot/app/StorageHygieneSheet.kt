@@ -135,7 +135,7 @@ fun StorageHygieneSheet(
         }
     }
 
-    LaunchedEffect(images, settings.defaultDir, refreshNonce) {
+    LaunchedEffect(images, settings.defaultDir, settings.scanDirs, refreshNonce) {
         summary = withContext(Dispatchers.IO) {
             val packs = DriverPackManager.listPacks(settings.defaultDir)
             val temp = UsbGadgetEngine.getTempStorageStats(context, settings.scanDirs + settings.defaultDir)
@@ -146,7 +146,10 @@ fun StorageHygieneSheet(
 
     ModalBottomSheet(
         onDismissRequest = { if (busyOp == null) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { busyOp == null }
+        ),
         containerColor = PocketColors.surfaceCard
     ) {
         Column(
@@ -255,15 +258,24 @@ fun StorageHygieneSheet(
                         onClick = {
                             scope.launch {
                                 var okCount = 0
+                                val errors = mutableListOf<String>()
                                 for ((idx, mb) in unmountedMultiBoot.withIndex()) {
                                     busyOp = "Reclaiming sparse space (${idx + 1}/${unmountedMultiBoot.size}): ${mb.name}"
                                     val r = VentoyImageBuilder.reclaimSparseSpace(context, mb.path) {}
                                     if (r.success) okCount++
+                                    else errors += "${mb.name}: ${r.userMessage}"
                                 }
                                 busyOp = null
                                 refreshNonce++
                                 onLibraryChanged()
-                                onMessage("Reclaimed sparse space on $okCount/${unmountedMultiBoot.size} Multi-Boot drive(s).", okCount == 0)
+                                val msg = buildString {
+                                    append("Reclaimed sparse space on $okCount/${unmountedMultiBoot.size} Multi-Boot drive(s).")
+                                    if (errors.isNotEmpty()) {
+                                        append(" Failed: ")
+                                        append(errors.joinToString("; "))
+                                    }
+                                }
+                                onMessage(msg, errors.isNotEmpty())
                             }
                         },
                         enabled = busyOp == null && !isOperationActive,

@@ -17,11 +17,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,12 +46,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -96,6 +102,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,6 +117,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -193,10 +201,12 @@ fun DownloadsScreen(
                 ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         )
     }
+    var askedNotifOnce by rememberSaveable { mutableStateOf(false) }
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasNotifPermission = granted
+        askedNotifOnce = true
     }
 
     LaunchedEffect(defaultDir, turboState == null) {
@@ -296,10 +306,26 @@ fun DownloadsScreen(
                                 color = PocketColors.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
+                            val permPermanentlyDenied = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                askedNotifOnce &&
+                                (context as? Activity)?.let {
+                                    !ActivityCompat.shouldShowRequestPermissionRationale(it, android.Manifest.permission.POST_NOTIFICATIONS)
+                                } == true
                             TextButton(onClick = {
-                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                if (permPermanentlyDenied) {
+                                    runCatching {
+                                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        }
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        onMessage("Could not open notification settings.", true)
+                                    }
+                                } else {
+                                    notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             }) {
-                                Text("Grant", color = PocketColors.infoBlue, fontWeight = FontWeight.SemiBold)
+                                Text(if (permPermanentlyDenied) "Settings" else "Grant", color = PocketColors.infoBlue, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -631,14 +657,14 @@ fun DownloadsScreen(
                                     if (qIdx > 0) {
                                         IconButton(
                                             onClick = { FastIsoDownloader.moveQueueItemToTop(qItem.id) },
-                                            modifier = Modifier.size(38.dp)
+                                            modifier = Modifier.size(44.dp)
                                         ) {
                                             Icon(Icons.Rounded.ExpandLess, "Move to top of queue", tint = PocketColors.accentSoft, modifier = Modifier.size(19.dp))
                                         }
                                     }
                                     IconButton(
                                         onClick = { FastIsoDownloader.removeFromQueue(qItem.id) },
-                                        modifier = Modifier.size(38.dp)
+                                        modifier = Modifier.size(44.dp)
                                     ) {
                                         Icon(Icons.Rounded.Close, "Remove from queue", tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
                                     }
@@ -741,14 +767,20 @@ fun DownloadsScreen(
                                     placeholder = { Text("Paste .iso or .img URL...", fontSize = 13.sp, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     leadingIcon = { Icon(Icons.Rounded.Link, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp)) },
                                     trailingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                val cm = context.getSystemService(ClipboardManager::class.java)
-                                                val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                                                if (clipText.isNotBlank()) customUrl = clipText.trim() else onMessage("Clipboard is empty.", false)
+                                        if (customUrl.isNotEmpty()) {
+                                            IconButton(onClick = { customUrl = "" }) {
+                                                Icon(Icons.Rounded.Close, "Clear URL", tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
                                             }
-                                        ) {
-                                            Icon(Icons.Rounded.ContentPaste, "Paste URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                                        } else {
+                                            IconButton(
+                                                onClick = {
+                                                    val cm = context.getSystemService(ClipboardManager::class.java)
+                                                    val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                                                    if (clipText.isNotBlank()) customUrl = clipText.trim() else onMessage("Clipboard is empty.", false)
+                                                }
+                                            ) {
+                                                Icon(Icons.Rounded.ContentPaste, "Paste URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                                            }
                                         }
                                     },
                                     isError = urlInvalid,
@@ -756,11 +788,10 @@ fun DownloadsScreen(
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                                     keyboardActions = KeyboardActions(
                                         onGo = {
-                                            if (!turboActive && ShellSafety.isValidHttpUrl(trimmedCustomUrl)) {
+                                            if (ShellSafety.isValidHttpUrl(trimmedCustomUrl)) {
                                                 val name = Uri.parse(trimmedCustomUrl).lastPathSegment
                                                     ?.takeIf { it.contains('.') } ?: "custom-image.iso"
                                                 onStartTurboDownload(name, trimmedCustomUrl, name, 0L, "", "")
-                                                customUrl = ""
                                             }
                                         }
                                     ),
@@ -775,23 +806,28 @@ fun DownloadsScreen(
                                         unfocusedTextColor = PocketColors.textPrimary
                                     )
                                 )
-                                val canSubmitUrl = trimmedCustomUrl.isNotEmpty() && !urlInvalid && !turboActive
+                                val canSubmitUrl = trimmedCustomUrl.isNotEmpty() && !urlInvalid
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (canSubmitUrl) PocketColors.accent else PocketColors.surfaceSubtle)
+                                        .background(
+                                            when {
+                                                !canSubmitUrl -> PocketColors.surfaceSubtle
+                                                turboActive -> PocketColors.infoBlue
+                                                else -> PocketColors.accent
+                                            }
+                                        )
                                         .bounceClick(enabled = canSubmitUrl) {
                                             val guessedName = Uri.parse(trimmedCustomUrl).lastPathSegment
                                                 ?.takeIf { it.contains('.') } ?: "custom-image.iso"
                                             onStartTurboDownload(guessedName, trimmedCustomUrl, guessedName, 0L, "", "")
-                                            customUrl = ""
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Download,
-                                        contentDescription = "Download URL",
+                                        contentDescription = if (turboActive) "Queue URL" else "Download URL",
                                         tint = if (canSubmitUrl) PocketColors.onAccent else PocketColors.textMuted,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -1080,15 +1116,17 @@ fun DownloadsScreen(
         val dateFmt = remember { SimpleDateFormat("MMM d · HH:mm", Locale.US) }
         ModalBottomSheet(
             onDismissRequest = { if (verifyingHistoryId == null) showHistorySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberModalBottomSheetState(
+                skipPartiallyExpanded = true,
+                confirmValueChange = { verifyingHistoryId == null }
+            ),
             containerColor = PocketColors.surfaceCard
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 PocketSheetHeader(
@@ -1118,7 +1156,11 @@ fun DownloadsScreen(
                         )
                     }
                 } else {
-                    historyEntries.forEach { item ->
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(historyEntries, key = { it.id }) { item ->
                         val st = item.checksumStatus
                         val isVerifyingItem = verifyingHistoryId == item.id
                         Surface(
@@ -1157,6 +1199,19 @@ fun DownloadsScreen(
                                         ChecksumVerifyStatus.MISMATCH -> PocketStatusBadge("Mismatch", PocketColors.danger, PocketColors.dangerBg)
                                         ChecksumVerifyStatus.COMPUTED_ONLY -> PocketStatusBadge("Hashed", PocketColors.infoBlue, PocketColors.infoBlueBg)
                                         ChecksumVerifyStatus.NONE -> Unit
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                historyEntries = withContext(Dispatchers.IO) {
+                                                    DownloadHistoryStore.remove(context, item.id)
+                                                }
+                                            }
+                                        },
+                                        enabled = verifyingHistoryId == null,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, "Remove entry", tint = PocketColors.textMuted, modifier = Modifier.size(17.dp))
                                     }
                                 }
                                 if (item.computedSha256.isNotBlank()) {
@@ -1259,12 +1314,13 @@ fun DownloadsScreen(
                                             Row(modifier = Modifier.padding(vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                                 Icon(Icons.Rounded.Download, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Re-Download", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                                                Text(if (turboActive) "Queue" else "Re-Download", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                                             }
                                         }
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }
@@ -1300,6 +1356,8 @@ fun DownloadsScreen(
 
     if (showAddFolderDialog) {
         var newPath by remember { mutableStateOf("/sdcard/ISOs") }
+        val candidateResolved = UsbGadgetEngine.resolveDirectPath(newPath.trim())
+        val candidateValid = newPath.trim().isNotEmpty() && ShellSafety.isCleanAbsolutePath(candidateResolved)
         AlertDialog(
             onDismissRequest = { showAddFolderDialog = false },
             containerColor = PocketColors.surfaceCard,
@@ -1307,24 +1365,40 @@ fun DownloadsScreen(
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Enter a storage path. PocketBoot will create it if needed and set it as your active save folder.", style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
-                    OutlinedTextField(value = newPath, onValueChange = { newPath = it }, label = { Text("Folder path") }, placeholder = { Text("/sdcard/ISOs") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = newPath,
+                        onValueChange = { newPath = it },
+                        label = { Text("Folder path") },
+                        placeholder = { Text("/sdcard/ISOs") },
+                        isError = newPath.trim().isNotEmpty() && !candidateValid,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (newPath.trim().isNotEmpty() && !candidateValid) {
+                        Text("Enter a clean absolute path (no '..', spaces/control chars, or shell symbols).", style = MaterialTheme.typography.labelSmall, color = PocketColors.danger)
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val resolved = UsbGadgetEngine.resolveDirectPath(newPath)
-                        if (resolved.isNotBlank()) {
+                        val snapshot = settings
+                        val resolved = candidateResolved
+                        if (candidateValid) {
                             scope.launch {
-                                UsbGadgetEngine.ensureDirectoryExists(resolved, context)
-                                val updatedDirs = (listOf(resolved) + settings.scanDirs.filter { it != resolved }).distinct()
-                                onUpdateSettings(settings.copy(defaultDir = resolved, scanDirs = updatedDirs, downloadTargetMultiBootPath = ""))
-                                onMessage("Added and selected ${UsbGadgetEngine.friendlyFolderName(resolved)}.", false)
+                                val created = UsbGadgetEngine.ensureDirectoryExists(resolved, context)
+                                if (created) {
+                                    val updatedDirs = (listOf(resolved) + snapshot.scanDirs.filter { it != resolved }).distinct()
+                                    onUpdateSettings(snapshot.copy(defaultDir = resolved, scanDirs = updatedDirs, downloadTargetMultiBootPath = ""))
+                                    onMessage("Added and selected ${UsbGadgetEngine.friendlyFolderName(resolved)}.", false)
+                                } else {
+                                    onMessage("Could not create or access $resolved.", true)
+                                }
                             }
                             showAddFolderDialog = false
                         }
                     },
-                    enabled = newPath.trim().isNotEmpty(),
+                    enabled = candidateValid,
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
                     Text("Add & Select", fontWeight = FontWeight.SemiBold)
@@ -1442,6 +1516,7 @@ private fun CompactChunkGrid(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 rowChunks.forEach { ch ->
+                    key(ch.index) {
                     val fillFrac by animateFloatAsState(
                         targetValue = ch.progress.coerceIn(0f, 1f),
                         animationSpec = tween(280),
@@ -1520,6 +1595,7 @@ private fun CompactChunkGrid(
                             }
                         }
                     }
+                    }
                 }
                 repeat(columns - rowChunks.size) {
                     Spacer(modifier = Modifier.weight(1f))
@@ -1537,6 +1613,8 @@ private fun SpeedSparklineChart(
     val lineColor = PocketColors.accent
     val gridColor = PocketColors.border
     val fillColor = PocketColors.accent.copy(alpha = 0.16f)
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -1550,8 +1628,8 @@ private fun SpeedSparklineChart(
         if (samples.size < 2) return@Canvas
         val maxVal = ((samples.maxOrNull()?.coerceAtLeast(1024L)?.toFloat() ?: 1024f) * 1.22f)
         val stepX = w / (samples.size - 1).coerceAtLeast(1)
-        val linePath = Path()
-        val fillPath = Path()
+        linePath.reset()
+        fillPath.reset()
         samples.forEachIndexed { idx, v ->
             val x = idx * stepX
             val y = h - ((v.toFloat() / maxVal).coerceIn(0f, 1f) * (h * 0.86f)) - (h * 0.06f)

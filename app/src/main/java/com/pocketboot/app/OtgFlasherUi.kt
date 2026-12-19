@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
@@ -164,6 +165,23 @@ fun OtgFlasherSheet(
     var backupCompressZst by remember { mutableStateOf(true) }
     var backupComputeSha by remember { mutableStateOf(true) }
     var backupFileName by remember { mutableStateOf("") }
+    var showConfirmBackupOverwrite by remember { mutableStateOf(false) }
+    var winManualDriversBytes by remember { mutableStateOf(0L) }
+    var mbManualDriversBytes by remember { mutableStateOf(0L) }
+    LaunchedEffect(winDriversDir) {
+        winManualDriversBytes = if (winDriversDir.isBlank()) 0L else withContext(Dispatchers.IO) {
+            runCatching {
+                File(UsbGadgetEngine.resolveDirectPath(winDriversDir)).walkTopDown().maxDepth(6).take(5000).filter { it.isFile }.sumOf { it.length() }
+            }.getOrDefault(0L)
+        }
+    }
+    LaunchedEffect(mbDriversDir) {
+        mbManualDriversBytes = if (mbDriversDir.isBlank()) 0L else withContext(Dispatchers.IO) {
+            runCatching {
+                File(UsbGadgetEngine.resolveDirectPath(mbDriversDir)).walkTopDown().maxDepth(6).take(5000).filter { it.isFile }.sumOf { it.length() }
+            }.getOrDefault(0L)
+        }
+    }
     var phoneFreeBytes by remember(defaultDir) { mutableStateOf(0L) }
     LaunchedEffect(defaultDir, selectedMode) {
         if (selectedMode == OtgFlashMode.BACKUP_USB) {
@@ -275,11 +293,11 @@ fun OtgFlasherSheet(
         if (activeSource != null) WindowsCustomizationEngine.detectProcessorArchitecture(activeSource.name) else "amd64"
     }
 
-    val winPacksBytes = remember(savedDriverPacks, selectedDriverPackDirs) {
-        savedDriverPacks.filter { it.dirPath in selectedDriverPackDirs }.sumOf { it.sizeBytes }
+    val winPacksBytes = remember(savedDriverPacks, selectedDriverPackDirs, winManualDriversBytes) {
+        savedDriverPacks.filter { it.dirPath in selectedDriverPackDirs }.sumOf { it.sizeBytes } + winManualDriversBytes
     }
-    val mbPacksBytes = remember(savedDriverPacks, mbSelectedPackDirs) {
-        savedDriverPacks.filter { it.dirPath in mbSelectedPackDirs }.sumOf { it.sizeBytes }
+    val mbPacksBytes = remember(savedDriverPacks, mbSelectedPackDirs, mbManualDriversBytes) {
+        savedDriverPacks.filter { it.dirPath in mbSelectedPackDirs }.sumOf { it.sizeBytes } + mbManualDriversBytes
     }
 
     val validationError: String? = when (selectedMode) {
@@ -311,12 +329,17 @@ fun OtgFlasherSheet(
             !isCompressedSrc -> OtgUsbFlasher.validateSourceFitsDevice(activeSource.sizeBytes, activeTarget.sizeBytes)
             else -> null
         }
-        OtgFlashMode.BACKUP_USB -> when {
-            activeTarget == null -> null
-            backupFileName.trim().isEmpty() -> "Enter a backup filename."
-            phoneFreeBytes > 0L && !backupCompressZst && phoneFreeBytes < activeTarget.sizeBytes + (256L * 1024L * 1024L) ->
-                "Not enough phone storage for uncompressed clone (${UsbGadgetEngine.formatBytes(phoneFreeBytes)} free; enable Zstd compression)."
-            else -> null
+        OtgFlashMode.BACKUP_USB -> {
+            val cleanBackup = backupFileName.trim()
+            when {
+                activeTarget == null -> null
+                cleanBackup.isEmpty() -> "Enter a backup filename."
+                cleanBackup.contains("..") || cleanBackup == "." || cleanBackup.contains('/') || cleanBackup.contains('\\') || cleanBackup.any { it.code < 32 || it.code == 127 } ->
+                    "Backup filename cannot contain '..', slashes, or control characters."
+                phoneFreeBytes > 0L && !backupCompressZst && phoneFreeBytes < activeTarget.sizeBytes + (256L * 1024L * 1024L) ->
+                    "Not enough phone storage for uncompressed clone (${UsbGadgetEngine.formatBytes(phoneFreeBytes)} free; enable Zstd compression)."
+                else -> null
+            }
         }
     }
 
@@ -874,8 +897,11 @@ fun OtgFlasherSheet(
                         )
                         OutlinedTextField(
                             value = backupFileName,
-                            onValueChange = { backupFileName = it.replace("/", "").replace("\\", "") },
+                            onValueChange = { raw ->
+                                backupFileName = raw.filter { it.code >= 32 && it.code != 127 && it != '/' && it != '\\' }
+                            },
                             label = { Text("Backup Filename") },
+                            isError = selectedMode == OtgFlashMode.BACKUP_USB && validationError != null && backupFileName.isNotBlank(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp)
@@ -927,15 +953,23 @@ fun OtgFlasherSheet(
                         Button(
                             onClick = {
                                 if (isBackupMode && activeTarget != null) {
-                                    onStartOtgBackup(
-                                        OtgBackupConfig(
-                                            sourceDevice = activeTarget,
-                                            outputDir = defaultDir,
-                                            outputName = backupFileName.trim(),
-                                            compressZst = backupCompressZst,
-                                            computeSha256 = backupComputeSha
+                                    val targetName = backupFileName.trim()
+                                    val existsAlready = runCatching {
+                                        File(UsbGadgetEngine.resolveDirectPath(defaultDir), targetName).exists()
+                                    }.getOrDefault(false)
+                                    if (existsAlready) {
+                                        showConfirmBackupOverwrite = true
+                                    } else {
+                                        onStartOtgBackup(
+                                            OtgBackupConfig(
+                                                sourceDevice = activeTarget,
+                                                outputDir = defaultDir,
+                                                outputName = targetName,
+                                                compressZst = backupCompressZst,
+                                                computeSha256 = backupComputeSha
+                                            )
                                         )
-                                    )
+                                    }
                                 } else {
                                     confirmInput = ""
                                     showConfirmFlashDialog = true
@@ -1104,6 +1138,26 @@ fun OtgFlasherSheet(
             onDismiss = { showDriverPackManager = false },
             onPacksChanged = { driverPackReloadNonce++ },
             onMessage = onMessage
+        )
+    }
+
+    if (showConfirmBackupOverwrite && activeTarget != null) {
+        PocketConfirmDialog(
+            title = "Overwrite Existing Backup?",
+            message = "\"${backupFileName.trim()}\" already exists in this folder and will be overwritten by the new USB backup.",
+            confirmLabel = "Overwrite",
+            onDismiss = { showConfirmBackupOverwrite = false },
+            onConfirm = {
+                onStartOtgBackup(
+                    OtgBackupConfig(
+                        sourceDevice = activeTarget,
+                        outputDir = defaultDir,
+                        outputName = backupFileName.trim(),
+                        compressZst = backupCompressZst,
+                        computeSha256 = backupComputeSha
+                    )
+                )
+            }
         )
     }
 

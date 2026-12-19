@@ -123,7 +123,10 @@ fun RootFileBrowserSheet(
 
     var currentDir by remember {
         mutableStateOf(
-            if (initialDir.startsWith("/data/media/0")) initialDir else "/data/media/0"
+            run {
+                val resolved = UsbGadgetEngine.resolveDirectPath(initialDir).trimEnd('/')
+                if (resolved.startsWith("/data/media/0") || resolved.startsWith("/storage/")) resolved else "/data/media/0"
+            }
         )
     }
     var entries by remember { mutableStateOf<List<BrowserEntry>>(emptyList()) }
@@ -317,6 +320,22 @@ fun RootFileBrowserSheet(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
+                    if (visibleEntries.isEmpty()) {
+                        item("empty_state") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (entries.isEmpty()) "This folder is empty."
+                                    else if (allowedExtensions.isNotEmpty()) "No matching files (${allowedExtensions.joinToString(", ") { ".$it" }}) in this folder."
+                                    else "No files in this folder.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PocketColors.textMuted
+                                )
+                            }
+                        }
+                    }
                     items(visibleEntries, key = { it.path }) { item ->
                         val isIso = !item.isDirectory && item.name.endsWith(".iso", true)
                         val isImg = !item.isDirectory && item.name.endsWith(".img", true)
@@ -602,6 +621,7 @@ fun RootFileBrowserSheet(
         var detectedOs by remember(item.path) { mutableStateOf<IsoOsType?>(null) }
         var bootReport by remember(item.path) { mutableStateOf<BootReadinessReport?>(null) }
         var sha256 by remember(item.path) { mutableStateOf<String?>(null) }
+        var shaError by remember(item.path) { mutableStateOf<String?>(null) }
         var hashing by remember(item.path) { mutableStateOf(false) }
         val itemIsCompressed = IsoInspector.isCompressedImageName(item.name)
 
@@ -619,7 +639,7 @@ fun RootFileBrowserSheet(
         }
 
         AlertDialog(
-            onDismissRequest = { infoTarget = null },
+            onDismissRequest = { if (!hashing) infoTarget = null },
             containerColor = PocketColors.surfaceCard,
             title = {
                 Text(item.name, style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -702,12 +722,25 @@ fun RootFileBrowserSheet(
                             }
                         }
                     } else {
+                        if (shaError != null) {
+                            Text(
+                                text = shaError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PocketColors.danger
+                            )
+                        }
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
+                                    shaError = null
                                     hashing = true
-                                    sha256 = UsbGadgetEngine.computeSha256(item.path)
-                                    hashing = false
+                                    try {
+                                        val res = UsbGadgetEngine.computeSha256(item.path)
+                                        if (res != null) sha256 = res
+                                        else shaError = "Could not calculate SHA-256 (file unreadable or moved)."
+                                    } finally {
+                                        hashing = false
+                                    }
                                 }
                             },
                             enabled = !hashing,
@@ -1069,6 +1102,22 @@ fun RootSingleFilePickerSheet(
                                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp)); Text(".. (Parent Folder)", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
                                 }
+                            }
+                        }
+                    }
+                    if (visibleEntries.isEmpty()) {
+                        item("empty_state") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (entries.isEmpty()) "This folder is empty."
+                                    else if (allowedExtensions.isNotEmpty()) "No matching files (${allowedExtensions.joinToString(", ") { ".$it" }}) in this folder."
+                                    else "No files in this folder.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PocketColors.textMuted
+                                )
                             }
                         }
                     }

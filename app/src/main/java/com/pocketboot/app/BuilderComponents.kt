@@ -46,6 +46,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +83,10 @@ fun PartitionSchemeSelector(
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(12.dp))
+                    .semantics {
+                        this.role = Role.RadioButton
+                        this.selected = isSel
+                    }
                     .combinedClickable(
                         onClick = {
                             if (!disabled) {
@@ -176,6 +185,10 @@ fun WindowsArchitectureSelector(
                     .weight(1f)
                     .fillMaxHeight()
                     .heightIn(min = 44.dp)
+                    .semantics {
+                        this.role = Role.RadioButton
+                        this.selected = isSel
+                    }
                     .bounceClick {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(arch)
@@ -334,6 +347,10 @@ fun LinuxPersistenceConfigurator(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(12.dp))
+                            .semantics {
+                                this.role = Role.RadioButton
+                                this.selected = isSel
+                            }
                             .combinedClickable(
                                 onClick = {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -408,6 +425,10 @@ fun LinuxPersistenceConfigurator(
                             .weight(1f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(12.dp))
+                            .semantics {
+                                this.role = Role.RadioButton
+                                this.selected = isSel
+                            }
                             .combinedClickable(
                                 enabled = !disabled,
                                 onClick = {
@@ -505,6 +526,10 @@ fun LinuxPersistenceConfigurator(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(rowBg)
+                                .semantics {
+                                    this.role = Role.RadioButton
+                                    this.selected = isSel
+                                }
                                 .combinedClickable(
                                     onClick = {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -594,6 +619,10 @@ fun CollapsibleWindowsCustomizationCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics {
+                        this.role = Role.Button
+                        this.stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    }
                     .bounceClick(onClick = onToggleExpanded)
                     .padding(horizontal = 13.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

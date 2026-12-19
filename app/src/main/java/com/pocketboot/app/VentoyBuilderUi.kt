@@ -140,14 +140,22 @@ fun VentoyBuilderSheet(
         driversBytes = packBytes + manualBytes
     }
 
+    val rawCustomNum = customSizeText.toDoubleOrNull()
+    val rawCustomMb = if (rawCustomNum != null && rawCustomNum > 0.0) {
+        if (customUnit == MultiBootSizeUnit.GB) rawCustomNum * 1024.0 else rawCustomNum
+    } else 0.0
+    val customRangeError: String? = if (!isCustomSize) null else when {
+        rawCustomNum == null || rawCustomNum <= 0.0 -> "Enter a positive drive size."
+        rawCustomMb < 512.0 -> if (customUnit == MultiBootSizeUnit.GB) "Minimum size is 0.5 GB (512 MB)." else "Minimum size is 512 MB."
+        rawCustomMb > 131072.0 -> if (customUnit == MultiBootSizeUnit.GB) "Maximum size is 128 GB." else "Maximum size is 131072 MB (128 GB)."
+        else -> null
+    }
     val effectiveSizeMb = if (isCustomSize) {
-        val rawNum = customSizeText.toDoubleOrNull() ?: 0.0
-        val mb = if (customUnit == MultiBootSizeUnit.GB) (rawNum * 1024.0).roundToInt() else rawNum.roundToInt()
-        mb.coerceIn(512, 131072)
+        rawCustomMb.roundToInt().coerceIn(512, 131072)
     } else {
         selectedPresetMb
     }
-    val customValid = !isCustomSize || ((customSizeText.toDoubleOrNull() ?: 0.0) > 0.0)
+    val customValid = customRangeError == null
     val includeIsoBytes = if (includeInitial && initialIso != null) initialIso.sizeBytes.coerceAtLeast(0L) else 0L
     val hasPayloadToFit = (includeInitial && initialIso != null) || driversBytes > 0L
     val requiredBytesForInitial = if (hasPayloadToFit) {
@@ -397,12 +405,17 @@ fun VentoyBuilderSheet(
                                 value = customSizeText,
                                 onValueChange = { input ->
                                     customSizeText = if (customUnit == MultiBootSizeUnit.GB) {
-                                        input.filter { it.isDigit() || it == '.' }
+                                        val filtered = input.filter { it.isDigit() || it == '.' }
+                                        val firstDot = filtered.indexOf('.')
+                                        if (firstDot >= 0) {
+                                            filtered.substring(0, firstDot + 1) + filtered.substring(firstDot + 1).replace(".", "")
+                                        } else filtered
                                     } else {
                                         input.filter { it.isDigit() }
                                     }
                                 },
                                 label = { Text("Size (${customUnit.label})") },
+                                isError = customRangeError != null,
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.weight(1f),
@@ -455,6 +468,14 @@ fun VentoyBuilderSheet(
                                 }
                             }
                         }
+                    }
+
+                    if (isCustomSize && customRangeError != null) {
+                        Text(
+                            text = customRangeError,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PocketColors.danger
+                        )
                     }
 
                     if (capacityInsufficient) {
@@ -596,38 +617,6 @@ fun VentoyBuilderSheet(
                         onCheckedChange = { autoMount = it },
                         activeColor = PocketColors.success
                     )
-                }
-
-                if (capacityInsufficient) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = PocketColors.dangerBg,
-                        border = BorderStroke(1.dp, PocketColors.danger)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(Icons.Rounded.ErrorOutline, null, tint = PocketColors.danger, modifier = Modifier.size(18.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                val errTitle = if (includeInitial && initialIso != null) "Drive size is too small for this ISO" else "Drive size is too small for selected Drivers"
-                                Text(errTitle, style = MaterialTheme.typography.labelLarge, color = PocketColors.danger)
-                                val presetHint = if (suggestedPresetGb != null && suggestedPresetGb != minRequiredGb) " (or pick the $suggestedPresetGb GB preset)" else ""
-                                val errDetail = if (includeInitial && initialIso != null) {
-                                    val drvNote = if (driversBytes > 0L) " + ${UsbGadgetEngine.formatBytes(driversBytes)} drivers" else ""
-                                    "${initialIso.name} is ${UsbGadgetEngine.formatBytes(initialIso.sizeBytes)}$drvNote, which will not fit inside a $displaySize drive. Note: Please increase Drive Capacity (Sparse) above to at least $minRequiredGb GB$presetHint to match your ISO size."
-                                } else {
-                                    "Your selected Drivers folder is ${UsbGadgetEngine.formatBytes(driversBytes)}, which will not fit inside a $displaySize drive. Note: Please increase Drive Capacity (Sparse) above to at least $minRequiredGb GB$presetHint."
-                                }
-                                Text(
-                                    text = errDetail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = PocketColors.textPrimary
-                                )
-                            }
-                        }
-                    }
                 }
 
                 if (targetExists) {

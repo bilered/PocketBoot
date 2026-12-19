@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -2212,6 +2213,7 @@ fun WindowsTwoPaneCustomizer(
     if (showPreviewDialog) {
         var previewTab by remember { mutableIntStateOf(0) }
         var copiedPreview by remember(previewTab) { mutableStateOf(false) }
+        var revealPassword by remember { mutableStateOf(false) }
         val previewUnattended = selectedEditionIndex != null || experience.externalUnattendXmlPath.isNotBlank() || experience.validatedProductKey != null
         val previewHasXml = previewUnattended || experience.hasPostSetupTweaks() || winUtil.hasAnyActive()
         val previewNeedsScript = experience.needsSpecializeScript() || winUtil.hasAnyActive()
@@ -2272,10 +2274,19 @@ fun WindowsTwoPaneCustomizer(
             if (previewUnattended) "boot.wim\\Autounattend.xml" else "Panther\\unattend.xml",
             "Specialize.cmd"
         )
-        val activeContent = when (previewTab) {
+        val hasLocalPassword = experience.createLocalUser && experience.localPassword.isNotEmpty()
+        val rawActiveContent = when (previewTab) {
             0 -> xmlText
             1 -> scriptText
             else -> undoText
+        }
+        val activeContent = remember(rawActiveContent, revealPassword, hasLocalPassword, experience.localPassword) {
+            if (!revealPassword && hasLocalPassword) {
+                val escaped = WindowsCustomizationEngine.xmlEscape(experience.localPassword.take(32))
+                rawActiveContent.replace(escaped, "••••••••").replace(experience.localPassword.take(32), "••••••••")
+            } else {
+                rawActiveContent
+            }
         }
         ModalBottomSheet(
             onDismissRequest = { showPreviewDialog = false },
@@ -2317,18 +2328,37 @@ fun WindowsTwoPaneCustomizer(
                         }
                     }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    tabs.forEachIndexed { idx, lbl ->
-                        val sel = previewTab == idx
-                        Surface(
-                            modifier = Modifier.weight(1f).bounceClick { previewTab = idx },
-                            shape = RoundedCornerShape(9.dp),
-                            color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
-                            border = BorderStroke(0.75.dp, if (sel) PocketColors.accent else PocketColors.border)
-                        ) {
-                            Box(modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                                Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) PocketColors.accentSoft else PocketColors.textSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tabs.forEachIndexed { idx, lbl ->
+                            val sel = previewTab == idx
+                            Surface(
+                                modifier = Modifier.weight(1f).bounceClick { previewTab = idx },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (sel) PocketColors.accentBg else PocketColors.surfaceInput,
+                                border = BorderStroke(0.75.dp, if (sel) PocketColors.accent else PocketColors.border)
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                                    Text(lbl, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (sel) PocketColors.accentSoft else PocketColors.textSecondary)
+                                }
                             }
+                        }
+                    }
+                if (hasLocalPassword) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (revealPassword) "Local account password is visible" else "Local account password is masked",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PocketColors.textMuted
+                        )
+                        TextButton(
+                            onClick = { revealPassword = !revealPassword },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(if (revealPassword) "Hide Password" else "Show Password", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                         }
                     }
                 }

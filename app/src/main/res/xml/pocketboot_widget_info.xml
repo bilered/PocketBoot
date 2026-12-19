@@ -7,4 +7,5 @@
     android:targetCellHeight="1"
     android:resizeMode="horizontal"
     android:updatePeriodMillis="0"
+    android:description="@string/widget_pocketboot_description"
     android:widgetCategory="home_screen" />

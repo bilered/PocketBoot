@@ -631,9 +631,9 @@ fun DownloadScreen(
 
     val initialList = remember(settings.cachedDistrosJson) {
         val cached = parseDistrosJson(settings.cachedDistrosJson)
-        if (cached.any { it.versions.size > 1 }) cached else fallbackIsos
+        if (cached.isNotEmpty() && cached.any { it.versions.isNotEmpty() }) cached else fallbackIsos
     }
-    var distroList by remember { mutableStateOf(initialList) }
+    var distroList by remember(initialList) { mutableStateOf(initialList) }
     var syncing by remember { mutableStateOf(false) }
     var showReposDialog by remember { mutableStateOf(false) }
 
@@ -657,7 +657,13 @@ fun DownloadScreen(
     fun copyLinkToClipboard(label: String, url: String) {
         val cm = context.getSystemService(ClipboardManager::class.java)
         cm?.setPrimaryClip(ClipData.newPlainText(label, url))
-        onMessage("Copied direct link for external download managers.", false)
+        val isDynamicApi = url.contains("api.pop-os.org", ignoreCase = true) ||
+            url.contains("tails.net/install/v2", ignoreCase = true)
+        onMessage(
+            if (isDynamicApi) "Copied live API metadata link (resolves latest ISO dynamically)."
+            else "Copied direct link for external download managers.",
+            false
+        )
     }
 
     fun syncCatalogs(showToast: Boolean) {
@@ -709,8 +715,16 @@ fun DownloadScreen(
     }
 
     val dynamicCategories = remember(distroList) {
-        val cats = distroList.map { it.category }.filter { it.isNotBlank() && !it.equals("Windows", true) }.distinct()
+        val seen = mutableSetOf<String>()
+        val cats = distroList
+            .map { it.category.trim() }
+            .filter { it.isNotBlank() && !it.equals("Windows", true) && seen.add(it.lowercase(Locale.ROOT)) }
         listOf("All", "Windows") + cats
+    }
+    LaunchedEffect(dynamicCategories) {
+        if (dynamicCategories.none { it.equals(selectedCategory, ignoreCase = true) }) {
+            selectedCategory = "All"
+        }
     }
     val nonWinDistros = remember(distroList) {
         distroList.filterNot { it.category.equals("Windows", true) }
@@ -733,6 +747,9 @@ fun DownloadScreen(
                 iso.category.lowercase().contains(q) ||
                 iso.effectiveVersions.any { it.label.lowercase().contains(q) }
         }
+    }
+    val groupedNonWin = remember(matchedNonWin) {
+        matchedNonWin.groupBy { it.category.trim().lowercase(Locale.ROOT) }
     }
 
     PullToRefreshBox(
@@ -993,10 +1010,10 @@ fun DownloadScreen(
         }
 
         if (selectedCategory == "All") {
-            val grouped = matchedNonWin.groupBy { it.category }
-            grouped.forEach { (catName, itemsInCat) ->
-                item(key = "cat_hdr_$catName") {
-                    val secIcon = when (catName.lowercase()) {
+            groupedNonWin.forEach { (catKey, itemsInCat) ->
+                val catName = itemsInCat.firstOrNull()?.category?.trim().orEmpty().ifBlank { catKey }
+                item(key = "cat_hdr_$catKey") {
+                    val secIcon = when (catKey) {
                         "linux" -> Icons.Rounded.Terminal
                         "server" -> Icons.Rounded.Dns
                         "security" -> Icons.Rounded.Security
@@ -1004,7 +1021,7 @@ fun DownloadScreen(
                         "lightweight" -> Icons.Rounded.Memory
                         else -> Icons.Rounded.Album
                     }
-                    val secTint = when (catName.lowercase()) {
+                    val secTint = when (catKey) {
                         "linux" -> PocketColors.success
                         "server" -> PocketColors.violet
                         "security" -> PocketColors.danger
@@ -1012,7 +1029,7 @@ fun DownloadScreen(
                         "lightweight" -> PocketColors.infoBlue
                         else -> PocketColors.accentSoft
                     }
-                    val secBg = when (catName.lowercase()) {
+                    val secBg = when (catKey) {
                         "linux" -> PocketColors.successBg
                         "server" -> PocketColors.violetBg
                         "security" -> PocketColors.dangerBg
@@ -1020,7 +1037,7 @@ fun DownloadScreen(
                         "lightweight" -> PocketColors.infoBlueBg
                         else -> PocketColors.accentBg
                     }
-                    val secLabel = when (catName.lowercase()) {
+                    val secLabel = when (catKey) {
                         "linux" -> "Linux Desktop"
                         "server" -> "Server & Homelab"
                         "security" -> "Security & Pentest"
@@ -1036,7 +1053,7 @@ fun DownloadScreen(
                         bg = secBg
                     )
                 }
-                itemsIndexed(itemsInCat, key = { idx, iso -> "distro_${catName}_${idx}_${iso.title}" }) { _, iso ->
+                itemsIndexed(itemsInCat, key = { _, iso -> "distro_${catKey}_${iso.url}_${iso.title}" }) { _, iso ->
                     DistroCatalogCard(
                         iso = iso,
                         existingFileNames = existingFileNames,
@@ -1064,7 +1081,7 @@ fun DownloadScreen(
                     }
                 }
             } else {
-                itemsIndexed(filtered, key = { idx, iso -> "filtered_${selectedCategory}_${idx}_${iso.title}" }) { _, iso ->
+                itemsIndexed(filtered, key = { _, iso -> "filtered_${selectedCategory.lowercase(Locale.ROOT)}_${iso.url}_${iso.title}" }) { _, iso ->
                     DistroCatalogCard(
                         iso = iso,
                         existingFileNames = existingFileNames,
@@ -1153,7 +1170,25 @@ fun DownloadScreen(
                                 Icon(Icons.Rounded.ContentCopy, "Copy link", tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
                             }
                             if (saved) {
-                                PocketStatusBadge("Saved", PocketColors.success, PocketColors.successBg)
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    PocketStatusBadge("Saved", PocketColors.success, PocketColors.successBg)
+                                    Surface(
+                                        modifier = Modifier.bounceClick {
+                                            selectedDistroForVersion = null
+                                            onStartTurboDownload("${iso.title} (${ver.label})", ver.url, ver.fileName, ver.approxBytes, ver.sha256, "")
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = PocketColors.surfaceCard,
+                                        border = BorderStroke(0.75.dp, PocketColors.border)
+                                    ) {
+                                        Text(
+                                            if (anyDownloadActive) "Queue" else "Re-dl",
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = PocketColors.textSecondary
+                                        )
+                                    }
+                                }
                             } else {
                                 Surface(
                                     modifier = Modifier.bounceClick {
@@ -1491,14 +1526,14 @@ fun DownloadScreen(
                                 showReposDialog = false
                                 if (!syncing) syncCatalogs(showToast = true)
                             },
-                            enabled = !testingRepo,
+                            enabled = !testingRepo && !syncing,
                             modifier = Modifier.height(44.dp),
                             shape = RoundedCornerShape(11.dp),
                             border = BorderStroke(0.75.dp, PocketColors.border)
                         ) {
                             Icon(Icons.Rounded.Sync, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("Sync All", color = PocketColors.textPrimary, fontSize = 12.5.sp)
+                            Text(if (syncing) "Syncing..." else "Sync All", color = PocketColors.textPrimary, fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -1523,9 +1558,9 @@ fun DownloadScreen(
                                         cm?.setPrimaryClip(ClipData.newPlainText("distros.json template", schemaSample))
                                         onMessage("Copied JSON template.", false)
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(44.dp)
                                 ) {
-                                    Icon(Icons.Rounded.ContentCopy, "Copy JSON", tint = PocketColors.accentSoft, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Rounded.ContentCopy, "Copy JSON", tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
                                 }
                             }
                             Icon(if (showSchemaExample) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))

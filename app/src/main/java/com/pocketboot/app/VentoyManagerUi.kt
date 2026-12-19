@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -128,6 +129,11 @@ fun VentoyManagerSheet(
     var showAddIsoPicker by remember { mutableStateOf(false) }
     var showResizeDialog by remember { mutableStateOf(false) }
     var pendingRemoveIso by remember { mutableStateOf<VentoyIsoItem?>(null) }
+    var pendingReplaceIso by remember { mutableStateOf<ImageFile?>(null) }
+    var showConfirmClearDrivers by remember { mutableStateOf(false) }
+    var showConfirmApplyDriversNotice by remember { mutableStateOf(false) }
+    var pendingRemovePersistence by remember { mutableStateOf<VentoyIsoItem?>(null) }
+    var pendingReplacePersistence by remember { mutableStateOf<Triple<VentoyIsoItem, Int, LinuxPersistenceStyle>?>(null) }
     var moveOnAdd by remember { mutableStateOf(false) }
     var assetInfo by remember { mutableStateOf(VentoyAssetInfo(version = "", isUpdatedInApp = false, ready = false)) }
     LaunchedEffect(Unit) {
@@ -601,7 +607,7 @@ fun VentoyManagerSheet(
                                     opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
                                     val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, newVal, c.win11BypassNro)
                                     onMessage(res.userMessage, !res.success)
-                                    reloadContents()
+                                    if (res.success) contents = contents?.copy(win11BypassCheck = newVal)
                                 } finally {
                                     opBusy = false
                                 }
@@ -621,7 +627,7 @@ fun VentoyManagerSheet(
                                     opProgress = WindowsBuildProgress("Updating boot config...", "", 0.5f, true)
                                     val res = VentoyImageBuilder.updateVentoyJson(context, ventoyFile.path, c.win11BypassCheck, newVal)
                                     onMessage(res.userMessage, !res.success)
-                                    reloadContents()
+                                    if (res.success) contents = contents?.copy(win11BypassNro = newVal)
                                 } finally {
                                     opBusy = false
                                 }
@@ -708,9 +714,9 @@ fun VentoyManagerSheet(
                                 Column(modifier = Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Text("Resolution", style = MaterialTheme.typography.labelSmall, color = PocketColors.textSecondary)
                                     PocketSegmentedControl(
-                                        options = listOf("auto", "1920x1080", "1280x720", "max"),
-                                        selected = if (mgrGfxMode in listOf("auto", "1920x1080", "1280x720", "max")) mgrGfxMode else "auto",
-                                        labelFor = { when (it) { "auto" -> "Auto"; "1920x1080" -> "1080p"; "1280x720" -> "720p"; else -> "Max" } },
+                                        options = listOf("auto", "1920x1080", "1280x720", "1024x768", "max"),
+                                        selected = if (mgrGfxMode in VentoyThemeCatalog.VALID_GFX_MODES) mgrGfxMode else "auto",
+                                        labelFor = { when (it) { "auto" -> "Auto"; "1920x1080" -> "1080p"; "1280x720" -> "720p"; "1024x768" -> "XGA"; else -> "Max" } },
                                         onSelect = { mgrGfxMode = it }
                                     )
                                 }
@@ -722,10 +728,10 @@ fun VentoyManagerSheet(
                                     Text(if (mgrMenuTimeout <= 0) "Off (Manual)" else "${mgrMenuTimeout}s", style = PocketColors.monoStyle, color = PocketColors.accentSoft)
                                 }
                                 Slider(
-                                    value = mgrMenuTimeout.coerceIn(0, 60).toFloat(),
+                                    value = mgrMenuTimeout.coerceIn(0, 120).toFloat(),
                                     onValueChange = { mgrMenuTimeout = (it / 5f).roundToInt() * 5 },
-                                    valueRange = 0f..60f,
-                                    steps = 11,
+                                    valueRange = 0f..120f,
+                                    steps = 23,
                                     colors = SliderDefaults.colors(thumbColor = PocketColors.accent, activeTrackColor = PocketColors.accent)
                                 )
                             }
@@ -756,8 +762,8 @@ fun VentoyManagerSheet(
                                                 border = BorderStroke(0.75.dp, if (isSel) PocketColors.accent else PocketColors.border)
                                             ) {
                                                 Text(
-                                                    isoItem.name.take(24),
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                                    isoItem.name,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp).widthIn(max = 180.dp),
                                                     fontSize = 11.sp,
                                                     color = if (isSel) PocketColors.accentSoft else PocketColors.textPrimary,
                                                     maxLines = 1,
@@ -863,19 +869,7 @@ fun VentoyManagerSheet(
                                 }
                             } else if (c.hasDriversZip) {
                                 TextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            opBusy = true
-                                            try {
-                                                opProgress = WindowsBuildProgress("Removing drivers archive...", ventoyFile.name, 0.5f, true)
-                                                val res = VentoyImageBuilder.updateVentoyCustomization(context, ventoyFile.path, mgrExp, mgrWinUtil, driversDir = "", extraDriverPackDirs = emptyList())
-                                                onMessage(if (res.success) "Removed WinPE drivers archive from Multi-Boot drive." else res.userMessage, !res.success)
-                                                reloadContents()
-                                            } finally {
-                                                opBusy = false
-                                            }
-                                        }
-                                    },
+                                    onClick = { showConfirmClearDrivers = true },
                                     enabled = !opBusy
                                 ) {
                                     Text("Clear", fontSize = 11.sp, color = PocketColors.danger)
@@ -887,22 +881,26 @@ fun VentoyManagerSheet(
                     }
                     Button(
                         onClick = {
-                            scope.launch {
-                                opBusy = true
-                                try {
-                                    opProgress = WindowsBuildProgress("Applying Windows tweaks & drivers...", ventoyFile.name, 0.5f, true)
-                                    val res = VentoyImageBuilder.updateVentoyCustomization(
-                                        context = context,
-                                        ventoyImgPath = ventoyFile.path,
-                                        experience = mgrExp,
-                                        winUtil = mgrWinUtil,
-                                        driversDir = mgrDriversDir.ifBlank { null },
-                                        extraDriverPackDirs = mgrSelectedPackDirs.toList().takeIf { it.isNotEmpty() }
-                                    )
-                                    onMessage(res.userMessage, !res.success)
-                                    reloadContents()
-                                } finally {
-                                    opBusy = false
+                            if (c.hasDriversZip && mgrSelectedPackDirs.isEmpty() && mgrDriversDir.isBlank()) {
+                                showConfirmApplyDriversNotice = true
+                            } else {
+                                scope.launch {
+                                    opBusy = true
+                                    try {
+                                        opProgress = WindowsBuildProgress("Applying Windows tweaks & drivers...", ventoyFile.name, 0.5f, true)
+                                        val res = VentoyImageBuilder.updateVentoyCustomization(
+                                            context = context,
+                                            ventoyImgPath = ventoyFile.path,
+                                            experience = mgrExp,
+                                            winUtil = mgrWinUtil,
+                                            driversDir = mgrDriversDir.ifBlank { null },
+                                            extraDriverPackDirs = mgrSelectedPackDirs.toList().takeIf { it.isNotEmpty() }
+                                        )
+                                        onMessage(res.userMessage, !res.success)
+                                        reloadContents()
+                                    } finally {
+                                        opBusy = false
+                                    }
                                 }
                             }
                         },
@@ -1023,25 +1021,30 @@ fun VentoyManagerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(enabled = !isoTooLarge) {
-                                        showAddIsoPicker = false
-                                        scope.launch {
-                                            val doMove = moveOnAdd
-                                            moveOnAdd = false
-                                            opBusy = true
-                                            try {
-                                                opProgress = WindowsBuildProgress("Preparing...", iso.name, 0.03f, true)
-                                                val res = VentoyImageBuilder.addIsoToVentoy(
-                                                    context = context,
-                                                    ventoyImgPath = ventoyFile.path,
-                                                    sourceIsoPath = iso.path,
-                                                    moveFile = doMove,
-                                                    onProgress = { opProgress = it }
-                                                )
-                                                onMessage(res.userMessage, !res.success)
-                                                if (res.success && doMove) onLibraryChanged()
-                                                reloadContents()
-                                            } finally {
-                                                opBusy = false
+                                        if (existingMatch != null) {
+                                            showAddIsoPicker = false
+                                            pendingReplaceIso = iso
+                                        } else {
+                                            showAddIsoPicker = false
+                                            scope.launch {
+                                                val doMove = moveOnAdd
+                                                moveOnAdd = false
+                                                opBusy = true
+                                                try {
+                                                    opProgress = WindowsBuildProgress("Preparing...", iso.name, 0.03f, true)
+                                                    val res = VentoyImageBuilder.addIsoToVentoy(
+                                                        context = context,
+                                                        ventoyImgPath = ventoyFile.path,
+                                                        sourceIsoPath = iso.path,
+                                                        moveFile = doMove,
+                                                        onProgress = { opProgress = it }
+                                                    )
+                                                    onMessage(res.userMessage, !res.success)
+                                                    if (res.success && doMove) onLibraryChanged()
+                                                    reloadContents()
+                                                } finally {
+                                                    opBusy = false
+                                                }
                                             }
                                         }
                                     },
@@ -1150,7 +1153,7 @@ fun VentoyManagerSheet(
                     enabled = optionsGb.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) {
-                    Text("Expand to $targetGb GB", fontWeight = FontWeight.SemiBold)
+                    Text(if (optionsGb.isEmpty()) "Max Capacity (128 GB)" else "Expand to $targetGb GB", fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -1362,7 +1365,14 @@ fun VentoyManagerSheet(
         val existingPers = cNow?.persistenceEntries?.firstOrNull { it.imagePath.equals(normRel, ignoreCase = true) }
         val defaultStyle = remember(item.name) { VentoyPersistenceHelper.guessStyleForIso(item.name) }
         var persStyle by remember(item.relativePath) { mutableStateOf(defaultStyle) }
-        var persSizeGb by remember(item.relativePath) { mutableIntStateOf(4) }
+        val existingGb = existingPers?.sizeBytes?.let { (it / (1024L * 1024L * 1024L)).toInt() }
+            ?.takeIf { it > 0 }?.let { sz -> listOf(1, 2, 4, 8, 16).minByOrNull { kotlin.math.abs(it - sz) } ?: 4 } ?: 4
+        var persSizeGb by remember(item.relativePath) { mutableIntStateOf(existingGb) }
+        val isFat32Drive = cNow?.fsType?.contains("FAT", ignoreCase = true) == true
+        val persBytes = persSizeGb.toLong() * 1024L * 1024L * 1024L
+        val persFreeAvail = (cNow?.freeBytes ?: -1L).let { if (it >= 0L) it + (existingPers?.sizeBytes ?: 0L) else -1L }
+        val persTooLargeForDrive = persFreeAvail >= 0L && (persBytes + 64L * 1024L * 1024L) > persFreeAvail
+        val persFat32Blocked = isFat32Drive && persSizeGb >= 4
 
         AlertDialog(
             onDismissRequest = { persistenceEditTarget = null },
@@ -1424,23 +1434,25 @@ fun VentoyManagerSheet(
                             }
                         }
                     }
+                    if (persFat32Blocked) {
+                        Text(
+                            "FAT32 cannot store files ≥ 4 GB. Pick 1 GB or 2 GB persistence.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PocketColors.danger
+                        )
+                    } else if (persTooLargeForDrive) {
+                        Text(
+                            "Not enough free space inside this Multi-Boot drive for ${persSizeGb} GB persistence.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PocketColors.danger
+                        )
+                    }
                     if (existingPers != null) {
                         OutlinedButton(
                             onClick = {
                                 val targetItem = item
                                 persistenceEditTarget = null
-                                scope.launch {
-                                    opBusy = true
-                                    try {
-                                        opProgress = WindowsBuildProgress("Removing persistence...", targetItem.name, 0.5f, true)
-                                        val res = VentoyPersistenceHelper.removePersistenceForIso(context, ventoyFile.path, targetItem.relativePath)
-                                        onMessage(res.userMessage, !res.success)
-                                        if (res.success) onLibraryChanged()
-                                        reloadContents()
-                                    } finally {
-                                        opBusy = false
-                                    }
-                                }
+                                pendingRemovePersistence = targetItem
                             },
                             modifier = Modifier.fillMaxWidth().height(40.dp),
                             shape = RoundedCornerShape(9.dp),
@@ -1458,24 +1470,158 @@ fun VentoyManagerSheet(
                         val gb = persSizeGb
                         val st = persStyle
                         persistenceEditTarget = null
-                        scope.launch {
-                            opBusy = true
-                            try {
-                                opProgress = WindowsBuildProgress("Creating ${gb} GB persistence...", targetItem.name, 0.2f, true)
-                                val res = VentoyPersistenceHelper.createPersistenceForIso(context, ventoyFile.path, targetItem.relativePath, gb, st) { opProgress = it }
-                                onMessage(res.userMessage, !res.success)
-                                if (res.success) onLibraryChanged()
-                                reloadContents()
-                            } finally {
-                                opBusy = false
+                        if (existingPers != null) {
+                            pendingReplacePersistence = Triple(targetItem, gb, st)
+                        } else {
+                            scope.launch {
+                                opBusy = true
+                                try {
+                                    opProgress = WindowsBuildProgress("Creating ${gb} GB persistence...", targetItem.name, 0.2f, true)
+                                    val res = VentoyPersistenceHelper.createPersistenceForIso(context, ventoyFile.path, targetItem.relativePath, gb, st) { opProgress = it }
+                                    onMessage(res.userMessage, !res.success)
+                                    if (res.success) onLibraryChanged()
+                                    reloadContents()
+                                } finally {
+                                    opBusy = false
+                                }
                             }
                         }
                     },
+                    enabled = !persFat32Blocked && !persTooLargeForDrive,
                     colors = ButtonDefaults.buttonColors(containerColor = PocketColors.accent, contentColor = PocketColors.onAccent)
                 ) { Text(if (existingPers != null) "Replace (${persSizeGb} GB)" else "Create (${persSizeGb} GB)", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
                 TextButton(onClick = { persistenceEditTarget = null }) { Text("Cancel", color = PocketColors.textSecondary) }
+            }
+        )
+    }
+
+    pendingReplaceIso?.let { iso ->
+        PocketConfirmDialog(
+            title = "Replace Existing ISO?",
+            message = "${iso.name} already exists inside ${ventoyFile.name} and will be overwritten.",
+            confirmLabel = "Replace ISO",
+            onDismiss = { pendingReplaceIso = null },
+            onConfirm = {
+                scope.launch {
+                    val doMove = moveOnAdd
+                    moveOnAdd = false
+                    opBusy = true
+                    try {
+                        opProgress = WindowsBuildProgress("Preparing...", iso.name, 0.03f, true)
+                        val res = VentoyImageBuilder.addIsoToVentoy(
+                            context = context,
+                            ventoyImgPath = ventoyFile.path,
+                            sourceIsoPath = iso.path,
+                            moveFile = doMove,
+                            onProgress = { opProgress = it }
+                        )
+                        onMessage(res.userMessage, !res.success)
+                        if (res.success && doMove) onLibraryChanged()
+                        reloadContents()
+                    } finally {
+                        opBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (showConfirmApplyDriversNotice) {
+        PocketConfirmDialog(
+            title = "Keep Existing Driver Archive?",
+            message = "No new driver folder or Driver Packs are selected, so applying tweaks will keep the existing /ventoy/drivers_inject.zip archive as-is. To remove it, tap Clear on the drivers row.",
+            confirmLabel = "Apply & Keep Drivers",
+            destructive = false,
+            onDismiss = { showConfirmApplyDriversNotice = false },
+            onConfirm = {
+                scope.launch {
+                    opBusy = true
+                    try {
+                        opProgress = WindowsBuildProgress("Applying Windows tweaks & drivers...", ventoyFile.name, 0.5f, true)
+                        val res = VentoyImageBuilder.updateVentoyCustomization(
+                            context = context,
+                            ventoyImgPath = ventoyFile.path,
+                            experience = mgrExp,
+                            winUtil = mgrWinUtil,
+                            driversDir = null,
+                            extraDriverPackDirs = null
+                        )
+                        onMessage(res.userMessage, !res.success)
+                        reloadContents()
+                    } finally {
+                        opBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (showConfirmClearDrivers) {
+        PocketConfirmDialog(
+            title = "Clear WinPE Drivers?",
+            message = "Remove /ventoy/drivers_inject.zip from ${ventoyFile.name}?",
+            confirmLabel = "Clear Drivers",
+            onDismiss = { showConfirmClearDrivers = false },
+            onConfirm = {
+                scope.launch {
+                    opBusy = true
+                    try {
+                        opProgress = WindowsBuildProgress("Removing drivers archive...", ventoyFile.name, 0.5f, true)
+                        val res = VentoyImageBuilder.updateVentoyCustomization(context, ventoyFile.path, mgrExp, mgrWinUtil, driversDir = "", extraDriverPackDirs = emptyList())
+                        onMessage(if (res.success) "Removed WinPE drivers archive from Multi-Boot drive." else res.userMessage, !res.success)
+                        reloadContents()
+                    } finally {
+                        opBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    pendingRemovePersistence?.let { targetItem ->
+        PocketConfirmDialog(
+            title = "Remove Linux Persistence?",
+            message = "Delete the persistence .dat volume for ${targetItem.name}? All saved Linux files and packages inside it will be permanently lost.",
+            confirmLabel = "Remove",
+            onDismiss = { pendingRemovePersistence = null },
+            onConfirm = {
+                scope.launch {
+                    opBusy = true
+                    try {
+                        opProgress = WindowsBuildProgress("Removing persistence...", targetItem.name, 0.5f, true)
+                        val res = VentoyPersistenceHelper.removePersistenceForIso(context, ventoyFile.path, targetItem.relativePath)
+                        onMessage(res.userMessage, !res.success)
+                        if (res.success) onLibraryChanged()
+                        reloadContents()
+                    } finally {
+                        opBusy = false
+                    }
+                }
+            }
+        )
+    }
+
+    pendingReplacePersistence?.let { (targetItem, gb, st) ->
+        PocketConfirmDialog(
+            title = "Replace Persistence Volume?",
+            message = "Replace the existing persistence volume for ${targetItem.name} with a brand-new ${gb} GB volume? Saved Linux data inside the old volume will be wiped.",
+            confirmLabel = "Replace (${gb} GB)",
+            onDismiss = { pendingReplacePersistence = null },
+            onConfirm = {
+                scope.launch {
+                    opBusy = true
+                    try {
+                        opProgress = WindowsBuildProgress("Creating ${gb} GB persistence...", targetItem.name, 0.2f, true)
+                        val res = VentoyPersistenceHelper.createPersistenceForIso(context, ventoyFile.path, targetItem.relativePath, gb, st) { opProgress = it }
+                        onMessage(res.userMessage, !res.success)
+                        if (res.success) onLibraryChanged()
+                        reloadContents()
+                    } finally {
+                        opBusy = false
+                    }
+                }
             }
         )
     }

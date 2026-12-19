@@ -1,5 +1,6 @@
 package com.pocketboot.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -88,6 +89,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -162,10 +164,18 @@ internal fun HomeScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var sortBy by rememberSaveable { mutableStateOf(SortBy.NAME) }
     var activeFilter by rememberSaveable { mutableStateOf(DriveFilter.ALL) }
-    var selectedPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedPaths by rememberSaveable(
+        stateSaver = listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() }
+        )
+    ) { mutableStateOf(emptySet()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchMbPicker by remember { mutableStateOf(false) }
+    var showConfirmCancelBuild by remember { mutableStateOf(false) }
+    var pendingCardEjectLun by remember { mutableStateOf<Int?>(null) }
     val multiSelectMode = selectedPaths.isNotEmpty()
+    BackHandler(enabled = multiSelectMode) { selectedPaths = emptySet() }
     val multiBootTargets = remember(images, isoTypes) {
         images.filter { (isoTypes[it.path] ?: IsoInspector.quickGuessByName(it.name)) == IsoOsType.VENTOY_IMAGE }
     }
@@ -175,6 +185,10 @@ internal fun HomeScreen(
         if (selectedPaths.isEmpty()) {
             showBatchDeleteConfirm = false
             showBatchMbPicker = false
+        }
+        if (images.size < 4 && (searchQuery.isNotEmpty() || activeFilter != DriveFilter.ALL)) {
+            searchQuery = ""
+            activeFilter = DriveFilter.ALL
         }
     }
 
@@ -232,10 +246,13 @@ internal fun HomeScreen(
                         text = "View Log",
                         style = MaterialTheme.typography.labelMedium,
                         color = PocketColors.accentSoft,
-                        modifier = Modifier.clickable {
-                            onDismissError()
-                            onViewLog()
-                        }
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                onDismissError()
+                                onViewLog()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -288,7 +305,7 @@ internal fun HomeScreen(
                                 text = "Cancel",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = PocketColors.danger,
-                                modifier = Modifier.clickable { onCancelUsbBuild() }.padding(horizontal = 4.dp, vertical = 2.dp)
+                                modifier = Modifier.clickable { showConfirmCancelBuild = true }.padding(horizontal = 10.dp, vertical = 10.dp)
                             )
                         }
                         if (b.progress.isIndeterminate) {
@@ -447,7 +464,17 @@ internal fun HomeScreen(
                             Text(
                                 "${selectedPaths.size} selected · ${UsbGadgetEngine.formatBytes(selectedItems.sumOf { it.actualDiskBytes.takeIf { b -> b > 0L } ?: it.sizeBytes })}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = PocketColors.accentSoft
+                                color = PocketColors.accentSoft,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                if (selectedPaths.size == filteredImages.size && filteredImages.isNotEmpty()) "Clear" else "Select All",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = PocketColors.accentSoft,
+                                modifier = Modifier.clickable {
+                                    selectedPaths = if (selectedPaths.size == filteredImages.size) emptySet()
+                                    else filteredImages.map { it.path }.toSet()
+                                }.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                             Text(
                                 "Cancel",
@@ -821,7 +848,7 @@ internal fun HomeScreen(
                                 }
                                 if (mountedLun != null) {
                                     Surface(
-                                        modifier = Modifier.bounceClick(enabled = !busy) { onUnmountSlot(mountedLun) },
+                                        modifier = Modifier.bounceClick(enabled = !busy) { pendingCardEjectLun = mountedLun },
                                         shape = RoundedCornerShape(999.dp),
                                         color = PocketColors.dangerBg,
                                         border = BorderStroke(1.dp, PocketColors.danger)
@@ -894,6 +921,24 @@ internal fun HomeScreen(
     }
     }
     dockInfoTarget?.let { FeatureInfoBottomSheet(info = it, onDismiss = { dockInfoTarget = null }) }
+    if (showConfirmCancelBuild) {
+        PocketConfirmDialog(
+            title = "Cancel Active Build?",
+            message = "Stop the currently running image build or USB operation?",
+            confirmLabel = "Stop Build",
+            onDismiss = { showConfirmCancelBuild = false },
+            onConfirm = onCancelUsbBuild
+        )
+    }
+    pendingCardEjectLun?.let { lun ->
+        PocketConfirmDialog(
+            title = "Eject Mounted Drive?",
+            message = "Disconnect LUN $lun from your PC? Wait until any copy or OS installer is idle to avoid corruption.",
+            confirmLabel = "Eject",
+            onDismiss = { pendingCardEjectLun = null },
+            onConfirm = { onUnmountSlot(lun) }
+        )
+    }
     if (showBatchDeleteConfirm && selectedPaths.isNotEmpty()) {
         val targets = images.filter { it.path in selectedPaths }
         val totalAlloc = targets.sumOf { it.actualDiskBytes.takeIf { b -> b > 0L } ?: it.sizeBytes }
@@ -1045,6 +1090,8 @@ private fun ConnectionStatusCard(
 ) {
     var techExpanded by remember { mutableStateOf(false) }
     var pendingUnsafeEjectLun by remember { mutableStateOf<Pair<Boolean, Int?>?>(null) }
+    var showConfirmReconnect by remember { mutableStateOf(false) }
+    var pendingToggleRoLun by remember { mutableStateOf<Int?>(null) }
     var ioBytesPerSec by remember { mutableStateOf(0L) }
     var peakBytesPerSec by remember { mutableStateOf(0L) }
     var sessionTransferredBytes by remember { mutableStateOf(0L) }
@@ -1055,6 +1102,22 @@ private fun ConnectionStatusCard(
     var pcReadingActive by remember { mutableStateOf(false) }
     var liveLinkState by remember(status.usbLinkState) { mutableStateOf(status.usbLinkState) }
     var liveLinkSpeed by remember(status.usbLinkSpeed) { mutableStateOf(status.usbLinkSpeed) }
+
+    LaunchedEffect(status.isAnyMounted, status.isMounted, status.isSecondaryMounted) {
+        pendingUnsafeEjectLun?.let { (_, targetLun) ->
+            val stillMounted = when (targetLun) {
+                0 -> status.isMounted
+                1 -> status.isSecondaryMounted
+                else -> status.isAnyMounted
+            }
+            if (!stillMounted) pendingUnsafeEjectLun = null
+        }
+        pendingToggleRoLun?.let { targetLun ->
+            val stillMounted = if (targetLun == 1) status.isSecondaryMounted else status.isMounted
+            if (!stillMounted) pendingToggleRoLun = null
+        }
+        if (!status.isAnyMounted) showConfirmReconnect = false
+    }
 
     val currentBusy by rememberUpdatedState(busy)
     LaunchedEffect(status.isAnyMounted, status.mountedFile, status.secondaryMountedFile) {
@@ -1077,10 +1140,11 @@ private fun ConnectionStatusCard(
         peakIrqsPerSec = 0L
         sessionUsbIrqs = 0L
         var baselineBytes = -1L
+        var carriedBytes = 0L
         var prevBytes = -1L
         var baselineIrqs = -1L
+        var carriedIrqs = 0L
         var prevIrqs = -1L
-        var prevCpu = -1L
         var prevMs = System.currentTimeMillis()
         while (isActive) {
             if (currentBusy) { delay(800L); continue }
@@ -1093,10 +1157,15 @@ private fun ConnectionStatusCard(
 
             if (sample.ioBytesTotal > 0L) {
                 hasByteCounter = true
-                if (baselineBytes < 0L) baselineBytes = sample.ioBytesTotal
-                if (sample.ioBytesTotal >= baselineBytes) {
-                    sessionTransferredBytes = sample.ioBytesTotal - baselineBytes
+                if (baselineBytes < 0L) {
+                    baselineBytes = sample.ioBytesTotal
+                } else if (prevBytes >= 0L && sample.ioBytesTotal < prevBytes) {
+                    carriedBytes += (prevBytes - baselineBytes).coerceAtLeast(0L)
+                    baselineBytes = sample.ioBytesTotal
+                } else if (sample.ioBytesTotal < baselineBytes) {
+                    baselineBytes = sample.ioBytesTotal
                 }
+                sessionTransferredBytes = carriedBytes + (sample.ioBytesTotal - baselineBytes).coerceAtLeast(0L)
             }
             var byteDelta = 0L
             if (prevBytes >= 0L && sample.ioBytesTotal >= prevBytes) {
@@ -1110,10 +1179,15 @@ private fun ConnectionStatusCard(
 
             var irqDelta = 0L
             if (sample.usbIrqCount > 0L) {
-                if (baselineIrqs < 0L) baselineIrqs = sample.usbIrqCount
-                if (sample.usbIrqCount >= baselineIrqs) {
-                    sessionUsbIrqs = sample.usbIrqCount - baselineIrqs
+                if (baselineIrqs < 0L) {
+                    baselineIrqs = sample.usbIrqCount
+                } else if (prevIrqs >= 0L && sample.usbIrqCount < prevIrqs) {
+                    carriedIrqs += (prevIrqs - baselineIrqs).coerceAtLeast(0L)
+                    baselineIrqs = sample.usbIrqCount
+                } else if (sample.usbIrqCount < baselineIrqs) {
+                    baselineIrqs = sample.usbIrqCount
                 }
+                sessionUsbIrqs = carriedIrqs + (sample.usbIrqCount - baselineIrqs).coerceAtLeast(0L)
                 if (prevIrqs >= 0L && sample.usbIrqCount >= prevIrqs) {
                     irqDelta = sample.usbIrqCount - prevIrqs
                     val irqRate = (irqDelta * 1000L) / dt
@@ -1121,12 +1195,10 @@ private fun ConnectionStatusCard(
                     if (irqRate > peakIrqsPerSec) peakIrqsPerSec = irqRate
                 }
             }
-            val cpuDelta = if (prevCpu >= 0L && sample.threadCpuTicks >= prevCpu) sample.threadCpuTicks - prevCpu else 0L
-            pcReadingActive = sample.kernelReadingActive || byteDelta > 4096L || cpuDelta > 0L || irqDelta > 25L
+            pcReadingActive = sample.kernelReadingActive || byteDelta > 16_384L || irqDelta > 120L
 
             prevBytes = sample.ioBytesTotal
             prevIrqs = sample.usbIrqCount
-            prevCpu = sample.threadCpuTicks
             prevMs = nowMs
             delay(1500L)
         }
@@ -1282,10 +1354,17 @@ private fun ConnectionStatusCard(
                                         valueColor = if (isLinked) PocketColors.success else PocketColors.textSecondary
                                     )
                                     TelemetryLine(
-                                        label = "ConfigFS",
-                                        value = if (status.configFsReady) "${status.gadgetPath} · Multi-LUN=${if (status.multiLunSupported) "Yes" else "No"}" else "Unavailable",
+                                        label = "ConfigFS Path",
+                                        value = if (status.configFsReady) status.gadgetPath else "Unavailable",
                                         valueColor = PocketColors.textSecondary
                                     )
+                                    if (status.configFsReady) {
+                                        TelemetryLine(
+                                            label = "Multi-LUN",
+                                            value = if (status.multiLunSupported) "Supported" else "Single LUN only",
+                                            valueColor = PocketColors.textSecondary
+                                        )
+                                    }
                                     TelemetryLine(
                                         label = "USB Daemon",
                                         value = "sys.usb.config=${status.activeUsbConfig.ifBlank { "none" }}",
@@ -1343,7 +1422,7 @@ private fun ConnectionStatusCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Surface(
-                                    modifier = Modifier.bounceClick(enabled = !busy) { onForceReconnect() },
+                                    modifier = Modifier.bounceClick(enabled = !busy) { showConfirmReconnect = true },
                                     shape = RoundedCornerShape(8.dp),
                                     color = PocketColors.surfaceSubtle,
                                     border = BorderStroke(0.5.dp, PocketColors.border)
@@ -1401,7 +1480,7 @@ private fun ConnectionStatusCard(
                                     val canToggleLun0 = !status.isCdrom && status.mountedFile.endsWith(".img", ignoreCase = true)
                                     if (canToggleLun0) {
                                         Surface(
-                                            modifier = Modifier.bounceClick(enabled = !busy) { onToggleReadOnly(0) },
+                                            modifier = Modifier.bounceClick(enabled = !busy) { pendingToggleRoLun = 0 },
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (status.isReadOnly) PocketColors.infoBlueBg else PocketColors.warningBg,
                                             border = BorderStroke(0.5.dp, if (status.isReadOnly) PocketColors.infoBlue else PocketColors.warning)
@@ -1453,7 +1532,7 @@ private fun ConnectionStatusCard(
                                     val canToggleLun1 = !status.secondaryIsCdrom && status.secondaryMountedFile.endsWith(".img", ignoreCase = true)
                                     if (canToggleLun1) {
                                         Surface(
-                                            modifier = Modifier.bounceClick(enabled = !busy) { onToggleReadOnly(1) },
+                                            modifier = Modifier.bounceClick(enabled = !busy) { pendingToggleRoLun = 1 },
                                             shape = RoundedCornerShape(8.dp),
                                             color = if (status.secondaryIsReadOnly) PocketColors.infoBlueBg else PocketColors.warningBg,
                                             border = BorderStroke(0.5.dp, if (status.secondaryIsReadOnly) PocketColors.infoBlue else PocketColors.warning)
@@ -1583,14 +1662,47 @@ private fun ConnectionStatusCard(
             }
         }
     }
+    if (showConfirmReconnect) {
+        PocketConfirmDialog(
+            title = "Reconnect USB Gadget?",
+            message = "Briefly unplug and re-enumerate the virtual USB drive(s) on your PC. Active file copies or OS installers may be interrupted.",
+            confirmLabel = "Reconnect",
+            onDismiss = { showConfirmReconnect = false },
+            onConfirm = onForceReconnect
+        )
+    }
+    pendingToggleRoLun?.let { targetLun ->
+        val isCurrentlyRo = if (targetLun == 1) status.secondaryIsReadOnly else status.isReadOnly
+        PocketConfirmDialog(
+            title = if (isCurrentlyRo) "Switch LUN $targetLun to Read-Write?" else "Switch LUN $targetLun to Read-Only?",
+            message = if (isCurrentlyRo) {
+                "Your PC will gain write access to this .img. The gadget will briefly re-mount LUN $targetLun; make sure no active copy is in progress."
+            } else {
+                "Switch LUN $targetLun to read-only protection. The gadget will briefly re-mount; flush any pending writes on your PC first to avoid corruption."
+            },
+            confirmLabel = if (isCurrentlyRo) "Enable Write" else "Make Read-Only",
+            destructive = false,
+            onDismiss = { pendingToggleRoLun = null },
+            onConfirm = { onToggleReadOnly(targetLun) }
+        )
+    }
     pendingUnsafeEjectLun?.let { (_, targetLun) ->
+        val isTargetRw = when (targetLun) {
+            0 -> !status.isReadOnly && !status.isCdrom
+            1 -> !status.secondaryIsReadOnly && !status.secondaryIsCdrom
+            else -> (!status.isReadOnly && !status.isCdrom) || (status.isSecondaryMounted && !status.secondaryIsReadOnly && !status.secondaryIsCdrom)
+        }
         AlertDialog(
             onDismissRequest = { pendingUnsafeEjectLun = null },
             containerColor = PocketColors.surfaceCard,
             title = { Text("Active PC Transfer Detected", color = PocketColors.warning) },
             text = {
                 Text(
-                    "Your PC is currently reading or writing to this mounted drive. Ejecting now could interrupt an OS installation or corrupt files on a writable .img. Eject anyway?",
+                    if (isTargetRw) {
+                        "Your PC appears to be actively reading or writing to this writable drive. Ejecting now could interrupt an OS installation or corrupt files. Eject anyway?"
+                    } else {
+                        "Your PC appears to be actively reading from this read-only drive/CD-ROM. Ejecting now won't corrupt the image, but it may interrupt an active boot or installer. Eject anyway?"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = PocketColors.textPrimary
                 )
