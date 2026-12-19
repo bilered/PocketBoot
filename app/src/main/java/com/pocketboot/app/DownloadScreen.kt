@@ -140,7 +140,8 @@ data class CuratedIso(
         }
 }
 
-const val DISTROS_MANIFEST_URL = "https://raw.githubusercontent.com/bilered/PocketBoot/main/distros.json"
+const val DISTROS_MANIFEST_URL = "https://bilered.github.io/PocketBoot/distros.json"
+const val DISTROS_FALLBACK_URL = "https://raw.githubusercontent.com/bilered/PocketBoot/main/distros.json"
 
 private val fallbackIsos: List<CuratedIso> = listOf(
     CuratedIso(
@@ -482,7 +483,18 @@ private fun parseDistrosJson(rawJson: String): List<CuratedIso> {
     }.getOrDefault(emptyList())
 }
 
-private fun serializeDistrosJson(list: List<CuratedIso>): String {
+private data class FetchedCatalogResult(
+    val distros: List<CuratedIso>,
+    val remoteVersion: Int
+)
+
+private fun parseDistrosManifestVersion(rawJson: String): Int {
+    val trimmed = rawJson.trim()
+    if (!trimmed.startsWith("{")) return 0
+    return runCatching { JSONObject(trimmed).optInt("version", 0) }.getOrDefault(0)
+}
+
+private fun serializeDistrosJson(list: List<CuratedIso>, version: Int = AppSettings.CURRENT_CATALOG_VERSION): String {
     val arr = JSONArray()
     list.forEach { d ->
         val obj = JSONObject().apply {
@@ -514,7 +526,7 @@ private fun serializeDistrosJson(list: List<CuratedIso>): String {
         }
         arr.put(obj)
     }
-    return JSONObject().put("version", AppSettings.CURRENT_CATALOG_VERSION).put("distros", arr).toString()
+    return JSONObject().put("version", maxOf(version, AppSettings.CURRENT_CATALOG_VERSION)).put("distros", arr).toString()
 }
 
 private suspend fun fetchUrlText(urlStr: String): String? = withContext(Dispatchers.IO) {
@@ -550,11 +562,16 @@ private suspend fun fetchUrlText(urlStr: String): String? = withContext(Dispatch
     }.getOrNull()
 }
 
-private suspend fun fetchAllRepos(repoUrls: List<String>): List<CuratedIso> {
+private suspend fun fetchAllRepos(repoUrls: List<String>): FetchedCatalogResult {
     val merged = mutableListOf<CuratedIso>()
     val seenUrls = mutableSetOf<String>()
+    var maxVersion = 0
     for (url in repoUrls) {
-        val raw = fetchUrlText(url) ?: continue
+        val raw = fetchUrlText(url)
+            ?: (if (url.equals(DISTROS_MANIFEST_URL, ignoreCase = true)) fetchUrlText(DISTROS_FALLBACK_URL) else null)
+            ?: continue
+        val v = parseDistrosManifestVersion(raw)
+        if (v > maxVersion) maxVersion = v
         val parsed = parseDistrosJson(raw)
         parsed.forEach { iso ->
             if (seenUrls.add(iso.url.lowercase())) {
@@ -562,7 +579,7 @@ private suspend fun fetchAllRepos(repoUrls: List<String>): List<CuratedIso> {
             }
         }
     }
-    return merged
+    return FetchedCatalogResult(merged, maxVersion)
 }
 
 @Composable
@@ -677,10 +694,17 @@ fun DownloadScreen(
         scope.launch {
             syncing = true
             try {
-                val fetched = fetchAllRepos(activeRepoUrls)
+                val result = fetchAllRepos(activeRepoUrls)
+                val fetched = result.distros
                 if (fetched.isNotEmpty() && fetched.any { it.versions.isNotEmpty() }) {
                     distroList = fetched
-                    onUpdateSettings(snapshotSettings.copy(cachedDistrosJson = serializeDistrosJson(fetched)))
+                    val nextRemoteVer = maxOf(snapshotSettings.remoteDistrosVersion, result.remoteVersion)
+                    onUpdateSettings(
+                        snapshotSettings.copy(
+                            cachedDistrosJson = serializeDistrosJson(fetched, nextRemoteVer),
+                            remoteDistrosVersion = nextRemoteVer
+                        )
+                    )
                     if (showToast) onMessage("Synced ${fetched.size} distros from ${activeRepoUrls.size} repo(s).", false)
                 } else if (fetched.isNotEmpty()) {
                     val knownTitles = fallbackIsos.map { it.title.lowercase(Locale.ROOT) }.toSet()

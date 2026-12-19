@@ -1,0 +1,75 @@
+name: Update GitHub Pages Feed
+
+on:
+  schedule:
+    - cron: '0 5 * * *' # Daily at 05:00 UTC
+  push:
+    branches: [main]
+    paths:
+      - 'distros.json'
+      - 'scripts/update_pages.py'
+      - '.github/workflows/update-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Build live distros.json, engine.json & status page
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/update_pages.py --distros distros.json --out site --update-repo-distros
+
+      - name: Validate generated manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d = json.loads(Path("site/distros.json").read_text(encoding="utf-8"))
+          assert d.get("distros"), "Empty distros manifest"
+          for item in d["distros"]:
+              assert item["url"].startswith("https://"), f"Non-HTTPS URL: {item['url']}"
+          ep = Path("site/engine.json")
+          if ep.exists():
+              e = json.loads(ep.read_text(encoding="utf-8"))
+              assert e["downloadUrl"].startswith("https://"), "Non-HTTPS engine URL"
+              assert e.get("version"), "Missing engine version"
+          print(f"Validated site/ manifests cleanly ({len(d['distros'])} distros).")
+          PY
+
+      - name: Commit updated distros.json to main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet distros.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add distros.json
+            git commit -m "chore(catalog): auto-update distros.json [skip ci]"
+            git push origin HEAD:main
+          else
+            echo "distros.json unchanged."
+          fi
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

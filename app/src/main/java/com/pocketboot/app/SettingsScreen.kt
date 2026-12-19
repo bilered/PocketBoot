@@ -322,6 +322,9 @@ fun SettingsScreen(
                 )
                 PocketHairlineDivider()
 
+                    val remoteEngVer = settings.latestRemoteVentoyVersion
+                    val engineUpdateAvailable = ventoyInfo.ready && remoteEngVer.isNotBlank() &&
+                        AppUpdateChecker.compareSemVer(remoteEngVer, ventoyInfo.version) > 0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -331,15 +334,25 @@ fun SettingsScreen(
                     ) {
                         SettingsIconBadge(Icons.Rounded.Layers, PocketColors.violet, PocketColors.violetBg)
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text("Multi-Boot Engine", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("Multi-Boot Engine", style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary)
+                                if (engineUpdateAvailable && !updatingVentoy) {
+                                    PocketStatusBadge("v$remoteEngVer", PocketColors.accentSoft, PocketColors.accentBg)
+                                }
+                            }
                             Text(
                                 text = when {
                                     updatingVentoy -> ventoyUpdateText.ifBlank { "Downloading latest engine..." }
+                                    engineUpdateAvailable -> "v${ventoyInfo.version} installed · v$remoteEngVer ready"
                                     ventoyInfo.ready -> "v${ventoyInfo.version} · ${if (ventoyInfo.isUpdatedInApp) "Updated" else "Bundled"}"
                                     else -> "Not installed — tap Update"
                                 },
-                                style = if (ventoyInfo.ready && !updatingVentoy) PocketColors.monoStyle else MaterialTheme.typography.bodySmall,
-                                color = if (ventoyInfo.ready) PocketColors.textSecondary else PocketColors.warning
+                                style = if (ventoyInfo.ready && !updatingVentoy && !engineUpdateAvailable) PocketColors.monoStyle else MaterialTheme.typography.bodySmall,
+                                color = when {
+                                    engineUpdateAvailable -> PocketColors.accentSoft
+                                    ventoyInfo.ready -> PocketColors.textSecondary
+                                    else -> PocketColors.warning
+                                }
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -355,7 +368,7 @@ fun SettingsScreen(
                                 modifier = Modifier.bounceClick(enabled = !updatingVentoy) {
                                     scope.launch {
                                         updatingVentoy = true
-                                        ventoyUpdateText = "Checking GitHub..."
+                                        ventoyUpdateText = "Checking PocketBoot Pages..."
                                         try {
                                             val res = VentoyImageBuilder.updateVentoyFromGitHub(context) { p ->
                                                 scope.launch(Dispatchers.Main) {
@@ -363,6 +376,14 @@ fun SettingsScreen(
                                                 }
                                             }
                                             ventoyInfo = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+                                            if (res.success && ventoyInfo.ready) {
+                                                onUpdateSettings(
+                                                    settings.copy(
+                                                        latestRemoteVentoyVersion = ventoyInfo.version,
+                                                        lastEngineCheckMs = System.currentTimeMillis()
+                                                    )
+                                                )
+                                            }
                                             onMessage(res.userMessage, !res.success)
                                         } finally {
                                             updatingVentoy = false
@@ -370,8 +391,8 @@ fun SettingsScreen(
                                     }
                                 },
                                 shape = RoundedCornerShape(9.dp),
-                                color = PocketColors.accentBg,
-                                border = BorderStroke(0.75.dp, PocketColors.accent.copy(alpha = 0.6f))
+                                color = if (engineUpdateAvailable) PocketColors.accent else PocketColors.accentBg,
+                                border = BorderStroke(0.75.dp, PocketColors.accent.copy(alpha = if (engineUpdateAvailable) 1f else 0.6f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
@@ -381,13 +402,22 @@ fun SettingsScreen(
                                     if (updatingVentoy) {
                                         CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp, color = PocketColors.accent)
                                     } else {
-                                        Icon(Icons.Rounded.CloudDownload, null, tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
-                                        Text("Update", style = MaterialTheme.typography.labelMedium, color = PocketColors.accentSoft)
+                                        val btnFg = if (engineUpdateAvailable) PocketColors.onAccent else PocketColors.accentSoft
+                                        Icon(Icons.Rounded.CloudDownload, null, tint = btnFg, modifier = Modifier.size(14.dp))
+                                        Text("Update", style = MaterialTheme.typography.labelMedium, color = btnFg)
                                     }
                                 }
                             }
                         }
                     }
+                    PocketHairlineDivider()
+                    PocketToggleRow(
+                        title = "Auto-update engine on Wi-Fi",
+                        subtitle = "Checks GitHub Pages daily & verifies SHA-256",
+                        checked = settings.autoUpdateVentoyOnWifi,
+                        onCheckedChange = { onUpdateSettings(settings.copy(autoUpdateVentoyOnWifi = it)) },
+                        activeColor = PocketColors.violet
+                    )
 
             }
         }

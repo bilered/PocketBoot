@@ -56,6 +56,10 @@ data class AppSettings(
     val customRepoUrls: List<String> = emptyList(),
     val cachedDistrosJson: String = "",
     val distrosCatalogVersion: Int = CURRENT_CATALOG_VERSION,
+    val remoteDistrosVersion: Int = 0,
+    val autoUpdateVentoyOnWifi: Boolean = true,
+    val lastEngineCheckMs: Long = 0L,
+    val latestRemoteVentoyVersion: String = "",
     val autounattendPresets: List<AutounattendPreset> = emptyList(),
     val systemTweaksPresets: List<SystemTweaksPreset> = emptyList(),
     val systemTweaksSearchHistory: List<String> = emptyList(),
@@ -190,10 +194,21 @@ class AppPrefs(context: Context) {
         }
 
         val storedCatVer = prefs.getInt("distros_catalog_version", 0)
-        val cachedDistros = if (storedCatVer < AppSettings.CURRENT_CATALOG_VERSION) {
-            prefs.edit().remove("cached_distros_json").putInt("distros_catalog_version", AppSettings.CURRENT_CATALOG_VERSION).apply()
+        val storedRemoteCatVer = prefs.getInt("remote_distros_version", 0)
+        val shouldWipeCache = storedCatVer < AppSettings.CURRENT_CATALOG_VERSION &&
+            storedRemoteCatVer < AppSettings.CURRENT_CATALOG_VERSION
+        val cachedDistros = if (shouldWipeCache) {
+            prefs.edit()
+                .remove("cached_distros_json")
+                .putInt("distros_catalog_version", AppSettings.CURRENT_CATALOG_VERSION)
+                .apply()
             ""
-        } else prefs.getString("cached_distros_json", "").orEmpty()
+        } else {
+            if (storedCatVer < AppSettings.CURRENT_CATALOG_VERSION) {
+                prefs.edit().putInt("distros_catalog_version", AppSettings.CURRENT_CATALOG_VERSION).apply()
+            }
+            prefs.getString("cached_distros_json", "").orEmpty()
+        }
 
         return AppSettings(
             hasCompletedSetup = setupDone,
@@ -214,6 +229,10 @@ class AppPrefs(context: Context) {
             customRepoUrls = customRepos,
             cachedDistrosJson = cachedDistros,
             distrosCatalogVersion = AppSettings.CURRENT_CATALOG_VERSION,
+            remoteDistrosVersion = storedRemoteCatVer,
+            autoUpdateVentoyOnWifi = prefs.getBoolean("auto_update_ventoy_wifi", true),
+            lastEngineCheckMs = prefs.getLong("last_engine_check_ms", 0L),
+            latestRemoteVentoyVersion = prefs.getString("latest_remote_ventoy_ver", "").orEmpty().trim(),
             autounattendPresets = presets,
             systemTweaksPresets = tweaksPresets,
             systemTweaksSearchHistory = tweaksSearchHistory.take(AppSettings.MAX_TWEAKS_SEARCH_HISTORY),
@@ -280,6 +299,10 @@ class AppPrefs(context: Context) {
             .putString("custom_repo_urls", settings.customRepoUrls.distinct().joinToString("\n"))
             .putString("cached_distros_json", settings.cachedDistrosJson)
             .putInt("distros_catalog_version", AppSettings.CURRENT_CATALOG_VERSION)
+            .putInt("remote_distros_version", settings.remoteDistrosVersion)
+            .putBoolean("auto_update_ventoy_wifi", settings.autoUpdateVentoyOnWifi)
+            .putLong("last_engine_check_ms", settings.lastEngineCheckMs)
+            .putString("latest_remote_ventoy_ver", settings.latestRemoteVentoyVersion)
             .putString("autounattend_presets_json", presetsArr.toString())
             .putString("system_tweaks_presets_json", tweaksPresetsArr.toString())
             .putString("system_tweaks_search_history", historyArr.toString())
@@ -399,6 +422,7 @@ class AppPrefs(context: Context) {
                 put("pauseDownloadOnCellular", settings.pauseDownloadOnCellular)
                 put("autoWaitOnNetworkDrop", settings.autoWaitOnNetworkDrop)
                 put("downloadSpeedLimitMbSec", settings.downloadSpeedLimitMbSec)
+                put("autoUpdateVentoyOnWifi", settings.autoUpdateVentoyOnWifi)
             }.toString(2)
         }
 
@@ -510,7 +534,8 @@ class AppPrefs(context: Context) {
                 usbBiosCompatProfile = obj.optBoolean("usbBiosCompatProfile", current.usbBiosCompatProfile),
                 pauseDownloadOnCellular = obj.optBoolean("pauseDownloadOnCellular", current.pauseDownloadOnCellular),
                 autoWaitOnNetworkDrop = obj.optBoolean("autoWaitOnNetworkDrop", current.autoWaitOnNetworkDrop),
-                downloadSpeedLimitMbSec = obj.optInt("downloadSpeedLimitMbSec", current.downloadSpeedLimitMbSec).coerceIn(0, 100)
+                downloadSpeedLimitMbSec = obj.optInt("downloadSpeedLimitMbSec", current.downloadSpeedLimitMbSec).coerceIn(0, 100),
+                autoUpdateVentoyOnWifi = obj.optBoolean("autoUpdateVentoyOnWifi", current.autoUpdateVentoyOnWifi)
             )
         }.getOrNull()
     }

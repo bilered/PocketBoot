@@ -1,6 +1,9 @@
 package com.pocketboot.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.security.MessageDigest
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -34,6 +37,16 @@ data class VentoyAssetInfo(
     val version: String,
     val isUpdatedInApp: Boolean,
     val ready: Boolean
+)
+
+data class VentoyRemoteRelease(
+    val version: String,
+    val downloadUrl: String,
+    val assetName: String,
+    val sha256: String = "",
+    val sizeBytes: Long = 0L,
+    val releaseNotesUrl: String = "",
+    val source: String = "pages"
 )
 
 data class VentoyBootBundle(
@@ -107,6 +120,8 @@ data class VentoyBuildConfig(
 
 object VentoyImageBuilder {
 
+    const val ENGINE_MANIFEST_URL = "https://bilered.github.io/PocketBoot/engine.json"
+    const val ENGINE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val VENTOY_LATEST_API = "https://api.github.com/repos/ventoy/Ventoy/releases/latest"
     internal const val TEMP_VENTOY_MNT = "/data/local/tmp/pb_ventoy_mnt"
     private const val ASSET_DIR = "ventoy"
@@ -180,13 +195,111 @@ object VentoyImageBuilder {
         }.getOrNull()
     }
 
+    fun isUnmeteredWifiConnected(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    internal fun parseEngineManifestJson(rawJson: String): VentoyRemoteRelease? = runCatching {
+        val obj = JSONObject(rawJson.trim())
+        val version = obj.optString("version", "").removePrefix("v").removePrefix("V").trim()
+        val downloadUrl = obj.optString("downloadUrl", "").trim()
+        val assetName = obj.optString("assetName", "").trim()
+            .ifBlank { downloadUrl.substringAfterLast('/').ifBlank { "ventoy-$version-linux.tar.gz" } }
+        val sha256 = obj.optString("sha256", "").trim().lowercase(Locale.ROOT)
+            .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }.orEmpty()
+        val sizeBytes = obj.optLong("sizeBytes", 0L).coerceAtLeast(0L)
+        val notesUrl = obj.optString("releaseNotesUrl", "").trim()
+        if (version.isBlank() || !AppUpdateChecker.isTrustedReleaseUrl(downloadUrl)) return null
+        VentoyRemoteRelease(
+            version = version,
+            downloadUrl = downloadUrl,
+            assetName = assetName,
+            sha256 = sha256,
+            sizeBytes = sizeBytes,
+            releaseNotesUrl = notesUrl,
+            source = "pages"
+        )
+    }.getOrNull()
+
+    suspend fun fetchLatestReleaseInfo(allowGitHubApiFallback: Boolean = true): VentoyRemoteRelease? = withContext(Dispatchers.IO) {
+        // 1. Prefer CDN-cached GitHub Pages manifest (zero API rate limits + verified SHA-256)
+        runCatching {
+            val conn = (URL(ENGINE_MANIFEST_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 9000
+                readTimeout = 12000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "PocketBoot-Android")
+            }
+            try {
+                if (conn.responseCode in 200..299 && conn.url.protocol.equals("https", ignoreCase = true)) {
+                    val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    parseEngineManifestJson(body)?.let { return@withContext it }
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        if (!allowGitHubApiFallback) return@withContext null
+
+        // 2. Fallback to official GitHub Releases API when Pages is unavailable
+        runCatching {
+            val apiUrl = URL(VENTOY_LATEST_API)
+            val apiConn = (apiUrl.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 15000
+                setRequestProperty("User-Agent", "PocketBoot-Android")
+                setRequestProperty("Accept", "application/vnd.github+json")
+            }
+            val jsonText = try {
+                if (apiConn.responseCode !in 200..299 || !apiConn.url.protocol.equals("https", ignoreCase = true)) {
+                    return@runCatching null
+                }
+                apiConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            } finally {
+                apiConn.disconnect()
+            }
+            val root = JSONObject(jsonText)
+            val tag = root.optString("tag_name", "").removePrefix("v").removePrefix("V").trim()
+            val assets = root.optJSONArray("assets") ?: JSONArray()
+            for (i in 0 until assets.length()) {
+                val a = assets.optJSONObject(i) ?: continue
+                val n = a.optString("name", "")
+                if (n.endsWith("-linux.tar.gz")) {
+                    val dl = a.optString("browser_download_url", "").trim()
+                    if (!AppUpdateChecker.isTrustedReleaseUrl(dl) || tag.isBlank()) return@runCatching null
+                    val rawDigest = a.optString("digest", "").trim()
+                    val sha = if (rawDigest.startsWith("sha256:", true)) {
+                        rawDigest.substringAfter(':').lowercase(Locale.ROOT)
+                            .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }.orEmpty()
+                    } else ""
+                    return@runCatching VentoyRemoteRelease(
+                        version = tag,
+                        downloadUrl = dl,
+                        assetName = n,
+                        sha256 = sha,
+                        sizeBytes = a.optLong("size", 0L).coerceAtLeast(0L),
+                        releaseNotesUrl = root.optString("html_url", "").trim(),
+                        source = "github-api"
+                    )
+                }
+            }
+            null
+        }.getOrNull()
+    }
+
     /**
-     * Checks GitHub for the latest official Ventoy Linux release, downloads ventoy-X.Y.Z-linux.tar.gz,
-     * extracts boot.img, core.img.xz, and ventoy.disk.img.xz into app-private storage,
-     * overriding the bundled APK assets.
+     * Checks GitHub Pages engine.json (falling back to official Ventoy GitHub Releases API),
+     * downloads ventoy-X.Y.Z-linux.tar.gz, verifies its SHA-256 when provided, and atomically
+     * swaps boot.img, core.img.xz, and ventoy.disk.img.xz into app-private storage.
      */
     suspend fun updateVentoyFromGitHub(
         context: Context,
+        preResolved: VentoyRemoteRelease? = null,
         onProgress: (WindowsBuildProgress) -> Unit
     ): ActionResult = withContext(Dispatchers.IO) {
         val ts = nowTs()
@@ -195,51 +308,22 @@ object VentoyImageBuilder {
         val extractDir = File(context.cacheDir, "ventoy_extract")
 
         return@withContext try {
-            onProgress(WindowsBuildProgress("Checking for updates...", "Querying latest Multi-Boot engine release", 0.08f, true))
-
-            val apiUrl = URL(VENTOY_LATEST_API)
-            require(apiUrl.protocol.equals("https", ignoreCase = true)) { "HTTPS is required for Multi-Boot engine updates." }
-            val apiConn = (apiUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 12000
-                readTimeout = 15000
-                setRequestProperty("User-Agent", "PocketBoot-Android")
-                setRequestProperty("Accept", "application/vnd.github+json")
+            val remote = if (preResolved != null) {
+                preResolved
+            } else {
+                onProgress(WindowsBuildProgress("Checking for updates...", "Querying PocketBoot Pages & official Ventoy release", 0.08f, true))
+                fetchLatestReleaseInfo(allowGitHubApiFallback = true)
+                    ?: return@withContext ActionResult(false, "Could not fetch latest Multi-Boot engine release info.", entries = entries)
             }
-            val jsonText = try {
-                val apiCode = apiConn.responseCode
-                if (!apiConn.url.protocol.equals("https", ignoreCase = true)) {
-                    return@withContext ActionResult(false, "Rejected non-HTTPS redirect from GitHub API.", entries = entries)
-                }
-                if (apiCode !in 200..299) {
-                    return@withContext ActionResult(false, "GitHub API returned HTTP $apiCode.", entries = entries)
-                }
-                apiConn.inputStream.bufferedReader().use { it.readText() }
-            } finally {
-                apiConn.disconnect()
-            }
-            val root = JSONObject(jsonText)
-            val tag = root.optString("tag_name", "").removePrefix("v").trim()
-            val assets = root.optJSONArray("assets") ?: JSONArray()
-            var downloadUrl = ""
-            var assetName = ""
-            for (i in 0 until assets.length()) {
-                val a = assets.optJSONObject(i) ?: continue
-                val n = a.optString("name", "")
-                if (n.endsWith("-linux.tar.gz")) {
-                    downloadUrl = a.optString("browser_download_url", "")
-                    assetName = n
-                    break
-                }
-            }
-            if (downloadUrl.isBlank() || tag.isBlank()) {
-                return@withContext ActionResult(false, "Could not find Multi-Boot engine archive in latest release.", entries = entries)
-            }
+            val tag = remote.version
+            val downloadUrl = remote.downloadUrl
+            val assetName = remote.assetName
             if (!AppUpdateChecker.isTrustedReleaseUrl(downloadUrl)) {
                 return@withContext ActionResult(false, "Refused untrusted Multi-Boot engine download URL.", entries = entries)
             }
             val parsedDlUrl = URL(downloadUrl)
 
-            entries.add(LogEntry(ts, "multiboot-upd", "Found Multi-Boot engine v$tag ($assetName)"))
+            entries.add(LogEntry(ts, "multiboot-upd", "Found Multi-Boot engine v$tag ($assetName via ${remote.source})"))
             onProgress(WindowsBuildProgress("Downloading Engine v$tag...", assetName, 0.15f, false))
 
             val dlConn = (parsedDlUrl.openConnection() as HttpURLConnection).apply {
@@ -249,6 +333,7 @@ object VentoyImageBuilder {
                 setRequestProperty("User-Agent", "PocketBoot-Android")
             }
             val maxArchiveBytes = 128L * 1024L * 1024L
+            val digest = MessageDigest.getInstance("SHA-256")
             try {
                 val dlCode = dlConn.responseCode
                 if (!dlConn.url.protocol.equals("https", ignoreCase = true)) {
@@ -273,6 +358,7 @@ object VentoyImageBuilder {
                             if (downloaded > maxArchiveBytes) {
                                 throw IllegalStateException("Archive exceeded 128 MB safety limit")
                             }
+                            digest.update(buf, 0, r)
                             output.write(buf, 0, r)
                             if (totalLen > 0L) {
                                 val pct = 0.15f + (downloaded.toFloat() / totalLen.toFloat()) * 0.65f
@@ -294,6 +380,17 @@ object VentoyImageBuilder {
                 }
             } finally {
                 dlConn.disconnect()
+            }
+
+            if (remote.sha256.length == 64) {
+                onProgress(WindowsBuildProgress("Verifying SHA-256...", "Checking official Ventoy signature", 0.82f, true))
+                val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualSha.equals(remote.sha256, ignoreCase = true)) {
+                    dlFile.delete()
+                    entries.add(LogEntry(ts, "multiboot-upd", "SHA-256 mismatch for $assetName (expected ${remote.sha256.take(12)}…, got ${actualSha.take(12)}…)", true))
+                    return@withContext ActionResult(false, "Multi-Boot engine download failed SHA-256 verification.", entries = entries)
+                }
+                entries.add(LogEntry(ts, "multiboot-upd", "SHA-256 verified (${actualSha.take(12)}…)"))
             }
 
             onProgress(WindowsBuildProgress("Extracting boot engine...", "Preparing offline boot files", 0.86f, true))

@@ -324,6 +324,36 @@ fun PocketBootApp(
         vm.inspectMissingIsoTypes(images)
     }
 
+    // Quiet 24h check against CDN-cached GitHub Pages engine.json (zero API rate limits)
+    var didRunEngineCheck by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(settings.hasCompletedSetup) {
+        if (!settings.hasCompletedSetup || didRunEngineCheck) return@LaunchedEffect
+        didRunEngineCheck = true
+        val now = System.currentTimeMillis()
+        if (now - settings.lastEngineCheckMs < VentoyImageBuilder.ENGINE_CHECK_INTERVAL_MS) return@LaunchedEffect
+        val remote = VentoyImageBuilder.fetchLatestReleaseInfo(allowGitHubApiFallback = false) ?: return@LaunchedEffect
+        val installed = withContext(Dispatchers.IO) { VentoyImageBuilder.getInstalledVentoyInfo(context) }
+        val updatedSettings = vm.settings.value.copy(
+            lastEngineCheckMs = now,
+            latestRemoteVentoyVersion = remote.version
+        )
+        vm.updateSettings(updatedSettings, rescan = false)
+        val isNewer = installed.ready && AppUpdateChecker.compareSemVer(remote.version, installed.version) > 0
+        if (
+            isNewer &&
+            updatedSettings.autoUpdateVentoyOnWifi &&
+            remote.sha256.length == 64 &&
+            UsbBuildManager.state.value == null &&
+            VentoyImageBuilder.isUnmeteredWifiConnected(context)
+        ) {
+            val res = VentoyImageBuilder.updateVentoyFromGitHub(context, preResolved = remote) {}
+            if (res.entries.isNotEmpty()) vm.appendLogs(res.entries)
+            if (res.success) {
+                vm.emitFeedback("Multi-Boot engine auto-updated to v${remote.version}.", false)
+            }
+        }
+    }
+
     fun updateSettings(updated: AppSettings, rescan: Boolean = true) = vm.updateSettings(updated, rescan)
     fun refreshAll() = vm.refreshAll()
     fun showFeedback(
@@ -1184,6 +1214,7 @@ fun PocketBootApp(
                 onUpdateSearchHistory = { hist ->
                     updateSettings(settings.copy(systemTweaksSearchHistory = hist), rescan = false)
                 },
+                latestRemoteVentoyVersion = settings.latestRemoteVentoyVersion,
                 progress = if (activeUsbBuild?.kind == UsbBuildKind.MULTIBOOT) activeUsbBuild?.progress ?: WindowsBuildProgress() else WindowsBuildProgress(),
                 onDismiss = {
                     showVentoyBuilder = false

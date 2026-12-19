@@ -36,7 +36,8 @@ class AppPrefsBackupTest {
             usbBiosCompatProfile = true,
             pauseDownloadOnCellular = true,
             autoWaitOnNetworkDrop = false,
-            downloadSpeedLimitMbSec = 10
+            downloadSpeedLimitMbSec = 10,
+            autoUpdateVentoyOnWifi = false
         )
 
         val json = AppPrefs.exportBackupJson(original)
@@ -61,6 +62,7 @@ class AppPrefsBackupTest {
         assertEquals(original.pauseDownloadOnCellular, restored.pauseDownloadOnCellular)
         assertEquals(original.autoWaitOnNetworkDrop, restored.autoWaitOnNetworkDrop)
         assertEquals(original.downloadSpeedLimitMbSec, restored.downloadSpeedLimitMbSec)
+        assertEquals(original.autoUpdateVentoyOnWifi, restored.autoUpdateVentoyOnWifi)
         assertEquals(original.useMonet, restored.useMonet)
         assertEquals(original.accentHex, restored.accentHex)
         assertEquals(original.scanDirs, restored.scanDirs)

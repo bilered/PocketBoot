@@ -91,6 +91,7 @@ fun VentoyBuilderSheet(
     onSaveSystemTweaksPreset: (SystemTweaksPreset) -> Unit = {},
     onDeleteSystemTweaksPreset: (String) -> Unit = {},
     onUpdateSearchHistory: (List<String>) -> Unit = {},
+    latestRemoteVentoyVersion: String = "",
     onStartBuild: (VentoyBuildConfig) -> Unit,
     onMessage: (String, Boolean) -> Unit
 ) {
@@ -228,6 +229,8 @@ fun VentoyBuilderSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    val remoteNewer = assetInfo.ready && latestRemoteVentoyVersion.isNotBlank() &&
+                        AppUpdateChecker.compareSemVer(latestRemoteVentoyVersion, assetInfo.version) > 0
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (assetInfo.ready) {
@@ -239,9 +242,13 @@ fun VentoyBuilderSheet(
                             color = if (assetInfo.ready) PocketColors.textPrimary else PocketColors.warning
                         )
                         Text(
-                            text = if (updatingAssets) updateProgress.detail.ifBlank { updateProgress.stage } else "Offline ready · Tap Update for latest engine",
+                            text = when {
+                                updatingAssets -> updateProgress.detail.ifBlank { updateProgress.stage }
+                                remoteNewer -> "v$latestRemoteVentoyVersion available · Tap Update"
+                                else -> "Offline ready · Tap Update for latest engine"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = PocketColors.textSecondary,
+                            color = if (remoteNewer && !updatingAssets) PocketColors.accentSoft else PocketColors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

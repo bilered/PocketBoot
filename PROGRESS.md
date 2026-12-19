@@ -1,6 +1,11 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **GitHub Pages Auto-Updating Feed (Distros + Verified Multi-Boot Engine) on `dev`:**
+  - Added `scripts/update_pages.py` and `.github/workflows/update-pages.yml` (daily at 05:00 UTC + `workflow_dispatch` + `main` push on manifest/script changes) to probe official distro APIs/`SHA256SUMS`/GitHub Releases (Ubuntu, Debian, Arch, Alpine, Kali, Rescuezilla, ShredOS + HEAD checks for others), fetch the latest official Ventoy release + SHA-256 checksum into `engine.json`, and deploy `site/{distros.json, engine.json, index.html}` to GitHub Pages (committing updated `distros.json` back with `[skip ci]`).
+  - Switched `DISTROS_MANIFEST_URL` in `DownloadScreen.kt` to `https://bilered.github.io/PocketBoot/distros.json` (with transparent fallback to `raw.githubusercontent.com/bilered/PocketBoot/main/distros.json`) and preserved the remote manifest `version` in `AppPrefs.kt` (`remoteDistrosVersion`).
+  - Upgraded `VentoyImageBuilder.kt` to read `https://bilered.github.io/PocketBoot/engine.json` first (falling back to official GitHub Releases API on manual update), stream-verify SHA-256 before atomic swap, and added quiet 24h auto-check + Wi-Fi-only auto-update toggle (`autoUpdateVentoyOnWifi`, default `true`) with `"vX.Y.Z"` update badges in `SettingsScreen.kt` and `VentoyBuilderUi.kt`.
+  - Added `PagesFeedTest.kt` and updated `AppPrefsBackupTest.kt`.
 - **Notch-Safe Sheets, Home 2×2 Grid, Transfers Redesign & Live Mini Bar on `dev`:**
   - Added `PocketModalBottomSheet` in `Theme.kt` (`WindowInsets.statusBars.union(WindowInsets.displayCutout)`, `20.dp` rounded top, styled drag handle) and migrated all 29 sheet call sites across 16 files so drag handles never slide under the camera notch/status bar.
   - Restored crisp `0.75.dp` borders & subtle pill hierarchy across `PocketGroupedCard`, `PocketSegmentedControl`, `PocketSourcePickerRow`, `HomeScreen` hero/drive cards, `66.64 GB free` pill, sparkline card, chunk tiles, and capability chips.
