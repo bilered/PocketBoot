@@ -73,8 +73,9 @@ data class AppSettings(
     val downloadSpeedLimitMbSec: Int = 0
 ) {
     companion object {
-        const val DEFAULT_ACCENT_HEX = 0xFF15F5ABL
+        const val DEFAULT_ACCENT_HEX = 0xFFF59E0BL
         const val LEGACY_DEFAULT_ACCENT_HEX = 0xFF6366F1L
+        const val LEGACY_MINT_ACCENT_HEX = 0xFF15F5ABL
         const val CURRENT_CATALOG_VERSION = 463
         const val MAX_TWEAKS_SEARCH_HISTORY = 8
     }
@@ -180,6 +181,12 @@ class AppPrefs(context: Context) {
         if (!prefs.getBoolean("accent_migrated_v440", false)) {
             if (accentHex == AppSettings.LEGACY_DEFAULT_ACCENT_HEX) accentHex = AppSettings.DEFAULT_ACCENT_HEX
             prefs.edit().putLong("accent_hex", accentHex).putBoolean("accent_migrated_v440", true).apply()
+        }
+        if (!prefs.getBoolean("accent_migrated_v441_amber", false)) {
+            if (accentHex == AppSettings.LEGACY_MINT_ACCENT_HEX || accentHex == AppSettings.LEGACY_DEFAULT_ACCENT_HEX) {
+                accentHex = AppSettings.DEFAULT_ACCENT_HEX
+            }
+            prefs.edit().putLong("accent_hex", accentHex).putBoolean("accent_migrated_v441_amber", true).apply()
         }
 
         val storedCatVer = prefs.getInt("distros_catalog_version", 0)

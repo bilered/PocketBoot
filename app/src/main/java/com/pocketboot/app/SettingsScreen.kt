@@ -520,10 +520,10 @@ fun SettingsScreen(
                         }
 
                         val swatches = listOf(
-                            0xFF15F5ABL, // Mint Neon (Default)
+                            0xFFF59E0BL, // Signal Amber (Default)
+                            0xFF15F5ABL, // Mint Neon
                             0xFF6366F1L, // Linear Indigo
                             0xFF38BDF8L, // Electric Cyan
-                            0xFFF59E0BL, // Amber
                             0xFFF43F5EL, // Rose
                             0xFFE4E4E7L  // Monochrome Zinc
                         )

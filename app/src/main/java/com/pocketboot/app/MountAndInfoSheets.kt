@@ -150,8 +150,8 @@ internal fun MountProtocolSheet(
             val mountSpec = PocketSmartIcons.forFile(osType, file.name, isActive = mountedLun != null)
             PocketSheetHeader(
                 icon = mountSpec.icon,
-                tint = mountSpec.tint,
-                iconBg = mountSpec.bg,
+                tint = if (mountedLun != null) PocketColors.success else PocketColors.textPrimary,
+                iconBg = if (mountedLun != null) PocketColors.successBg else PocketColors.surfaceSubtle,
                 title = when {
                     mountedLun != null -> "Mounted on LUN $mountedLun"
                     isVentoy -> "Multi-Boot Drive"
@@ -625,8 +625,8 @@ internal fun FileInfoBottomSheet(
             val fileSpec = PocketSmartIcons.forFile(osType, file.name, isActive = isActive)
             PocketSheetHeader(
                 icon = fileSpec.icon,
-                tint = fileSpec.tint,
-                iconBg = fileSpec.bg,
+                tint = if (isActive) PocketColors.success else PocketColors.textPrimary,
+                iconBg = if (isActive) PocketColors.successBg else PocketColors.surfaceSubtle,
                 title = file.name,
                 subtitle = if (isActive) "Mounted · LUN $mountedLun" else "${osType.displayType} · ${UsbGadgetEngine.formatBytes(file.sizeBytes)}",
                 subtitleMono = true

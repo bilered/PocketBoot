@@ -34,7 +34,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -714,29 +716,23 @@ internal fun HomeScreen(
             itemsIndexed(filteredImages, key = { _, img -> img.path }) { _, img ->
                         val mountedLun = status.mountedLunFor(img.path)
                         val isActive = mountedLun != null
-                        val isIso = img.name.endsWith(".iso", ignoreCase = true)
                         val osType = isoTypes[img.path] ?: IsoInspector.quickGuessByName(img.name)
 
-                        val smartSpec = PocketSmartIcons.forFile(osType, img.name, isActive = isActive)
-                        val osIcon = smartSpec.icon
-                        val osTint = smartSpec.tint
-                        val osBg = smartSpec.bg
-
                         val isSelected = img.path in selectedPaths
-                        val cardBorder by animateColorAsState(
+                        val rowBg by animateColorAsState(
                             when {
-                                isSelected -> PocketColors.accent
-                                isActive -> PocketColors.success
-                                else -> PocketColors.border
+                                isSelected -> PocketColors.surfaceSubtle
+                                isActive -> PocketColors.successBg.copy(alpha = 0.35f)
+                                else -> PocketColors.surfaceCard
                             },
-                            tween(220),
-                            label = "cardBorder"
+                            tween(180),
+                            label = "rowBg"
                         )
 
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(PocketTokens.CardRadius))
                                 .combinedClickable(
                                     onClick = {
                                         if (multiSelectMode) {
@@ -750,44 +746,34 @@ internal fun HomeScreen(
                                         selectedPaths = if (isSelected) selectedPaths - img.path else selectedPaths + img.path
                                     }
                                 ),
-                            shape = RoundedCornerShape(14.dp),
-                            color = PocketColors.surfaceCard,
-                            border = BorderStroke(if (isSelected || isActive) 1.5.dp else 1.dp, cardBorder)
+                            shape = RoundedCornerShape(PocketTokens.CardRadius),
+                            color = rowBg,
+                            border = if (isSelected) BorderStroke(1.dp, PocketColors.accent) else null
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(
-                                        when {
-                                            isSelected -> PocketColors.accentBg.copy(alpha = 0.35f)
-                                            isActive -> PocketColors.successBg.copy(alpha = 0.25f)
-                                            else -> PocketColors.surfaceCard
-                                        }
-                                    )
-                                    .padding(horizontal = 13.dp, vertical = 12.dp),
+                                    .padding(horizontal = 15.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 if (multiSelectMode) {
                                     Icon(
                                         imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
                                         contentDescription = "Select drive",
                                         tint = if (isSelected) PocketColors.accent else PocketColors.textSecondary,
-                                        modifier = Modifier.size(24.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 } else {
                                     Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .background(osBg),
+                                        modifier = Modifier.size(28.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = osIcon,
-                                            contentDescription = null,
-                                            tint = osTint,
-                                            modifier = Modifier.size(21.dp)
+                                        PocketOsIcon(
+                                            osType = osType,
+                                            fileName = img.name,
+                                            tint = if (isActive) PocketColors.success else PocketColors.textSecondary,
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }
@@ -804,65 +790,44 @@ internal fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        if (osType == IsoOsType.WINDOWS || osType == IsoOsType.LINUX || osType == IsoOsType.VENTOY_IMAGE || osType == IsoOsType.COMPRESSED_IMAGE) {
-                                            Surface(shape = RoundedCornerShape(6.dp), color = osBg) {
-                                                Text(
-                                                    text = osType.badgeLabel,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = osTint
-                                                )
-                                            }
-                                        }
                                         if (verifiedPaths.contains(img.path)) {
                                             Icon(
                                                 imageVector = Icons.Rounded.VerifiedUser,
                                                 contentDescription = "Verified SHA-256",
                                                 tint = PocketColors.success,
-                                                modifier = Modifier.size(14.dp)
+                                                modifier = Modifier.size(13.dp)
                                             )
                                         }
                                     }
                                     val lunPrefix = if (mountedLun != null) "LUN $mountedLun · " else ""
                                     val sizeDisplay = if (img.isSparseSaved) {
-                                        "${UsbGadgetEngine.formatBytes(img.actualDiskBytes)} on disk · ${UsbGadgetEngine.formatBytes(img.sizeBytes)}"
+                                        "${UsbGadgetEngine.formatBytes(img.sizeBytes)} sparse · ${UsbGadgetEngine.formatBytes(img.actualDiskBytes)} used"
                                     } else {
-                                        UsbGadgetEngine.formatBytes(img.sizeBytes)
+                                        "${UsbGadgetEngine.formatBytes(img.sizeBytes)} · ${osType.badgeLabel}"
                                     }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = "$lunPrefix$sizeDisplay · ${img.folderLabel}",
-                                            style = PocketColors.monoStyle,
-                                            color = if (isActive) PocketColors.success else PocketColors.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        if (img.isSparseSaved) {
-                                            PocketStatusBadge("Sparse", PocketColors.infoBlue, PocketColors.infoBlueBg)
-                                        }
-                                    }
+                                    Text(
+                                        text = "$lunPrefix$sizeDisplay",
+                                        style = PocketColors.monoStyle,
+                                        color = if (isActive) PocketColors.success else PocketColors.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                                 if (mountedLun != null) {
                                     Surface(
                                         modifier = Modifier.bounceClick(enabled = !busy) { pendingCardEjectLun = mountedLun },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = PocketColors.dangerBg,
-                                        border = BorderStroke(1.dp, PocketColors.danger)
+                                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                        color = PocketColors.dangerBg
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(Icons.Rounded.Eject, null, tint = PocketColors.danger, modifier = Modifier.size(14.dp))
                                             Text(
                                                 text = "Eject",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Medium,
                                                 color = PocketColors.danger
                                             )
                                         }
@@ -872,16 +837,14 @@ internal fun HomeScreen(
                                         modifier = Modifier.bounceClick(enabled = !busy && status.hasRoot) {
                                             onOpenDecompress(img)
                                         },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (!busy && status.hasRoot) PocketColors.infoBlueBg else PocketColors.surfaceSubtle,
-                                        border = BorderStroke(0.75.dp, if (!busy && status.hasRoot) PocketColors.infoBlue else PocketColors.border)
+                                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                        color = PocketColors.surfaceSubtle
                                     ) {
                                         Text(
                                             text = "Extract",
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (!busy && status.hasRoot) PocketColors.infoBlue else PocketColors.textMuted
+                                            color = if (!busy && status.hasRoot) PocketColors.textPrimary else PocketColors.textMuted
                                         )
                                     }
                                 } else {
@@ -892,19 +855,22 @@ internal fun HomeScreen(
                                         modifier = Modifier.bounceClick(enabled = !busy && status.hasRoot) {
                                             if (savedMode != null) onQuickMount(img, savedMode) else onRequestMount(img)
                                         },
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = if (!busy && status.hasRoot) PocketColors.accentBg else PocketColors.surfaceSubtle,
-                                        border = BorderStroke(0.75.dp, if (!busy && status.hasRoot) PocketColors.accent.copy(alpha = 0.55f) else PocketColors.border)
+                                        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                        color = Color.Transparent
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = if (savedMode != null) 10.dp else 13.dp, vertical = 7.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             if (savedMode != null) {
-                                                Icon(Icons.Rounded.Bolt, "1-Tap Quick Mount", tint = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(13.dp))
+                                                Icon(Icons.Rounded.Bolt, "Quick Mount", tint = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(13.dp))
                                             }
-                                            Text("Mount", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted)
+                                            Text(
+                                                "Mount",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (!busy && status.hasRoot) PocketColors.textPrimary else PocketColors.textMuted
+                                            )
                                         }
                                     }
                                 }
@@ -1261,7 +1227,7 @@ private fun ConnectionStatusCard(
                 }
             }
 
-            // Rich Standby Hardware Hero (brings back v3.6.3 presence + sleek compact telemetry)
+            // Calm Graphite Standby Hero Card (borderless tonal layer)
             1 -> {
                 val isLinked = status.usbLinkState.equals("configured", true)
                 Surface(
@@ -1269,65 +1235,55 @@ private fun ConnectionStatusCard(
                         .fillMaxWidth()
                         .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
                         .bounceClick { techExpanded = !techExpanded },
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.dp, PocketColors.border)
+                    shape = RoundedCornerShape(PocketTokens.HeroCardRadius),
+                    color = PocketColors.surfaceCard
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(PocketColors.surfaceCard)
-                            .padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(11.dp)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                PulsingStatusDot(
-                                    color = if (isLinked) PocketColors.success else PocketColors.accentSoft,
-                                    pulsing = isLinked,
-                                    dotSize = 7.dp
+                            Icon(
+                                imageVector = Icons.Rounded.Usb,
+                                contentDescription = null,
+                                tint = if (isLinked) PocketColors.success else PocketColors.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Ready to mount",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PocketColors.textPrimary
                                 )
                                 Text(
-                                    text = "READY TO MOUNT",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
-                                    color = PocketColors.accentSoft
+                                    text = if (isLinked) "PC connected · Root active" else "USB-C gadget idle · Root active",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PocketColors.textMuted
                                 )
                             }
-
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (isLinked) PocketColors.successBg else PocketColors.surfaceSubtle
-                                ) {
-                                    Text(
-                                        text = if (isLinked) "PC Linked" else "Unplugged",
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isLinked) PocketColors.success else PocketColors.textSecondary
-                                    )
-                                }
+                                Text(
+                                    text = "Details",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PocketColors.textMuted
+                                )
                                 Icon(
                                     imageVector = if (techExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = "Tech Details",
-                                    tint = PocketColors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
+                                    contentDescription = "Toggle details",
+                                    tint = PocketColors.textMuted,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
-
-
 
                         AnimatedVisibility(
                             visible = techExpanded,
@@ -1335,9 +1291,8 @@ private fun ConnectionStatusCard(
                             exit = fadeOut(tween(140)) + shrinkVertically()
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(11.dp),
-                                color = PocketColors.surfaceInput,
-                                border = BorderStroke(0.5.dp, PocketColors.border)
+                                shape = RoundedCornerShape(PocketTokens.InnerCardRadius),
+                                color = PocketColors.surfaceInput
                             ) {
                                 Column(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1382,23 +1337,28 @@ private fun ConnectionStatusCard(
                 }
             }
 
-            // Rich Active Emerald Hero Card when MOUNTED (Single or Dual LUN)
+            // Calm Graphite Mounted Hero Card with subtle emerald left edge
             else -> {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
-                    shape = RoundedCornerShape(16.dp),
-                    color = PocketColors.surfaceCard,
-                    border = BorderStroke(1.5.dp, PocketColors.success)
+                    shape = RoundedCornerShape(PocketTokens.HeroCardRadius),
+                    color = PocketColors.surfaceCard
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(PocketColors.successBg.copy(alpha = 0.28f))
-                            .padding(15.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .background(PocketColors.success)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1408,12 +1368,15 @@ private fun ConnectionStatusCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                PulsingStatusDot(color = PocketColors.success, pulsing = true, dotSize = 7.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(PocketColors.success)
+                                )
                                 Text(
-                                    text = if (status.isMounted && status.isSecondaryMounted) "DUAL-LUN MOUNTED" else "MOUNTED TO PC",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.9.sp,
+                                    text = if (status.isMounted && status.isSecondaryMounted) "Mounted · LUN 0 & 1" else "Mounted · LUN 0",
+                                    style = MaterialTheme.typography.labelMedium,
                                     color = PocketColors.success
                                 )
                             }
@@ -1423,16 +1386,15 @@ private fun ConnectionStatusCard(
                             ) {
                                 Surface(
                                     modifier = Modifier.bounceClick(enabled = !busy) { showConfirmReconnect = true },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = PocketColors.surfaceSubtle,
-                                    border = BorderStroke(0.5.dp, PocketColors.border)
+                                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                    color = PocketColors.surfaceSubtle
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Sync, "Force USB Re-Connect", tint = PocketColors.accentSoft, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.Rounded.Sync, "Reconnect USB", tint = PocketColors.textSecondary, modifier = Modifier.size(13.dp))
                                         Text("Reconnect", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
                                     }
                                 }
@@ -1559,11 +1521,10 @@ private fun ConnectionStatusCard(
                             }
                         }
 
-                        // Live Hardware Telemetry Box
+                        // Live Hardware Telemetry Box (borderless tonal layer)
                         Surface(
-                            shape = RoundedCornerShape(11.dp),
-                            color = PocketColors.surfaceInput,
-                            border = BorderStroke(0.5.dp, PocketColors.border)
+                            shape = RoundedCornerShape(PocketTokens.InnerCardRadius),
+                            color = PocketColors.surfaceInput
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1639,23 +1600,22 @@ private fun ConnectionStatusCard(
                                         onUnmountSlot(null)
                                     }
                                 },
-                            shape = RoundedCornerShape(12.dp),
-                            color = PocketColors.danger
+                            shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                            color = PocketColors.dangerBg
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxSize(),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.Eject, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(7.dp))
                                 Text(
-                                    text = if (status.isMounted && status.isSecondaryMounted) "Eject All USB Drives" else "Eject USB Drive",
+                                    text = if (status.isMounted && status.isSecondaryMounted) "Eject all drives" else "Eject",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = PocketColors.danger
                                 )
                             }
+                        }
                         }
                     }
                 }

@@ -242,32 +242,26 @@ fun DownloadsScreen(
                 else -> "Direct URL & Transfers"
             }
             PocketScreenTopBar(
-                title = "Downloads",
+                title = "Transfers",
                 subtitle = headerSub,
-                icon = Icons.Rounded.Download,
-                iconTint = PocketColors.accentSoft,
-                iconBg = PocketColors.accentBg,
                 onBack = onClose,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(
                             modifier = Modifier.bounceClick { showHistorySheet = true },
-                            shape = RoundedCornerShape(9.dp),
-                            color = PocketColors.surfaceSubtle,
-                            border = BorderStroke(0.75.dp, PocketColors.border)
+                            shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                            color = PocketColors.surfaceSubtle
                         ) {
-                            Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.History, "Download History", tint = PocketColors.textSecondary, modifier = Modifier.size(16.dp))
+                            Box(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.History, "History", tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
                             }
                         }
                         Surface(
                             modifier = Modifier.padding(end = 6.dp).bounceClick { showSpeedSettingsDialog = true },
-                            shape = RoundedCornerShape(9.dp),
-                            color = PocketColors.surfaceSubtle,
-                            border = BorderStroke(0.75.dp, PocketColors.border)
+                            shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                            color = PocketColors.surfaceSubtle
                         ) {
-                            Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Icon(Icons.Rounded.Bolt, "Turbo Settings", tint = PocketColors.accentSoft, modifier = Modifier.size(14.dp))
+                            Row(modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     if (settings.downloadSpeedLimitMbSec > 0) "${settings.downloadConnections}x · ${settings.downloadSpeedLimitMbSec}M" else "${settings.downloadConnections}x",
                                     style = PocketColors.monoStyle,
@@ -345,14 +339,13 @@ fun DownloadsScreen(
                         )
                         Surface(
                             modifier = Modifier.fillMaxWidth().bounceClick { showInspectorSheet = true },
-                            shape = RoundedCornerShape(16.dp),
-                            color = PocketColors.surfaceCard,
-                            border = BorderStroke(1.5.dp, PocketColors.accent)
+                            shape = RoundedCornerShape(PocketTokens.CardRadius),
+                            color = PocketColors.surfaceCard
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
+                                    .padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
@@ -360,24 +353,18 @@ fun DownloadsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(dl.title, style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                            Surface(shape = RoundedCornerShape(6.dp), color = PocketColors.warningBg) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Icon(Icons.Rounded.Bolt, contentDescription = null, tint = PocketColors.warning, modifier = Modifier.size(12.dp))
-                                                    Text("${dl.activeThreads}x", style = MaterialTheme.typography.labelSmall, color = PocketColors.warning)
-                                                }
-                                            }
-                                        }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            dl.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = PocketColors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         Text(
                                             text = if (dl.targetMultiBootPath.isNotBlank()) "${dl.fileName} → ${dl.targetMultiBootPath.substringAfterLast('/')}" else dl.fileName,
                                             style = PocketColors.monoStyle,
-                                            color = PocketColors.textSecondary,
+                                            color = PocketColors.textMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -391,8 +378,8 @@ fun DownloadsScreen(
                                                 Icon(
                                                     imageVector = if (dl.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                                     contentDescription = if (dl.isPaused) "Resume" else "Pause",
-                                                    tint = PocketColors.accentSoft,
-                                                    modifier = Modifier.size(19.dp)
+                                                    tint = PocketColors.textPrimary,
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }
@@ -400,7 +387,7 @@ fun DownloadsScreen(
                                             onClick = { showConfirmCancelActive = true },
                                             modifier = Modifier.size(44.dp)
                                         ) {
-                                            Icon(Icons.Rounded.Close, "Cancel", tint = PocketColors.danger, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.Close, "Cancel", tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -408,22 +395,45 @@ fun DownloadsScreen(
                                 if (dl.isVerifying || dl.isInjectingMultiBoot) {
                                     LinearProgressIndicator(
                                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                                        color = if (dl.isVerifying) PocketColors.success else PocketColors.violet,
+                                        color = if (dl.isVerifying) PocketColors.success else PocketColors.accent,
                                         trackColor = PocketColors.surfaceSubtle
                                     )
-                                    Text(dl.statusText, style = PocketColors.monoStyle, color = if (dl.isVerifying) PocketColors.success else PocketColors.violet)
+                                    Text(dl.statusText, style = PocketColors.monoStyle, color = if (dl.isVerifying) PocketColors.success else PocketColors.textSecondary)
                                 } else if (dl.totalBytes > 0L) {
-                                    SolidDownloadProgressBar(progress = animatedProgress, heightDp = 7)
+                                    SolidDownloadProgressBar(progress = animatedProgress, heightDp = 6)
+                                    if (dl.chunks.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(0.55f),
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            dl.chunks.take(8).forEach { ch ->
+                                                val p = ch.progress.coerceIn(0f, 1f)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .height(4.dp)
+                                                        .clip(RoundedCornerShape(2.dp))
+                                                        .background(
+                                                            when {
+                                                                p >= 0.99f -> PocketColors.accent
+                                                                p > 0f -> PocketColors.accent.copy(alpha = 0.45f)
+                                                                else -> PocketColors.surfaceSubtle
+                                                            }
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(
-                                            text = "${(dl.progress * 100).toInt()}% · ${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)}",
+                                            text = "${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)} · ${(dl.progress * 100).toInt()}%",
                                             style = PocketColors.monoStyle,
-                                            color = PocketColors.accentSoft
+                                            color = PocketColors.textSecondary
                                         )
                                         Text(
-                                            text = if (dl.isPaused) "Paused · Resumable" else "${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)} · ${FastIsoDownloader.formatEta(dl.etaSeconds)}",
+                                            text = if (dl.isPaused) "Paused" else "${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)} · ${FastIsoDownloader.formatEta(dl.etaSeconds)}",
                                             style = PocketColors.monoStyle,
-                                            color = PocketColors.success
+                                            color = if (dl.isPaused) PocketColors.textMuted else PocketColors.textSecondary
                                         )
                                     }
                                     Row(
@@ -1003,33 +1013,23 @@ fun DownloadsScreen(
                 if (turboState == null && queuedDownloads.isEmpty() && pendingResumables.isEmpty() && lastCompletion == null) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, PocketColors.border)
+                        shape = RoundedCornerShape(PocketTokens.CardRadius),
+                        color = PocketColors.surfaceCard
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Box(
-                                modifier = Modifier.size(50.dp).clip(CircleShape).background(PocketColors.accentBg),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.Download, null, tint = PocketColors.accentSoft, modifier = Modifier.size(24.dp))
-                            }
-                            Text("No Active Transfers", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
+                            Icon(Icons.Rounded.Download, null, tint = PocketColors.textMuted, modifier = Modifier.size(28.dp))
+                            Text("No active transfers", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
                             Text(
-                                "Paste a direct ISO/IMG URL above or pick a Windows, Linux, or rescue image from the OS Catalog.",
+                                "Paste a direct ISO/IMG URL above or choose an image from the Catalog.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = PocketColors.textSecondary
+                                color = PocketColors.textMuted
                             )
-                            OutlinedButton(
-                                onClick = onBrowseCatalog,
-                                shape = RoundedCornerShape(11.dp),
-                                border = BorderStroke(0.75.dp, PocketColors.accent)
-                            ) {
-                                Text("Browse OS Catalog", color = PocketColors.accentSoft, fontWeight = FontWeight.SemiBold)
+                            TextButton(onClick = onBrowseCatalog) {
+                                Text("Open Catalog", color = PocketColors.accentSoft, fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -1058,7 +1058,7 @@ fun DownloadsScreen(
                     icon = Icons.Rounded.Bolt,
                     tint = PocketColors.warning,
                     iconBg = PocketColors.warningBg,
-                    title = "Turbo Settings",
+                    title = "Transfer Settings",
                     subtitle = "Connections, bandwidth cap & network resilience"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1084,7 +1084,7 @@ fun DownloadsScreen(
                 }
                 PocketGroupedCard {
                     PocketToggleRow(
-                        title = "Wi-Fi Only Guard",
+                        title = "Download on Wi-Fi only",
                         subtitle = "Auto-pause on cellular and resume when Wi-Fi returns",
                         checked = settings.pauseDownloadOnCellular,
                         onCheckedChange = { onUpdateSettings(settings.copy(pauseDownloadOnCellular = it)) },
@@ -1133,7 +1133,7 @@ fun DownloadsScreen(
                     icon = Icons.Rounded.History,
                     tint = PocketColors.infoBlue,
                     iconBg = PocketColors.infoBlueBg,
-                    title = "Download History & SHA-256 Ledger",
+                    title = "History",
                     subtitle = "${historyEntries.size} recorded transfer${if (historyEntries.size == 1) "" else "s"}",
                     trailing = if (historyEntries.isNotEmpty()) {
                         {
@@ -1463,7 +1463,7 @@ fun DownloadsScreen(
     if (showConfirmClearHistory) {
         PocketConfirmDialog(
             title = "Clear Download History?",
-            message = "Remove all ${historyEntries.size} entries from the SHA-256 history ledger? Downloaded files stay on your phone.",
+            message = "Remove all ${historyEntries.size} history entries? Downloaded files stay on your phone.",
             confirmLabel = "Clear History",
             onDismiss = { showConfirmClearHistory = false },
             onConfirm = {

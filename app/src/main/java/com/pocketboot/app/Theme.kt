@@ -105,6 +105,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -146,8 +148,20 @@ data class PocketPalette(
     val switchOffBorder: Color
 )
 
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold)
+)
+
+val JetBrainsMonoFontFamily = FontFamily(
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium)
+)
+
 val LocalPocketPalette = staticCompositionLocalOf {
-    buildPocketPalette(SurfaceMode.DARK, useMonet = false, customAccent = Color(0xFF6366F1), monetAccent = null)
+    buildPocketPalette(SurfaceMode.DARK, useMonet = false, customAccent = Color(0xFFF59E0B), monetAccent = null)
 }
 
 val LocalReducedMotion = staticCompositionLocalOf { false }
@@ -178,10 +192,11 @@ object PocketColors {
     val onBrightSurface: Color = Color(0xFF09090B)
 
     val monoStyle: TextStyle = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
+        fontFamily = JetBrainsMonoFontFamily,
+        fontWeight = FontWeight.Normal,
         fontSize = 11.5.sp,
-        lineHeight = 16.sp
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
     )
 }
 
@@ -255,9 +270,9 @@ fun buildPocketPalette(
         4.6f
     )
 
-    val darkCard = Color(0xFF131823)
-    val darkAccentBg = blend(accent, Color(0xFF0A0D13), 0.84f)
-    val baseDarkSoft = if (accent.luminance() > 0.55f) blend(accent, Color.White, 0.14f) else blend(accent, Color.White, 0.34f)
+    val darkCard = Color(0xFF1A1A1E)
+    val darkAccentBg = blend(accent, Color(0xFF111113), 0.86f)
+    val baseDarkSoft = if (accent.luminance() > 0.55f) blend(accent, Color.White, 0.12f) else blend(accent, Color.White, 0.32f)
     val darkAccentSoft = ensureWcagContrast(
         ensureWcagContrast(baseDarkSoft, darkCard, Color.White, 4.6f),
         darkAccentBg,
@@ -265,8 +280,8 @@ fun buildPocketPalette(
         4.6f
     )
 
-    val amoledCard = Color(0xFF0B0E14)
-    val amoledAccentBg = blend(accent, Color(0xFF000000), 0.85f)
+    val amoledCard = Color(0xFF0E0E11)
+    val amoledAccentBg = blend(accent, Color(0xFF000000), 0.86f)
     val amoledAccentSoft = ensureWcagContrast(
         ensureWcagContrast(baseDarkSoft, amoledCard, Color.White, 4.6f),
         amoledAccentBg,
@@ -277,139 +292,139 @@ fun buildPocketPalette(
     return when (surfaceMode) {
         SurfaceMode.LIGHT -> PocketPalette(
             isDark = false,
-            bgCanvas = Color(0xFFF3F5FA),
+            bgCanvas = Color(0xFFF4F4F5),
             surfaceCard = lightCard,
-            surfaceSubtle = Color(0xFFECEFF6),
-            surfaceInput = Color(0xFFF7F8FC),
-            border = Color(0xFFDDE2EE),
+            surfaceSubtle = Color(0xFFECECEF),
+            surfaceInput = Color(0xFFF7F7F8),
+            border = Color(0xFFE4E4E7),
             accent = accent,
             accentSoft = lightAccentSoft,
             accentBg = lightAccentBg,
             onAccent = onAccent,
             success = Color(0xFF047857),
-            successBg = Color(0xFFE6FAF2),
+            successBg = Color(0xFFE7F7EE),
             warning = Color(0xFF9A4D00),
-            warningBg = Color(0xFFFEF5E0),
+            warningBg = Color(0xFFFEF4E2),
             danger = Color(0xFFB91C1C),
-            dangerBg = Color(0xFFFEEAEA),
+            dangerBg = Color(0xFFFDECEC),
             infoBlue = Color(0xFF0369A1),
-            infoBlueBg = Color(0xFFE0F2FE),
+            infoBlueBg = Color(0xFFE3F1FC),
             violet = Color(0xFF6D28D9),
-            violetBg = Color(0xFFEDE9FE),
-            textPrimary = Color(0xFF0F172A),
-            textSecondary = Color(0xFF475569),
-            textMuted = Color(0xFF56657A),
-            switchOffTrack = Color(0xFFCBD5E1),
+            violetBg = Color(0xFFEEEAFE),
+            textPrimary = Color(0xFF18181B),
+            textSecondary = Color(0xFF52525B),
+            textMuted = Color(0xFF63636C),
+            switchOffTrack = Color(0xFFD4D4D8),
             switchOffThumb = Color(0xFFFFFFFF),
-            switchOffBorder = Color(0xFF94A3B8)
+            switchOffBorder = Color(0xFFA1A1AA)
         )
 
         SurfaceMode.DARK -> PocketPalette(
             isDark = true,
-            bgCanvas = Color(0xFF0A0D13),
-            surfaceCard = Color(0xFF131823),
-            surfaceSubtle = Color(0xFF1C2333),
-            surfaceInput = Color(0xFF0E121B),
-            border = Color(0xFF263044),
+            bgCanvas = Color(0xFF111113),
+            surfaceCard = Color(0xFF1A1A1E),
+            surfaceSubtle = Color(0xFF222227),
+            surfaceInput = Color(0xFF151518),
+            border = Color(0xFF26262B),
             accent = accent,
             accentSoft = darkAccentSoft,
             accentBg = darkAccentBg,
             onAccent = onAccent,
-            success = Color(0xFF10B981),
-            successBg = Color(0xFF0B2B22),
+            success = Color(0xFF22C55E),
+            successBg = Color(0xFF0E2416),
             warning = Color(0xFFF59E0B),
-            warningBg = Color(0xFF2D2009),
+            warningBg = Color(0xFF291D0B),
             danger = Color(0xFFF87171),
-            dangerBg = Color(0xFF311318),
-            infoBlue = Color(0xFF38BDF8),
-            infoBlueBg = Color(0xFF0D2738),
+            dangerBg = Color(0xFF2A1416),
+            infoBlue = Color(0xFF60A5FA),
+            infoBlueBg = Color(0xFF131D2D),
             violet = Color(0xFFA78BFA),
-            violetBg = Color(0xFF22183A),
-            textPrimary = Color(0xFFF4F6FA),
-            textSecondary = Color(0xFF9AA6BA),
-            textMuted = Color(0xFF8593AA),
-            switchOffTrack = Color(0xFF1E2636),
-            switchOffThumb = Color(0xFFD7DFEC),
-            switchOffBorder = Color(0xFF36425A)
+            violetBg = Color(0xFF1E192D),
+            textPrimary = Color(0xFFF4F4F5),
+            textSecondary = Color(0xFFA1A1AA),
+            textMuted = Color(0xFF8B8B94),
+            switchOffTrack = Color(0xFF27272C),
+            switchOffThumb = Color(0xFFD4D4D8),
+            switchOffBorder = Color(0xFF3F3F46)
         )
 
         SurfaceMode.AMOLED -> PocketPalette(
             isDark = true,
             bgCanvas = Color(0xFF000000),
-            surfaceCard = Color(0xFF0B0E14),
-            surfaceSubtle = Color(0xFF141925),
-            surfaceInput = Color(0xFF06080C),
-            border = Color(0xFF202838),
+            surfaceCard = Color(0xFF0E0E11),
+            surfaceSubtle = Color(0xFF18181C),
+            surfaceInput = Color(0xFF09090B),
+            border = Color(0xFF222227),
             accent = accent,
             accentSoft = amoledAccentSoft,
             accentBg = amoledAccentBg,
             onAccent = onAccent,
-            success = Color(0xFF10B981),
-            successBg = Color(0xFF062119),
+            success = Color(0xFF22C55E),
+            successBg = Color(0xFF091910),
             warning = Color(0xFFF59E0B),
-            warningBg = Color(0xFF261A06),
+            warningBg = Color(0xFF201607),
             danger = Color(0xFFF87171),
-            dangerBg = Color(0xFF2B0F13),
-            infoBlue = Color(0xFF38BDF8),
-            infoBlueBg = Color(0xFF082030),
+            dangerBg = Color(0xFF220F11),
+            infoBlue = Color(0xFF60A5FA),
+            infoBlueBg = Color(0xFF0D1522),
             violet = Color(0xFFA78BFA),
-            violetBg = Color(0xFF1C1330),
-            textPrimary = Color(0xFFF8FAFC),
-            textSecondary = Color(0xFF9AA6BA),
-            textMuted = Color(0xFF818FA6),
-            switchOffTrack = Color(0xFF161C29),
-            switchOffThumb = Color(0xFFD7DFEC),
-            switchOffBorder = Color(0xFF2F3A50)
+            violetBg = Color(0xFF161222),
+            textPrimary = Color(0xFFFAFAFA),
+            textSecondary = Color(0xFFA1A1AA),
+            textMuted = Color(0xFF878791),
+            switchOffTrack = Color(0xFF1D1D22),
+            switchOffThumb = Color(0xFFD4D4D8),
+            switchOffBorder = Color(0xFF34343B)
         )
     }
 }
 
 private val PocketTypography = Typography(
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 24.sp,
-        letterSpacing = (-0.35).sp
+        fontSize = 21.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.4).sp
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = (-0.2).sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.5.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
         letterSpacing = (-0.1).sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontSize = 12.5.sp,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.5.sp,
         lineHeight = 15.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.sp
     )
 )
 
@@ -520,7 +535,7 @@ fun PocketBootTheme(
  */
 fun Modifier.bounceClick(
     enabled: Boolean = true,
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.988f,
     onClick: () -> Unit
 ): Modifier = composed {
     val reducedMotion = LocalReducedMotion.current
@@ -620,10 +635,8 @@ fun PocketSectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = title.uppercase(),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.9.sp,
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
             color = PocketColors.textMuted
         )
         if (!trailing.isNullOrBlank()) {
@@ -829,8 +842,7 @@ fun PocketScreenTopBar(
     trailing: (@Composable () -> Unit)? = null
 ) {
     Surface(
-        color = PocketColors.surfaceCard,
-        border = BorderStroke(0.5.dp, PocketColors.border)
+        color = PocketColors.bgCanvas
     ) {
         Row(
             modifier = Modifier
@@ -896,34 +908,36 @@ fun PocketStickyBottomBar(
     content: @Composable () -> Unit
 ) {
     Surface(
-        color = PocketColors.surfaceCard,
-        border = BorderStroke(0.5.dp, PocketColors.border)
+        color = PocketColors.surfaceCard
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (summaryText.isNotBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (summaryIcon != null) {
-                        Icon(summaryIcon, contentDescription = null, tint = summaryTint, modifier = Modifier.size(14.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
+            PocketHairlineDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (summaryText.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (summaryIcon != null) {
+                            Icon(summaryIcon, contentDescription = null, tint = summaryTint, modifier = Modifier.size(14.dp))
+                        }
+                        Text(
+                            text = summaryText,
+                            style = PocketColors.monoStyle,
+                            color = summaryTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(
-                        text = summaryText,
-                        style = PocketColors.monoStyle,
-                        color = summaryTint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
+                content()
             }
-            content()
         }
     }
 }
@@ -940,9 +954,8 @@ fun <T> PocketSegmentedControl(
     val haptics = LocalHapticFeedback.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(11.dp),
-        color = PocketColors.surfaceInput,
-        border = BorderStroke(0.75.dp, PocketColors.border)
+        shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+        color = PocketColors.surfaceInput
     ) {
         Row(
             modifier = Modifier
@@ -955,14 +968,9 @@ fun <T> PocketSegmentedControl(
                 val isSel = opt == selected
                 val isEnabled = enabledFor(opt)
                 val segBg by animateColorAsState(
-                    targetValue = if (isSel) PocketColors.accentBg else Color.Transparent,
+                    targetValue = if (isSel) PocketColors.surfaceSubtle else Color.Transparent,
                     animationSpec = tween(180),
                     label = "segBg"
-                )
-                val segBorder by animateColorAsState(
-                    targetValue = if (isSel) PocketColors.accent else Color.Transparent,
-                    animationSpec = tween(180),
-                    label = "segBorder"
                 )
                 Surface(
                     modifier = Modifier
@@ -974,8 +982,7 @@ fun <T> PocketSegmentedControl(
                             onSelect(opt)
                         },
                     shape = RoundedCornerShape(8.dp),
-                    color = segBg,
-                    border = if (isSel) BorderStroke(1.dp, segBorder) else null
+                    color = segBg
                 ) {
                     Box(
                         modifier = Modifier
@@ -986,11 +993,11 @@ fun <T> PocketSegmentedControl(
                         Text(
                             text = labelFor(opt),
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                             textAlign = TextAlign.Center,
                             color = when {
                                 !isEnabled -> PocketColors.textMuted
-                                isSel -> PocketColors.accentSoft
+                                isSel -> PocketColors.textPrimary
                                 else -> PocketColors.textSecondary
                             },
                             maxLines = 1,
@@ -1013,7 +1020,7 @@ fun PocketGroupedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(PocketTokens.CardRadius),
         color = PocketColors.surfaceCard,
-        border = BorderStroke(0.75.dp, borderColor)
+        border = if (borderColor == PocketColors.border) null else BorderStroke(0.75.dp, borderColor)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             content()
@@ -1113,9 +1120,9 @@ fun PocketSourcePickerRow(
         modifier = Modifier
             .fillMaxWidth()
             .bounceClick(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(PocketTokens.CardRadius),
         color = PocketColors.surfaceCard,
-        border = BorderStroke(0.75.dp, if (accentBorder) PocketColors.accent.copy(alpha = 0.7f) else PocketColors.border)
+        border = if (accentBorder) BorderStroke(1.dp, PocketColors.accent.copy(alpha = 0.7f)) else null
     ) {
         Row(
             modifier = Modifier
@@ -1162,14 +1169,61 @@ fun PocketSourcePickerRow(
     }
 }
 
+/**
+ * Clean monochrome OS vector mark for drive lists and catalog rows.
+ * Color is reserved strictly for state (e.g., mounted = success green).
+ */
+@Composable
+fun PocketOsIcon(
+    osType: IsoOsType,
+    fileName: String,
+    tint: Color = PocketColors.textSecondary,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    val low = fileName.lowercase()
+    val resId: Int? = when {
+        osType == IsoOsType.WINDOWS -> R.drawable.ic_os_windows
+        osType == IsoOsType.VENTOY_IMAGE -> R.drawable.ic_os_ventoy
+        low.contains("ubuntu") || low.contains("mint") || low.contains("kubuntu") || low.contains("xubuntu") || low.contains("zorin") || low.contains("pop-os") || low.contains("pop_os") -> R.drawable.ic_os_ubuntu
+        low.contains("arch") || low.contains("manjaro") || low.contains("endeavour") || low.contains("cachy") -> R.drawable.ic_os_arch
+        low.contains("fedora") || low.contains("nobara") || low.contains("bazzite") -> R.drawable.ic_os_fedora
+        low.contains("debian") || low.contains("proxmox") || low.contains("mx-") -> R.drawable.ic_os_debian
+        else -> null
+    }
+    if (resId != null) {
+        Icon(
+            painter = painterResource(id = resId),
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+    } else {
+        val fallback = when {
+            osType == IsoOsType.COMPRESSED_IMAGE -> Icons.Rounded.FolderOpen
+            low.contains("kali") || low.contains("parrot") || low.contains("tails") || low.contains("blackarch") -> Icons.Rounded.Security
+            low.contains("gparted") || low.contains("clonezilla") || low.contains("rescue") || low.contains("hiren") || low.contains("memtest") -> Icons.Rounded.BuildCircle
+            low.contains("truenas") || low.contains("server") -> Icons.Rounded.Dns
+            osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
+            fileName.endsWith(".iso", ignoreCase = true) -> Icons.Rounded.Album
+            else -> Icons.Rounded.Storage
+        }
+        Icon(
+            imageVector = fallback,
+            contentDescription = null,
+            tint = tint,
+            modifier = modifier
+        )
+    }
+}
+
 object PocketTokens {
     val PrimaryButtonHeight = 48.dp
     val SecondaryButtonHeight = 42.dp
     val InputHeight = 52.dp
-    val HeroCardRadius = 16.dp
+    val HeroCardRadius = 14.dp
     val CardRadius = 14.dp
-    val InnerCardRadius = 12.dp
-    val ButtonRadius = 12.dp
+    val InnerCardRadius = 10.dp
+    val ButtonRadius = 10.dp
     val CompactButtonRadius = 10.dp
     val PillRadius = 999.dp
 }

@@ -1598,50 +1598,35 @@ private fun WindowsFamilyCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(PocketTokens.CardRadius))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(14.dp),
-        color = PocketColors.surfaceCard,
-        border = BorderStroke(1.dp, PocketColors.border)
+        shape = RoundedCornerShape(PocketTokens.CardRadius),
+        color = PocketColors.surfaceCard
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 15.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(PocketColors.infoBlueBg),
+                modifier = Modifier.size(28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Window,
-                    contentDescription = null,
-                    tint = PocketColors.infoBlue,
+                PocketOsIcon(
+                    osType = IsoOsType.WINDOWS,
+                    fileName = fam.title,
+                    tint = PocketColors.textSecondary,
                     modifier = Modifier.size(21.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(fam.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(fam.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    Surface(shape = RoundedCornerShape(5.dp), color = PocketColors.infoBlueBg) {
-                        Text(
-                            text = fam.badgeLabel,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PocketColors.infoBlue
-                        )
-                    }
-                    Text(fam.sizeHint, style = PocketColors.monoStyle, color = PocketColors.textMuted)
-                }
+                Text(fam.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${fam.badgeLabel} · ${fam.sizeHint}", style = PocketColors.monoStyle, color = PocketColors.textMuted)
             }
-            Icon(Icons.Rounded.ChevronRight, "Select", tint = PocketColors.textMuted, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.ChevronRight, "Select", tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -1656,49 +1641,41 @@ private fun DistroCatalogCard(
 ) {
     val versions = iso.effectiveVersions
     val anyInLibrary = versions.any { existingFileNames.contains(it.fileName.lowercase()) }
-    val catSpec = PocketSmartIcons.forCategory(iso.category)
-    val icon = catSpec.icon
-    val tint = catSpec.tint
-    val iconBg = catSpec.bg
+    val guessedType = if (iso.category.equals("Windows", true)) IsoOsType.WINDOWS else IsoOsType.LINUX
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(PocketTokens.CardRadius))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        shape = RoundedCornerShape(14.dp),
-        color = PocketColors.surfaceCard,
-        border = BorderStroke(1.dp, if (anyInLibrary) PocketColors.success.copy(alpha = 0.6f) else PocketColors.border)
+        shape = RoundedCornerShape(PocketTokens.CardRadius),
+        color = PocketColors.surfaceCard
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(if (anyInLibrary) PocketColors.successBg else iconBg),
+                modifier = Modifier.size(28.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = if (anyInLibrary) PocketColors.success else tint, modifier = Modifier.size(21.dp))
+                PocketOsIcon(
+                    osType = guessedType,
+                    fileName = iso.title,
+                    tint = if (anyInLibrary) PocketColors.success else PocketColors.textSecondary,
+                    modifier = Modifier.size(22.dp)
+                )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(iso.title, style = MaterialTheme.typography.labelLarge, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(iso.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    Surface(shape = RoundedCornerShape(5.dp), color = iconBg) {
-                        Text(iso.category, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall, color = tint)
-                    }
-                    val verNote = if (versions.size > 1) "${versions.size} versions · ${iso.sizeLabel}" else iso.sizeLabel
-                    Text(verNote, style = PocketColors.monoStyle, color = PocketColors.textMuted)
-                }
+                Text(iso.subtitle, style = MaterialTheme.typography.bodySmall, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val verNote = if (versions.size > 1) "${versions.size} versions · ${iso.sizeLabel}" else iso.sizeLabel
+                Text(verNote, style = PocketColors.monoStyle, color = PocketColors.textMuted)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (anyInLibrary) PocketStatusBadge("Saved", PocketColors.success, PocketColors.successBg)
-                Icon(Icons.Rounded.ChevronRight, "Versions", tint = PocketColors.textMuted, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.ChevronRight, "Versions", tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
             }
         }
     }

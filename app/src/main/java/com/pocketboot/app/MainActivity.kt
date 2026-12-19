@@ -739,7 +739,7 @@ fun PocketBootApp(
                 Column {
                     PocketHairlineDivider()
                     NavigationBar(
-                        containerColor = PocketColors.surfaceCard,
+                        containerColor = PocketColors.bgCanvas,
                         tonalElevation = 0.dp
                     ) {
                         NavigationBarItem(
@@ -748,9 +748,9 @@ fun PocketBootApp(
                             icon = { Icon(Icons.Rounded.Storage, contentDescription = "Drives", modifier = Modifier.size(21.dp)) },
                             label = { Text(NavTab.HOME.navLabel, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PocketColors.accentSoft,
-                                selectedTextColor = PocketColors.accentSoft,
-                                indicatorColor = PocketColors.accentBg,
+                                selectedIconColor = PocketColors.textPrimary,
+                                selectedTextColor = PocketColors.textPrimary,
+                                indicatorColor = PocketColors.surfaceSubtle,
                                 unselectedIconColor = PocketColors.textMuted,
                                 unselectedTextColor = PocketColors.textMuted
                             )
@@ -761,9 +761,9 @@ fun PocketBootApp(
                             icon = { Icon(Icons.Rounded.Download, contentDescription = "Catalog", modifier = Modifier.size(21.dp)) },
                             label = { Text(NavTab.DOWNLOAD.navLabel, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PocketColors.accentSoft,
-                                selectedTextColor = PocketColors.accentSoft,
-                                indicatorColor = PocketColors.accentBg,
+                                selectedIconColor = PocketColors.textPrimary,
+                                selectedTextColor = PocketColors.textPrimary,
+                                indicatorColor = PocketColors.surfaceSubtle,
                                 unselectedIconColor = PocketColors.textMuted,
                                 unselectedTextColor = PocketColors.textMuted
                             )
@@ -777,9 +777,9 @@ fun PocketBootApp(
                             icon = { Icon(Icons.Rounded.Settings, contentDescription = "Settings", modifier = Modifier.size(21.dp)) },
                             label = { Text(NavTab.SETTINGS.navLabel, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = PocketColors.accentSoft,
-                                selectedTextColor = PocketColors.accentSoft,
-                                indicatorColor = PocketColors.accentBg,
+                                selectedIconColor = PocketColors.textPrimary,
+                                selectedTextColor = PocketColors.textPrimary,
+                                indicatorColor = PocketColors.surfaceSubtle,
                                 unselectedIconColor = PocketColors.textMuted,
                                 unselectedTextColor = PocketColors.textMuted
                             )
