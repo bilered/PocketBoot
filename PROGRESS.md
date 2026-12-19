@@ -1,6 +1,8 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **Fixed NTriver Drive Link Generation (`NtriverCatalog.kt`):**
+  - Switched `/api/drive/generate-link` from `GET` to `PUT` (matching upstream `DriveLinkGenerator/index.jsx`) with `Content-Length: 0` and `X-Original-Referrer`, updated the WebView fallback `fetch` to `PUT`, handled `HTTP 404` & `success: false` payloads, and stopped misreporting Docusaurus SPA fallback HTML as a browser verification challenge.
 - **Completed Graphite Hardware Design System Overhaul on `dev`:**
   - **Bundled Typography & Tabular Numerals:** Added static `Inter` (Regular/Medium/SemiBold/Bold) and `JetBrains Mono` (Regular/Medium) TTFs in `app/src/main/res/font/` with `fontFeatureSettings = "tnum"` on `PocketColors.monoStyle`, plus refined `PocketTypography` scale.
   - **Warm Neutral Graphite Palette + Signal Amber Default:** Migrated `DARK` (`#111113`/`#1A1A1E`/`#222227`), `AMOLED` (`#000000`/`#0E0E11`), and `LIGHT` (`#F4F4F5`/`#FFFFFF`) away from blue-tinted slate; set Signal Amber (`#F59E0B`) as `DEFAULT_ACCENT_HEX` (with one-time `accent_migrated_v441_amber` migration from legacy untouched defaults) while keeping all user-selectable themes and WCAG 2.1 AA contrast (`≥ 5.1:1`). Synced launch window themes (`values/themes.xml` & `values-night/themes.xml`).

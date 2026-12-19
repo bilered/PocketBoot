@@ -151,6 +151,15 @@ class Wave6NtriverTest {
         assertNull(htmlChallenge.url)
         assertTrue(htmlChallenge.needsWebViewFallback)
         assertFalse(htmlChallenge.isRateLimited)
+
+        val spaFallback = NtriverCatalog.parseGenerateLinkJson("""<!doctype html><html><head><meta name=generator content="Docusaurus v3.10.1"></head></html>""")
+        assertNull(spaFallback.url)
+        assertFalse(spaFallback.needsWebViewFallback)
+        assertTrue(spaFallback.errorMessage.orEmpty().contains("web page"))
+
+        val apiErr = NtriverCatalog.parseGenerateLinkJson("""{"success":false,"error":"File not found"}""")
+        assertNull(apiErr.url)
+        assertEquals("File not found", apiErr.errorMessage)
     }
 
     @Test

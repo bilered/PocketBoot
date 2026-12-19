@@ -555,11 +555,17 @@ object NtriverCatalog {
         return low.contains("cf-browser-verification") || low.contains("_cf_chl_opt")
     }
 
-    private fun httpGet(urlStr: String, acceptJson: Boolean = false, referer: String? = null): Pair<Int, String> {
+    private fun httpGet(
+        urlStr: String,
+        acceptJson: Boolean = false,
+        referer: String? = null,
+        method: String = "GET",
+        extraHeaders: Map<String, String> = emptyMap()
+    ): Pair<Int, String> {
         val url = URL(urlStr)
         require(url.protocol.equals("https", ignoreCase = true)) { "HTTPS is required for catalog requests." }
         val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
+            requestMethod = method
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
@@ -567,8 +573,16 @@ object NtriverCatalog {
             setRequestProperty("Accept", if (acceptJson) "application/json, text/plain, */*" else "text/html, text/plain, */*")
             setRequestProperty("Accept-Language", "en-US,en;q=0.9")
             if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
+            extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
+            if (method.equals("PUT", ignoreCase = true)) {
+                doOutput = true
+                setFixedLengthStreamingMode(0)
+            }
         }
         return try {
+            if (method.equals("PUT", ignoreCase = true)) {
+                conn.outputStream.close()
+            }
             val code = conn.responseCode
             require(conn.url.protocol.equals("https", ignoreCase = true)) { "Rejected redirect to non-HTTPS URL." }
             val stream = if (code in 200..399) conn.inputStream else conn.errorStream
@@ -1318,7 +1332,7 @@ object NtriverCatalog {
     }
 
     /**
-     * Pure-JVM parser for `GET https://ntriver.org/api/drive/generate-link?filename=...` JSON response.
+     * Pure-JVM parser for `PUT https://ntriver.org/api/drive/generate-link?filename=...` JSON response.
      * Strictly enforces HTTPS scheme on the resolved URL.
      */
     fun parseGenerateLinkJson(body: String): NtriverResolveResult {
@@ -1328,14 +1342,26 @@ object NtriverCatalog {
         }
         val low = trimmed.lowercase(Locale.US)
         if (low.startsWith("<!doctype") || low.startsWith("<html") || low.contains("cf-browser-verification")) {
+            val looksLikeSpaFallback = low.contains("docusaurus") && !low.contains("cf-browser-verification") && !low.contains("just a moment")
             return NtriverResolveResult(
-                errorMessage = "NTriver Drive is currently behind a browser verification challenge. Tap Retry or try another network.",
-                needsWebViewFallback = true
+                errorMessage = if (looksLikeSpaFallback) {
+                    "NTriver Drive returned a web page instead of a download link (API endpoint may have changed). Tap Retry or try MS CDN."
+                } else {
+                    "NTriver Drive is currently behind a browser verification challenge. Tap Retry or try another network."
+                },
+                needsWebViewFallback = !looksLikeSpaFallback
             )
         }
         return runCatching {
             val obj = JSONObject(trimmed)
             val errMsg = obj.optString("error", "").ifBlank { obj.optString("message", "") }.trim()
+            if (obj.has("success") && !obj.optBoolean("success", true)) {
+                val rateLimited = errMsg.contains("rate", true) || errMsg.contains("limit", true) || errMsg.contains("many", true)
+                return@runCatching NtriverResolveResult(
+                    errorMessage = errMsg.ifBlank { "Archive did not return a download link for this file." },
+                    isRateLimited = rateLimited
+                )
+            }
             val rawUrl = obj.optString("url", "")
                 .ifBlank { obj.optJSONObject("data")?.optString("url", "").orEmpty() }
                 .ifBlank { obj.optString("downloadUrl", "") }
@@ -1842,7 +1868,14 @@ object NtriverCatalog {
                                               setTimeout(function(){ run(attempt + 1); }, 1500);
                                               return;
                                             }
-                                            fetch(${JSONObject.quote(apiPath)}, {credentials:'include', headers:{'Accept':'application/json'}})
+                                            fetch(${JSONObject.quote(apiPath)}, {
+                                              method: 'PUT',
+                                              credentials: 'include',
+                                              headers: {
+                                                'Accept': 'application/json',
+                                                'X-Original-Referrer': ${JSONObject.quote(INDEX_PAGE_URL)}
+                                              }
+                                            })
                                               .then(function(r){ return r.text(); })
                                               .then(function(t){
                                                 var s = (t || '').trim();
@@ -1900,8 +1933,17 @@ object NtriverCatalog {
         val enc = encodeUrlQueryParam(driveFile)
         val apiUrl = "$GENERATE_LINK_API?filename=$enc"
         val directRes = try {
-            val (code, body) = httpGet(apiUrl, acceptJson = true, referer = "$SITE_ORIGIN/drive?$enc")
+            val (code, body) = httpGet(
+                urlStr = apiUrl,
+                acceptJson = true,
+                referer = "$SITE_ORIGIN/drive?$enc",
+                method = "PUT",
+                extraHeaders = mapOf("X-Original-Referrer" to INDEX_PAGE_URL)
+            )
             when {
+                code == 404 -> NtriverResolveResult(
+                    errorMessage = "This ISO is no longer available on NTriver Drive (HTTP 404). Monthly ISOs rotate each month — tap Refresh or try MS CDN."
+                )
                 code == 429 -> NtriverResolveResult(
                     isRateLimited = true,
                     errorMessage = "NTriver Drive is temporarily rate-limiting requests (HTTP 429). Wait a moment or switch networks and retry."
