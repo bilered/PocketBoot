@@ -17,3 +17,7 @@
 *.aab
 keystore.properties
 signing.properties
+
+# Python bytecode
+__pycache__/
+*.pyc
