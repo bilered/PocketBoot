@@ -1611,14 +1611,13 @@ private fun WindowsFamilyCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center
             ) {
                 PocketOsIcon(
                     osType = IsoOsType.WINDOWS,
                     fileName = fam.title,
-                    tint = PocketColors.textSecondary,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(25.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1657,14 +1656,13 @@ private fun DistroCatalogCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center
             ) {
                 PocketOsIcon(
                     osType = guessedType,
                     fileName = iso.title,
-                    tint = if (anyInLibrary) PocketColors.success else PocketColors.textSecondary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(25.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

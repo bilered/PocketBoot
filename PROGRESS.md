@@ -1,6 +1,9 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **Colored Official OS Brand Icons + Standout `Mount` CTA on `dev`:**
+  - Upgraded 21 `res/drawable/ic_os_*.xml` drawables to official colored brand marks (`simple-icons`: Windows, Ubuntu, Pop!_OS, Mint, Debian, Fedora, Arch, openSUSE, NixOS, Proxmox, Alpine, Kali, Tails, Linux, Manjaro, Zorin, EndeavourOS, Gentoo, Rocky, Parrot + colored Ventoy stack) rendered with `tint = Color.Unspecified` in `PocketOsIcon`, plus color-coded rescue/utility icons (`Memtest86+`, `GParted`, `Clonezilla`, `Rescuezilla`, `SystemRescue`, `ShredOS`, `netboot.xyz`).
+  - Made the `Mount` button on drive cards a bold solid Signal Amber pill (`PocketColors.accent` + `onAccent` text) and gave `Extract` a distinct bordered `infoBlue` pill (`HomeScreen.kt`).
 - **Completed 5-Screen Distinction Polish Pass on `dev`:**
   - Simplified `Drives` top bar (removed duplicate USB box & `Ready` pill), kept the 4 colorful bordered Quick Action tiles intact, flattened `free` storage to calm muted mono text, and mapped `memtest` → `Memory` and `.img` → `SdStorage` (`Theme.kt`, `MainActivity.kt`, `HomeScreen.kt`).
   - Grouped `FileInfoBottomSheet` tool actions inside one subtly bordered card without decorative green badges, flattened `Verify SHA-256` / `Rename` / `Hide` to tonal buttons (`MountAndInfoSheets.kt`).

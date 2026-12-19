@@ -1171,48 +1171,69 @@ fun PocketSourcePickerRow(
 }
 
 /**
- * Clean monochrome OS vector mark for drive lists and catalog rows.
- * Color is reserved strictly for state (e.g., mounted = success green).
+ * Official brand vector mark with original brand colors for every distro.
+ * Passes Color.Unspecified so embedded SVG fillColor values render authentically.
  */
 @Composable
 fun PocketOsIcon(
     osType: IsoOsType,
     fileName: String,
-    tint: Color = PocketColors.textSecondary,
-    modifier: Modifier = Modifier.size(22.dp)
+    tint: Color = Color.Unspecified,
+    modifier: Modifier = Modifier.size(24.dp)
 ) {
     val low = fileName.lowercase()
     val resId: Int? = when {
         osType == IsoOsType.WINDOWS -> R.drawable.ic_os_windows
         osType == IsoOsType.VENTOY_IMAGE -> R.drawable.ic_os_ventoy
-        low.contains("ubuntu") || low.contains("mint") || low.contains("kubuntu") || low.contains("xubuntu") || low.contains("zorin") || low.contains("pop-os") || low.contains("pop_os") -> R.drawable.ic_os_ubuntu
-        low.contains("arch") || low.contains("manjaro") || low.contains("endeavour") || low.contains("cachy") -> R.drawable.ic_os_arch
+        low.contains("pop!_os") || low.contains("pop-os") || low.contains("pop_os") || low.contains("popos") -> R.drawable.ic_os_popos
+        low.contains("mint") -> R.drawable.ic_os_mint
+        low.contains("ubuntu") || low.contains("kubuntu") || low.contains("xubuntu") || low.contains("lubuntu") -> R.drawable.ic_os_ubuntu
+        low.contains("zorin") -> R.drawable.ic_os_zorin
+        low.contains("proxmox") -> R.drawable.ic_os_proxmox
+        low.contains("debian") || low.contains("mx-") -> R.drawable.ic_os_debian
         low.contains("fedora") || low.contains("nobara") || low.contains("bazzite") -> R.drawable.ic_os_fedora
-        low.contains("debian") || low.contains("proxmox") || low.contains("mx-") -> R.drawable.ic_os_debian
+        low.contains("manjaro") -> R.drawable.ic_os_manjaro
+        low.contains("endeavour") -> R.drawable.ic_os_endeavour
+        low.contains("arch") && !low.contains("blackarch") -> R.drawable.ic_os_arch
+        low.contains("opensuse") || low.contains("suse") -> R.drawable.ic_os_opensuse
+        low.contains("nixos") || low.contains("nixos-") -> R.drawable.ic_os_nixos
+        low.contains("alpine") -> R.drawable.ic_os_alpine
+        low.contains("kali") -> R.drawable.ic_os_kali
+        low.contains("parrot") -> R.drawable.ic_os_parrot
+        low.contains("tails") -> R.drawable.ic_os_tails
+        low.contains("gentoo") -> R.drawable.ic_os_gentoo
+        low.contains("rocky") -> R.drawable.ic_os_rocky
+        low.contains("tiny core") || low.contains("tinycore") || low.contains("corepure") -> R.drawable.ic_os_linux
         else -> null
     }
     if (resId != null) {
         Icon(
             painter = painterResource(id = resId),
             contentDescription = null,
-            tint = tint,
+            tint = Color.Unspecified,
             modifier = modifier
         )
     } else {
-        val fallback = when {
-            osType == IsoOsType.COMPRESSED_IMAGE -> Icons.Rounded.FolderOpen
-            low.contains("kali") || low.contains("parrot") || low.contains("tails") || low.contains("blackarch") -> Icons.Rounded.Security
-            low.contains("memtest") -> Icons.Rounded.Memory
-            low.contains("gparted") || low.contains("clonezilla") || low.contains("rescue") || low.contains("hiren") -> Icons.Rounded.BuildCircle
-            low.contains("truenas") || low.contains("server") -> Icons.Rounded.Dns
-            osType == IsoOsType.LINUX -> Icons.Rounded.Terminal
-            fileName.endsWith(".iso", ignoreCase = true) -> Icons.Rounded.Album
-            else -> Icons.Rounded.SdStorage
+        val (fallback, fallbackTint) = when {
+            osType == IsoOsType.COMPRESSED_IMAGE -> Icons.Rounded.FolderOpen to Color(0xFF38BDF8)
+            low.contains("memtest") -> Icons.Rounded.Memory to Color(0xFF22C55E)
+            low.contains("gparted") -> Icons.Rounded.BuildCircle to Color(0xFFF59E0B)
+            low.contains("clonezilla") -> Icons.Rounded.BuildCircle to Color(0xFF14B8A6)
+            low.contains("rescuezilla") -> Icons.Rounded.BuildCircle to Color(0xFF38BDF8)
+            low.contains("systemrescue") || low.contains("sysrescue") -> Icons.Rounded.BuildCircle to Color(0xFF60A5FA)
+            low.contains("shredos") || low.contains("nwipe") -> Icons.Rounded.Security to Color(0xFFF87171)
+            low.contains("netboot") || low.contains("ipxe") -> Icons.Rounded.Dns to Color(0xFF38BDF8)
+            low.contains("hiren") -> Icons.Rounded.BuildCircle to Color(0xFFF59E0B)
+            low.contains("blackarch") -> Icons.Rounded.Security to Color(0xFFEF4444)
+            low.contains("truenas") || low.contains("server") -> Icons.Rounded.Dns to Color(0xFF38BDF8)
+            osType == IsoOsType.LINUX -> Icons.Rounded.Terminal to Color(0xFFFCC624)
+            fileName.endsWith(".iso", ignoreCase = true) -> Icons.Rounded.Album to PocketColors.infoBlue
+            else -> Icons.Rounded.SdStorage to PocketColors.textSecondary
         }
         Icon(
             imageVector = fallback,
             contentDescription = null,
-            tint = tint,
+            tint = if (tint != Color.Unspecified) tint else fallbackTint,
             modifier = modifier
         )
     }

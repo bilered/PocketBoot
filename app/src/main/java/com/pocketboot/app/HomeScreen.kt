@@ -762,14 +762,13 @@ internal fun HomeScreen(
                                     )
                                 } else {
                                     Box(
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(32.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         PocketOsIcon(
                                             osType = osType,
                                             fileName = img.name,
-                                            tint = if (isActive) PocketColors.success else PocketColors.textSecondary,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(26.dp)
                                         )
                                     }
                                 }
@@ -834,38 +833,47 @@ internal fun HomeScreen(
                                             onOpenDecompress(img)
                                         },
                                         shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                                        color = PocketColors.surfaceSubtle
+                                        color = if (!busy && status.hasRoot) PocketColors.infoBlueBg else PocketColors.surfaceSubtle,
+                                        border = if (!busy && status.hasRoot) BorderStroke(1.dp, PocketColors.infoBlue.copy(alpha = 0.65f)) else null
                                     ) {
                                         Text(
                                             text = "Extract",
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (!busy && status.hasRoot) PocketColors.textPrimary else PocketColors.textMuted
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (!busy && status.hasRoot) PocketColors.infoBlue else PocketColors.textMuted
                                         )
                                     }
                                 } else {
                                     val savedMode = rememberedModes[img.path]?.let { mName ->
                                         runCatching { MountMode.valueOf(mName) }.getOrNull()?.takeIf { it != MountMode.AUTO }
                                     }
+                                    val mountReady = !busy && status.hasRoot
                                     Surface(
-                                        modifier = Modifier.bounceClick(enabled = !busy && status.hasRoot) {
+                                        modifier = Modifier.bounceClick(enabled = mountReady) {
                                             if (savedMode != null) onQuickMount(img, savedMode) else onRequestMount(img)
                                         },
                                         shape = RoundedCornerShape(PocketTokens.ButtonRadius),
-                                        color = Color.Transparent
+                                        color = if (mountReady) PocketColors.accent else PocketColors.surfaceSubtle
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            modifier = Modifier.padding(horizontal = if (savedMode != null) 12.dp else 15.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             if (savedMode != null) {
-                                                Icon(Icons.Rounded.Bolt, "Quick Mount", tint = if (!busy && status.hasRoot) PocketColors.accentSoft else PocketColors.textMuted, modifier = Modifier.size(13.dp))
+                                                Icon(
+                                                    Icons.Rounded.Bolt,
+                                                    "Quick Mount",
+                                                    tint = if (mountReady) PocketColors.onAccent else PocketColors.textMuted,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
                                             }
                                             Text(
                                                 "Mount",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (!busy && status.hasRoot) PocketColors.textPrimary else PocketColors.textMuted
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (mountReady) PocketColors.onAccent else PocketColors.textMuted
                                             )
                                         }
                                     }
