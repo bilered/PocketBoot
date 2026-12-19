@@ -1760,6 +1760,34 @@ private fun DownloadInspectorBottomSheet(
                         InspectorMetricCell("Connections", "${dl.activeThreads} active · ${if (dl.supportsRange) "Resumable" else "Single Stream"}", Modifier.weight(1f))
                         InspectorMetricCell("Server", dl.finalHost.ifBlank { "Direct HTTPS" }, Modifier.weight(1f))
                     }
+                    PocketHairlineDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Source URL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PocketColors.textMuted
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .bounceClick(onClick = onCopyUrl),
+                            shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                            color = PocketColors.surfaceSubtle
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Rounded.ContentCopy, null, tint = PocketColors.textSecondary, modifier = Modifier.size(14.dp))
+                                Text("Copy URL", style = MaterialTheme.typography.labelSmall, color = PocketColors.textPrimary)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1772,20 +1800,15 @@ private fun DownloadInspectorBottomSheet(
 
             PocketGroupedCard {
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Destination", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
-                            Text(
-                                if (dl.targetMultiBootPath.isNotBlank()) "Multi-Boot: ${dl.targetMultiBootPath.substringAfterLast('/')}" else UsbGadgetEngine.friendlyFolderName(dl.targetDir),
-                                style = PocketColors.monoStyle,
-                                color = PocketColors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        IconButton(onClick = onCopyUrl, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Rounded.ContentCopy, "Copy URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
-                        }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Destination", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                        Text(
+                            if (dl.targetMultiBootPath.isNotBlank()) "Multi-Boot: ${dl.targetMultiBootPath.substringAfterLast('/')}" else UsbGadgetEngine.friendlyFolderName(dl.targetDir),
+                            style = PocketColors.monoStyle,
+                            color = PocketColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (dl.expectedSha256.length == 64) {
                         PocketHairlineDivider()
