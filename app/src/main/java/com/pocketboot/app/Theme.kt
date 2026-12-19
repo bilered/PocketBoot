@@ -1390,18 +1390,18 @@ fun FeatureInfoBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("WHAT IT DOES", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
+                        Text("What it does", style = MaterialTheme.typography.labelSmall, color = PocketColors.accentSoft)
                         Text(info.whatItDoes, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     }
                     PocketHairlineDivider()
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("WHEN TO USE IT", style = MaterialTheme.typography.labelSmall, color = PocketColors.infoBlue)
+                        Text("When to use it", style = MaterialTheme.typography.labelSmall, color = PocketColors.infoBlue)
                         Text(info.whenToUse, style = MaterialTheme.typography.bodySmall, color = PocketColors.textPrimary)
                     }
                     if (info.notes.isNotBlank()) {
                         PocketHairlineDivider()
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("NOTES", style = MaterialTheme.typography.labelSmall, color = PocketColors.warning)
+                            Text("Notes", style = MaterialTheme.typography.labelSmall, color = PocketColors.warning)
                             Text(info.notes, style = MaterialTheme.typography.bodySmall, color = PocketColors.textSecondary)
                         }
                     }

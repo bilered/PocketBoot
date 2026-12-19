@@ -555,7 +555,7 @@ fun WindowsDownloadSheet(
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("BUILD & DATE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                Text("Build & date", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                                                 Text(buildAndDate, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
@@ -570,7 +570,7 @@ fun WindowsDownloadSheet(
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.VerifiedUser, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("SOURCE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                Text("Source", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                                                 Text(
                                                     if (isStatic) "MS Static" else "NTriver",
                                                     style = PocketColors.monoStyle,
@@ -844,7 +844,7 @@ fun WindowsDownloadSheet(
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.Tag, null, tint = PocketColors.infoBlue, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("EDITION ID", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                Text("Edition ID", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                                                 val badgeArch = if (rel.osFamily == "win10" || rel.osFamily == "win81") directWin10Arch else if (rel.isArm64Only) "ARM64" else "x64"
                                                 Text("#${rel.editionId} · $badgeArch", style = PocketColors.monoStyle, color = PocketColors.textPrimary)
                                             }
@@ -859,7 +859,7 @@ fun WindowsDownloadSheet(
                                         Row(modifier = Modifier.padding(11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Icon(Icons.Rounded.CalendarMonth, null, tint = PocketColors.success, modifier = Modifier.size(18.dp))
                                             Column {
-                                                Text("RELEASE", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+                                                Text("Release", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                                                 Text(rel.releaseLabel, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                             }
                                         }

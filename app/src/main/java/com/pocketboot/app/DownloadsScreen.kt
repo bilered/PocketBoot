@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
@@ -114,6 +115,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -236,10 +238,10 @@ fun DownloadsScreen(
         ) {
             val headerSub = when {
                 turboState != null -> turboState?.statusText.orEmpty().ifBlank { "Active transfer" }
+                queuedDownloads.isNotEmpty() -> "${queuedDownloads.size} queued"
                 pendingResumables.isNotEmpty() -> "${pendingResumables.size} paused · Resumable"
-                lastCompletion != null -> "Last download ready"
-                freeBytes > 0L -> "${UsbGadgetEngine.friendlyFolderName(defaultDir)} · ${UsbGadgetEngine.formatBytes(freeBytes)} free"
-                else -> "Direct URL & Transfers"
+                lastCompletion != null -> "Last download complete"
+                else -> "Queue & direct links"
             }
             PocketScreenTopBar(
                 title = "Transfers",
@@ -754,13 +756,13 @@ fun DownloadsScreen(
                     }
                 }
 
-                // 4. Direct URL & Destination Card
+                // 4. Direct URL & Destination
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PocketSectionHeader("Direct URL & Destination")
+                    PocketSectionHeader("Direct link")
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(PocketTokens.CardRadius),
                         color = PocketColors.surfaceCard,
-                        border = BorderStroke(0.75.dp, PocketColors.border)
+                        border = BorderStroke(0.5.dp, PocketColors.border)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -774,8 +776,8 @@ fun DownloadsScreen(
                                 OutlinedTextField(
                                     value = customUrl,
                                     onValueChange = { customUrl = it },
-                                    placeholder = { Text("Paste .iso or .img URL...", fontSize = 13.sp, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    leadingIcon = { Icon(Icons.Rounded.Link, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp)) },
+                                    placeholder = { Text("Paste .iso or .img URL...", style = MaterialTheme.typography.bodyMedium, color = PocketColors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    leadingIcon = { Icon(Icons.Rounded.Link, null, tint = PocketColors.textSecondary, modifier = Modifier.size(18.dp)) },
                                     trailingIcon = {
                                         if (customUrl.isNotEmpty()) {
                                             IconButton(onClick = { customUrl = "" }) {
@@ -789,7 +791,7 @@ fun DownloadsScreen(
                                                     if (clipText.isNotBlank()) customUrl = clipText.trim() else onMessage("Clipboard is empty.", false)
                                                 }
                                             ) {
-                                                Icon(Icons.Rounded.ContentPaste, "Paste URL", tint = PocketColors.accentSoft, modifier = Modifier.size(17.dp))
+                                                Icon(Icons.Rounded.ContentPaste, "Paste URL", tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp))
                                             }
                                         }
                                     },
@@ -820,14 +822,8 @@ fun DownloadsScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(52.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            when {
-                                                !canSubmitUrl -> PocketColors.surfaceSubtle
-                                                turboActive -> PocketColors.infoBlue
-                                                else -> PocketColors.accent
-                                            }
-                                        )
+                                        .clip(RoundedCornerShape(PocketTokens.ButtonRadius))
+                                        .background(if (canSubmitUrl) PocketColors.accent else PocketColors.surfaceSubtle)
                                         .bounceClick(enabled = canSubmitUrl) {
                                             val guessedName = Uri.parse(trimmedCustomUrl).lastPathSegment
                                                 ?.takeIf { it.contains('.') } ?: "custom-image.iso"
@@ -850,53 +846,64 @@ fun DownloadsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PocketColors.danger
                                 )
+                            } else if (turboActive) {
+                                Text(
+                                    "New links are added to the queue automatically.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PocketColors.textMuted
+                                )
                             }
+                        }
+                    }
 
+                    PocketSectionHeader("Destination", modifier = Modifier.padding(top = 6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(PocketTokens.CardRadius),
+                        color = PocketColors.surfaceCard,
+                        border = BorderStroke(0.5.dp, PocketColors.border)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Box(modifier = Modifier.fillMaxWidth()) {
                                 val isDirectMb = activeMultiBootTarget != null
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().bounceClick { folderMenuExpanded = true },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isDirectMb) PocketColors.violetBg else PocketColors.surfaceInput,
-                                    border = BorderStroke(
-                                        0.75.dp,
-                                        when {
-                                            folderMenuExpanded -> PocketColors.accent
-                                            isDirectMb -> PocketColors.violet.copy(alpha = 0.7f)
-                                            else -> PocketColors.border
-                                        }
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .bounceClick { folderMenuExpanded = true }
+                                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = if (isDirectMb) Icons.Rounded.Layers else Icons.Rounded.Storage,
-                                            contentDescription = null,
-                                            tint = if (isDirectMb) PocketColors.violet else PocketColors.accentSoft,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                    Icon(
+                                        imageVector = if (isDirectMb) Icons.Rounded.Layers else Icons.Rounded.FolderOpen,
+                                        contentDescription = null,
+                                        tint = if (isDirectMb) PocketColors.violet else PocketColors.accentSoft,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text(
-                                            text = activeMultiBootTarget?.let { "Directly into ${it.name}" }
-                                                ?: "Save to: ${UsbGadgetEngine.friendlyFolderName(defaultDir)}",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            text = activeMultiBootTarget?.name ?: UsbGadgetEngine.friendlyFolderName(defaultDir),
+                                            style = MaterialTheme.typography.labelLarge,
                                             color = PocketColors.textPrimary,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        if (!isDirectMb && freeBytes > 0L) {
-                                            Text(
-                                                text = "${UsbGadgetEngine.formatBytes(freeBytes)} free",
-                                                style = PocketColors.monoStyle,
-                                                color = PocketColors.success,
-                                                maxLines = 1
-                                            )
-                                        }
-                                        Icon(Icons.Rounded.ExpandMore, "Select destination", tint = PocketColors.textSecondary, modifier = Modifier.size(17.dp))
+                                        Text(
+                                            text = if (isDirectMb) "Auto-add to Multi-Boot drive" else defaultDir.replaceFirst("/data/media/0", "/sdcard"),
+                                            style = if (isDirectMb) MaterialTheme.typography.bodySmall else PocketColors.monoStyle,
+                                            color = PocketColors.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
+                                    if (!isDirectMb && freeBytes > 0L) {
+                                        Text(
+                                            text = "${UsbGadgetEngine.formatBytes(freeBytes)} free",
+                                            style = PocketColors.monoStyle,
+                                            color = PocketColors.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Icon(Icons.Rounded.ExpandMore, "Select destination", tint = PocketColors.textMuted, modifier = Modifier.size(18.dp))
                                 }
 
                                 DropdownMenu(
@@ -985,7 +992,7 @@ fun DownloadsScreen(
 
                                     PocketHairlineDivider()
                                     DropdownMenuItem(
-                                        text = { Text("Add New Folder...", style = MaterialTheme.typography.labelLarge, color = PocketColors.accentSoft) },
+                                        text = { Text("Add new folder…", style = MaterialTheme.typography.labelLarge, color = PocketColors.accentSoft) },
                                         leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, tint = PocketColors.accentSoft, modifier = Modifier.size(18.dp)) },
                                         onClick = {
                                             folderMenuExpanded = false
@@ -997,13 +1004,13 @@ fun DownloadsScreen(
 
                             PocketHairlineDivider()
                             PocketToggleRow(
-                                title = "Auto-mount downloaded ISO/IMG",
+                                title = "Auto-mount when complete",
                                 checked = autoMountAfterDownload,
                                 onCheckedChange = {
                                     onAutoMountChanged(it)
                                     FastIsoDownloader.updateAutoMount(it)
                                 },
-                                padding = androidx.compose.foundation.layout.PaddingValues(vertical = 2.dp)
+                                padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -1017,19 +1024,56 @@ fun DownloadsScreen(
                         color = PocketColors.surfaceCard
                     ) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Rounded.Download, null, tint = PocketColors.textMuted, modifier = Modifier.size(28.dp))
-                            Text("No active transfers", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
-                            Text(
-                                "Paste a direct ISO/IMG URL above or choose an image from the Catalog.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = PocketColors.textMuted
-                            )
-                            TextButton(onClick = onBrowseCatalog) {
-                                Text("Open Catalog", color = PocketColors.accentSoft, fontWeight = FontWeight.Medium)
+                            Box(
+                                modifier = Modifier.size(52.dp).clip(CircleShape).background(PocketColors.surfaceSubtle),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Download, null, tint = PocketColors.textSecondary, modifier = Modifier.size(24.dp))
+                            }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("Ready to transfer", style = MaterialTheme.typography.titleMedium, color = PocketColors.textPrimary)
+                                Text(
+                                    "Paste a direct ISO or IMG link above, or browse verified images in the Catalog.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PocketColors.textMuted,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Button(
+                                onClick = onBrowseCatalog,
+                                modifier = Modifier.height(42.dp),
+                                shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PocketColors.surfaceSubtle,
+                                    contentColor = PocketColors.accentSoft
+                                )
+                            ) {
+                                Text("Open Catalog", fontWeight = FontWeight.SemiBold)
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf("${settings.downloadConnections}x chunks", "Resumable", "SHA-256").forEach { tag ->
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = PocketColors.surfaceInput
+                                    ) {
+                                        Text(
+                                            text = tag,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            style = PocketColors.monoStyle,
+                                            color = PocketColors.textMuted
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1056,8 +1100,8 @@ fun DownloadsScreen(
             ) {
                 PocketSheetHeader(
                     icon = Icons.Rounded.Bolt,
-                    tint = PocketColors.warning,
-                    iconBg = PocketColors.warningBg,
+                    tint = PocketColors.textPrimary,
+                    iconBg = PocketColors.surfaceSubtle,
                     title = "Transfer Settings",
                     subtitle = "Connections, bandwidth cap & network resilience"
                 )
@@ -1686,16 +1730,17 @@ private fun DownloadInspectorBottomSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = dl.title,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 17.sp,
                     color = PocketColors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = if (dl.totalBytes > 0L) "${dl.fileName} · ${(dl.progress * 100).toInt()}%" else dl.fileName,
+                    text = dl.fileName,
                     style = PocketColors.monoStyle,
                     color = PocketColors.textMuted,
                     maxLines = 1,
@@ -1704,41 +1749,63 @@ private fun DownloadInspectorBottomSheet(
             }
 
             if (dl.totalBytes > 0L) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PocketSectionHeader(
-                        title = "Overall Progress",
-                        trailing = "${(dl.progress * 100).toInt()}% · ${dl.chunks.count { it.status == "Done" }}/${dl.chunks.size.coerceAtLeast(1)} chunks"
-                    )
-                    SolidDownloadProgressBar(progress = animatedInspectorProgress, heightDp = 10)
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (dl.isPaused) "Paused" else "Downloading",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = PocketColors.textSecondary
+                        )
+                        Text(
+                            text = "${(dl.progress * 100).toInt()}% · ${dl.chunks.count { it.status == "Done" }}/${dl.chunks.size.coerceAtLeast(1)} chunks",
+                            style = PocketColors.monoStyle,
+                            color = PocketColors.textMuted
+                        )
+                    }
+                    SolidDownloadProgressBar(progress = animatedInspectorProgress, heightDp = 8)
                 }
             }
 
             if (dl.speedHistory.size >= 2) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = PocketColors.surfaceInput,
-                    border = BorderStroke(0.5.dp, PocketColors.border)
+                    shape = RoundedCornerShape(PocketTokens.CardRadius),
+                    color = PocketColors.surfaceInput
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("LIVE SPEED", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
                             Text(
-                                "${FastIsoDownloader.formatSpeed(dl.speedBytesPerSec)} · Peak ${FastIsoDownloader.formatSpeed(dl.peakSpeedBytesPerSec)}",
+                                text = FastIsoDownloader.formatSpeed(dl.speedBytesPerSec),
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 20.sp,
+                                color = PocketColors.accentSoft,
+                                style = PocketColors.monoStyle
+                            )
+                            Text(
+                                text = "Peak ${FastIsoDownloader.formatSpeed(dl.peakSpeedBytesPerSec)}",
                                 style = PocketColors.monoStyle,
-                                color = PocketColors.accentSoft
+                                color = PocketColors.textMuted
                             )
                         }
                         SpeedSparklineChart(
                             samples = dl.speedHistory,
-                            modifier = Modifier.fillMaxWidth().height(54.dp)
+                            modifier = Modifier.fillMaxWidth().height(64.dp)
                         )
                     }
                 }
             }
 
             PocketGroupedCard {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         InspectorMetricCell(
                             "Downloaded",
                             if (dl.totalBytes > 0L) "${UsbGadgetEngine.formatBytes(dl.downloadedBytes)} / ${UsbGadgetEngine.formatBytes(dl.totalBytes)}" else UsbGadgetEngine.formatBytes(dl.downloadedBytes),
@@ -1751,13 +1818,13 @@ private fun DownloadInspectorBottomSheet(
                         )
                     }
                     PocketHairlineDivider()
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InspectorMetricCell("Avg Speed", FastIsoDownloader.formatSpeed(dl.avgSpeedBytesPerSec), Modifier.weight(1f))
-                        InspectorMetricCell("Elapsed / ETA", "$elapsedText · ${FastIsoDownloader.formatEta(dl.etaSeconds)}", Modifier.weight(1f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InspectorMetricCell("Avg speed", FastIsoDownloader.formatSpeed(dl.avgSpeedBytesPerSec), Modifier.weight(1f))
+                        InspectorMetricCell("Elapsed · ETA", "$elapsedText · ${FastIsoDownloader.formatEta(dl.etaSeconds)}", Modifier.weight(1f))
                     }
                     PocketHairlineDivider()
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        InspectorMetricCell("Connections", "${dl.activeThreads} active · ${if (dl.supportsRange) "Resumable" else "Single Stream"}", Modifier.weight(1f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        InspectorMetricCell("Connections", "${dl.activeThreads} active · ${if (dl.supportsRange) "Resumable" else "Single stream"}", Modifier.weight(1f))
                         InspectorMetricCell("Server", dl.finalHost.ifBlank { "Direct HTTPS" }, Modifier.weight(1f))
                     }
                     PocketHairlineDivider()
@@ -1799,20 +1866,39 @@ private fun DownloadInspectorBottomSheet(
             }
 
             PocketGroupedCard {
-                Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Destination", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
-                        Text(
-                            if (dl.targetMultiBootPath.isNotBlank()) "Multi-Boot: ${dl.targetMultiBootPath.substringAfterLast('/')}" else UsbGadgetEngine.friendlyFolderName(dl.targetDir),
-                            style = PocketColors.monoStyle,
-                            color = PocketColors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (dl.targetMultiBootPath.isNotBlank()) Icons.Rounded.Layers else Icons.Rounded.FolderOpen,
+                            contentDescription = null,
+                            tint = PocketColors.textSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Destination", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                            Text(
+                                if (dl.targetMultiBootPath.isNotBlank()) "Multi-Boot: ${dl.targetMultiBootPath.substringAfterLast('/')}" else UsbGadgetEngine.friendlyFolderName(dl.targetDir),
+                                style = PocketColors.monoStyle,
+                                color = PocketColors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     if (dl.expectedSha256.length == 64) {
                         PocketHairlineDivider()
-                        Text("Expected SHA-256: ${dl.expectedSha256.take(18)}…${dl.expectedSha256.takeLast(8)}", style = PocketColors.monoStyle, color = PocketColors.success)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("SHA-256 auto-verify", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
+                            Text(
+                                "${dl.expectedSha256.take(20)}…${dl.expectedSha256.takeLast(8)}",
+                                style = PocketColors.monoStyle,
+                                color = PocketColors.success
+                            )
+                        }
                     }
                 }
             }
@@ -1839,15 +1925,18 @@ private fun DownloadInspectorBottomSheet(
                 }
             }
             if (dl.refreshSourceKey.isNotBlank()) {
-                OutlinedButton(
+                Button(
                     onClick = onRefreshLink,
                     modifier = Modifier.height(44.dp),
-                    shape = RoundedCornerShape(11.dp),
-                    border = BorderStroke(0.75.dp, PocketColors.infoBlue)
+                    shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PocketColors.surfaceSubtle,
+                        contentColor = PocketColors.infoBlue
+                    )
                 ) {
                     Icon(Icons.Rounded.Refresh, null, tint = PocketColors.infoBlue, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Refresh URL", fontSize = 12.sp, color = PocketColors.infoBlue)
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text("Refresh link", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
             Button(
@@ -1869,7 +1958,7 @@ private fun DownloadInspectorBottomSheet(
 @Composable
 private fun InspectorMetricCell(label: String, value: String, modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = PocketColors.textMuted)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
         Text(value, style = PocketColors.monoStyle, color = PocketColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

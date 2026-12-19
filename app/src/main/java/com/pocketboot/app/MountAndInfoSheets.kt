@@ -61,6 +61,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -508,61 +509,127 @@ internal fun FirstLaunchFolderDialog(
     onConfirm: (String) -> Unit
 ) {
     val presets = listOf(
-        "Downloads" to "/data/media/0/Download",
-        "Create \"PocketBoot\" folder" to "/data/media/0/PocketBoot",
-        "Create \"ISOs\" folder" to "/data/media/0/ISOs",
-        "Custom folder path" to "CUSTOM"
+        Triple("Downloads", "/sdcard/Download", "/data/media/0/Download"),
+        Triple("PocketBoot folder (Recommended)", "/sdcard/PocketBoot", "/data/media/0/PocketBoot"),
+        Triple("ISOs folder", "/sdcard/ISOs", "/data/media/0/ISOs"),
+        Triple("Custom folder", "Pick or enter any folder path", "CUSTOM")
     )
-    var selectedOption by remember { mutableStateOf(presets[1].second) }
+    var selectedOption by remember { mutableStateOf(presets[1].third) }
     var customPath by remember { mutableStateOf("/sdcard/MyISOs") }
     var showFolderBrowser by remember { mutableStateOf(false) }
+
+    val customResolved = UsbGadgetEngine.resolveDirectPath(customPath.trim())
+    val customValid = selectedOption != "CUSTOM" ||
+        (customPath.trim().isNotEmpty() && ShellSafety.isCleanAbsolutePath(customResolved))
 
     AlertDialog(
         onDismissRequest = {},
         containerColor = PocketColors.surfaceCard,
-        title = { Text("Choose Default Folder", color = PocketColors.textPrimary) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Choose default folder", style = MaterialTheme.typography.titleLarge, color = PocketColors.textPrimary)
+                Text(
+                    text = "Where PocketBoot saves downloaded ISOs and blank drives. Change anytime in Settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PocketColors.textMuted
+                )
+            }
+        },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Where should PocketBoot save downloaded ISOs and blank drives? You can change this anytime in Settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = PocketColors.textSecondary
-                )
-                presets.forEach { (label, value) ->
-                    Row(
+                presets.forEach { (label, subtitle, value) ->
+                    val isSelected = selectedOption == value
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedOption = value },
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(PocketTokens.CardRadius))
+                            .bounceClick { selectedOption = value },
+                        shape = RoundedCornerShape(PocketTokens.CardRadius),
+                        color = if (isSelected) PocketColors.accentBg else PocketColors.surfaceInput,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.25.dp else 0.5.dp,
+                            color = if (isSelected) PocketColors.accent else PocketColors.border
+                        )
                     ) {
-                        RadioButton(selected = selectedOption == value, onClick = null)
-                        Text(label, style = MaterialTheme.typography.bodyMedium, color = PocketColors.textPrimary)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (value == "CUSTOM") Icons.Rounded.Edit else Icons.Rounded.FolderOpen,
+                                contentDescription = null,
+                                tint = if (isSelected) PocketColors.accentSoft else PocketColors.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = PocketColors.textPrimary
+                                )
+                                Text(
+                                    text = subtitle,
+                                    style = if (value == "CUSTOM") MaterialTheme.typography.bodySmall else PocketColors.monoStyle,
+                                    color = PocketColors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = if (isSelected) "Selected" else null,
+                                tint = if (isSelected) PocketColors.accent else PocketColors.textMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
                 if (selectedOption == "CUSTOM") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = customPath,
-                            onValueChange = { customPath = it },
-                            label = { Text("Folder path") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedButton(
-                            onClick = { showFolderBrowser = true },
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.75.dp, PocketColors.accent)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Rounded.FolderOpen, null, tint = PocketColors.accentSoft, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Browse", fontSize = 12.sp, color = PocketColors.accentSoft)
+                            OutlinedTextField(
+                                value = customPath,
+                                onValueChange = { customPath = it },
+                                placeholder = { Text("/sdcard/MyISOs") },
+                                isError = !customValid,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(PocketTokens.ButtonRadius)
+                            )
+                            Button(
+                                onClick = { showFolderBrowser = true },
+                                modifier = Modifier.height(52.dp),
+                                shape = RoundedCornerShape(PocketTokens.ButtonRadius),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PocketColors.surfaceSubtle,
+                                    contentColor = PocketColors.textPrimary
+                                )
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("Browse", fontSize = 12.sp)
+                            }
+                        }
+                        if (!customValid) {
+                            Text(
+                                text = "Enter a clean absolute path (no '..' or shell symbols).",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PocketColors.danger
+                            )
                         }
                     }
                 }
@@ -572,12 +639,15 @@ internal fun FirstLaunchFolderDialog(
             Button(
                 onClick = {
                     val chosen = if (selectedOption == "CUSTOM") {
-                        UsbGadgetEngine.resolveDirectPath(customPath).ifBlank { "/data/media/0/Download" }
+                        customResolved.ifBlank { "/data/media/0/Download" }
                     } else {
                         selectedOption
                     }
                     onConfirm(chosen)
                 },
+                enabled = customValid,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(PocketTokens.ButtonRadius),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = PocketColors.accent,
                     contentColor = PocketColors.onAccent
@@ -591,7 +661,7 @@ internal fun FirstLaunchFolderDialog(
         RootFolderPickerSheet(
             title = "Select Startup Folder",
             subtitle = "Choose or create your PocketBoot ISO folder",
-            initialDir = UsbGadgetEngine.resolveDirectPath(customPath).ifBlank { "/data/media/0" },
+            initialDir = customResolved.ifBlank { "/data/media/0" },
             onDismiss = { showFolderBrowser = false },
             onSelectFolder = { chosen ->
                 customPath = chosen.replaceFirst("/data/media/0", "/sdcard")
@@ -788,7 +858,7 @@ internal fun FileInfoBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("BOOT READINESS", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = PocketColors.textMuted)
+                        Text("Boot readiness", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                         val rpt = bootReport
                         if (rpt == null) {
                             Text("Inspecting...", style = PocketColors.monoStyle, color = PocketColors.textMuted)

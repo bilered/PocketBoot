@@ -656,7 +656,7 @@ fun RootFileBrowserSheet(
                             ) {
                                 Column(modifier = Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("BOOT READINESS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PocketColors.textMuted)
+                                        Text("Boot readiness", style = MaterialTheme.typography.labelSmall, color = PocketColors.textMuted)
                                         PocketStatusBadge(
                                             if (rpt.isBootReady) "Boot Ready" else "Data / Raw",
                                             if (rpt.isBootReady) PocketColors.success else PocketColors.warning,

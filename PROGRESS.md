@@ -1,6 +1,10 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **Transfers, Progress Sheet & Default Folder Overhaul on `dev`:**
+  - Redesigned `FirstLaunchFolderDialog` into spacious selectable tonal cards with icons, monospace paths, `isCleanAbsolutePath` validation, and full-width `Continue` button (`MountAndInfoSheets.kt`).
+  - Overhauled `DownloadsScreen`: separated `Direct link` and `Destination` (`FolderOpen` icon, free space, `Auto-mount when complete`), removed duplicate header folder/space text, added modern idle card with tonal `Open Catalog` button + capability chips, promoted live speed in `DownloadInspectorBottomSheet` to a bold `20 sp` hero figure above a taller sparkline, switched `Refresh link` to tonal button, and moved `Copy URL` onto a dedicated `Source URL` row.
+  - Normalized all remaining ALL-CAPS micro-headers (`Boot readiness`, `Build & date`, `Source`, `Edition ID`, `Release`, `What it does`, `When to use it`, `Notes`, and `InspectorMetricCell` labels) to calm sentence-case `labelSmall`.
 - **Colored Official OS Brand Icons + Standout `Mount` CTA on `dev`:**
   - Upgraded 21 `res/drawable/ic_os_*.xml` drawables to official colored brand marks (`simple-icons`: Windows, Ubuntu, Pop!_OS, Mint, Debian, Fedora, Arch, openSUSE, NixOS, Proxmox, Alpine, Kali, Tails, Linux, Manjaro, Zorin, EndeavourOS, Gentoo, Rocky, Parrot + colored Ventoy stack) rendered with `tint = Color.Unspecified` in `PocketOsIcon`, plus color-coded rescue/utility icons (`Memtest86+`, `GParted`, `Clonezilla`, `Rescuezilla`, `SystemRescue`, `ShredOS`, `netboot.xyz`).
   - Made the `Mount` button on drive cards a bold solid Signal Amber pill (`PocketColors.accent` + `onAccent` text) and gave `Extract` a distinct bordered `infoBlue` pill (`HomeScreen.kt`).
