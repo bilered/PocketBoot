@@ -1231,6 +1231,7 @@ fun PocketOsIcon(
             low.contains("rescuezilla") -> Icons.Rounded.BuildCircle to Color(0xFF38BDF8)
             low.contains("systemrescue") || low.contains("sysrescue") -> Icons.Rounded.BuildCircle to Color(0xFF60A5FA)
             low.contains("shredos") || low.contains("nwipe") -> Icons.Rounded.Security to Color(0xFFF87171)
+            low.contains("supergrub") || low.contains("super_grub") -> Icons.Rounded.BuildCircle to Color(0xFFA78BFA)
             low.contains("netboot") || low.contains("ipxe") -> Icons.Rounded.Dns to Color(0xFF38BDF8)
             low.contains("hiren") -> Icons.Rounded.BuildCircle to Color(0xFFF59E0B)
             low.contains("blackarch") -> Icons.Rounded.Security to Color(0xFFEF4444)

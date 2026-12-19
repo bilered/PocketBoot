@@ -1,6 +1,10 @@
 # PocketBoot Development Progress
 
 ## Current Milestone: v4.13.0 (Graphite Design System + Full Audit/UI/UX Hardening, `versionCode = 44`)
+- **Expanded Catalog to 32 Verified Distros & Tools + Full Auto-Bumpers on `dev`:**
+  - Upgraded `scripts/update_pages.py` with auto-bump parsers + retry logic for **Linux Mint, Fedora Workstation & KDE Plasma, Manjaro Linux, EndeavourOS, Zorin OS, MX Linux, Gentoo LiveGUI, Proxmox VE, Rocky Linux, Parrot Security OS, GParted Live, Clonezilla Live, SystemRescue, Memtest86+, Super Grub2 Disk, and Ventoy LiveCD** alongside Ubuntu, Debian, Arch, Alpine, Kali, Rescuezilla, and ShredOS.
+  - Added 11 popular distros & rescue tools (`Fedora KDE Plasma`, `Zorin OS`, `Manjaro Linux`, `EndeavourOS`, `MX Linux`, `Bazzite`, `Gentoo LiveGUI`, `Rocky Linux`, `Parrot Security OS`, `Super Grub2 Disk`, `Ventoy LiveCD`), bumped stale entries (`Mint 27`, `Proxmox 9.3-1`, `Alpine 3.25.1`, `Clonezilla 3.3.5-7`, `SystemRescue 13.04`/`13.03`, `Memtest86+ v9.20`), and verified all 32 entries live with zero unreachable warnings (`18` with official SHA-256 checksums, `distros.json` v465).
+  - Mapped `supergrub` icon cleanly in `Theme.kt`.
 - **GitHub Pages Auto-Updating Feed (Distros + Verified Multi-Boot Engine) on `dev`:**
   - Added `scripts/update_pages.py` and `.github/workflows/update-pages.yml` (daily at 05:00 UTC + `workflow_dispatch` + `main` push on manifest/script changes) to probe official distro APIs/`SHA256SUMS`/GitHub Releases (Ubuntu, Debian, Arch, Alpine, Kali, Rescuezilla, ShredOS + HEAD checks for others), fetch the latest official Ventoy release + SHA-256 checksum into `engine.json`, and deploy `site/{distros.json, engine.json, index.html}` to GitHub Pages (committing updated `distros.json` back with `[skip ci]`).
   - Switched `DISTROS_MANIFEST_URL` in `DownloadScreen.kt` to `https://bilered.github.io/PocketBoot/distros.json` (with transparent fallback to `raw.githubusercontent.com/bilered/PocketBoot/main/distros.json`) and preserved the remote manifest `version` in `AppPrefs.kt` (`remoteDistrosVersion`).
