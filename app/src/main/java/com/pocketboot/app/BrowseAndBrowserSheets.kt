@@ -320,22 +320,6 @@ fun RootFileBrowserSheet(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    if (visibleEntries.isEmpty()) {
-                        item("empty_state") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = if (entries.isEmpty()) "This folder is empty."
-                                    else if (allowedExtensions.isNotEmpty()) "No matching files (${allowedExtensions.joinToString(", ") { ".$it" }}) in this folder."
-                                    else "No files in this folder.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = PocketColors.textMuted
-                                )
-                            }
-                        }
-                    }
                     items(visibleEntries, key = { it.path }) { item ->
                         val isIso = !item.isDirectory && item.name.endsWith(".iso", true)
                         val isImg = !item.isDirectory && item.name.endsWith(".img", true)
