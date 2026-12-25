@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discussions & Confirmed Working Devices
+    url: https://github.com/bilered/PocketBoot/discussions
+    about: Ask questions, share tips, or report devices confirmed working with PocketBoot.
+  - name: Latest Signed Release
+    url: https://github.com/bilered/PocketBoot/releases/latest
+    about: Make sure you're on the latest official signed APK before filing a bug.

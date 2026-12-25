@@ -1,0 +1,77 @@
+name: Bug / Device Compatibility Report
+description: Report a bug, crash, or kernel/USB gadget compatibility issue on your device
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve **PocketBoot**!  
+        For USB mounting or kernel quirks, attach the output from **Settings → Pre-Flight Diagnostics → Share** (it contains zero personal filenames).
+
+  - type: input
+    id: version
+    attributes:
+      label: PocketBoot Version
+      placeholder: v1.0.0 (versionCode 1)
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Phone Model & SoC
+      placeholder: e.g. Pixel 8 Pro (Tensor G3), OnePlus 12 (SD 8 Gen 3)
+    validations:
+      required: true
+
+  - type: input
+    id: android
+    attributes:
+      label: Android Version & ROM
+      placeholder: e.g. Android 15 (LineageOS 22 / Stock HyperOS / One UI)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: root
+    attributes:
+      label: Root Manager
+      options:
+        - Magisk
+        - KernelSU
+        - APatch
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Feature
+      options:
+        - USB Gadget Mounting / Dual-LUN
+        - Windows USB Builder
+        - Linux USB Builder
+        - Ventoy Multi-Boot
+        - Image File Explorer / Blank Drive
+        - Direct USB-C OTG Flasher
+        - OS Catalog / Turbo Downloader
+        - UI / Theme / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Pre-Flight Diagnostics / Activity Log
+      description: Paste output from Settings → Pre-Flight Diagnostics → Share (or relevant lines from Activity Log).
+      render: text
