@@ -1,0 +1,878 @@
+{
+  "version": 473,
+  "updated": "2026-12-25",
+  "distros": [
+    {
+      "title": "Ubuntu Desktop",
+      "subtitle": "Most popular Linux desktop with full hardware support",
+      "category": "Linux",
+      "sizeLabel": "6.0 GB",
+      "approxBytes": 6482409472,
+      "fileName": "ubuntu-26.04.1-desktop-amd64.iso",
+      "url": "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-desktop-amd64.iso",
+      "versions": [
+        {
+          "label": "26.04.1 LTS (Latest · Resolute)",
+          "releaseYear": "2026",
+          "sizeLabel": "6.0 GB",
+          "approxBytes": 6482409472,
+          "fileName": "ubuntu-26.04.1-desktop-amd64.iso",
+          "url": "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-desktop-amd64.iso",
+          "sha256": "601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f"
+        },
+        {
+          "label": "24.04.5 LTS (Mature · Noble)",
+          "releaseYear": "2026",
+          "sizeLabel": "5.8 GB",
+          "approxBytes": 6227702579,
+          "fileName": "ubuntu-24.04.5.1-desktop-amd64.iso",
+          "url": "https://releases.ubuntu.com/noble/ubuntu-24.04.5.1-desktop-amd64.iso",
+          "sha256": "4da4a0c9035da8e68a59a838674f403f0a54472c78a83b4fb7f78d03588f85a7"
+        },
+        {
+          "label": "22.04.5 LTS (Legacy · Jammy)",
+          "releaseYear": "2024",
+          "sizeLabel": "4.4 GB",
+          "approxBytes": 4762707968,
+          "fileName": "ubuntu-22.04.5-desktop-amd64.iso",
+          "url": "https://releases.ubuntu.com/jammy/ubuntu-22.04.5-desktop-amd64.iso",
+          "sha256": "bfd1cee02bc4f35db939e69b934ba49a39a378797ce9aee20f6e3e3e728fefbf"
+        }
+      ],
+      "sha256": "601e30fbf5d97759367c632e2c33630665039b7e2158fd068403da3ccf1bda1f"
+    },
+    {
+      "title": "Pop!_OS",
+      "subtitle": "System76 COSMIC desktop with Intel/AMD & NVIDIA editions",
+      "category": "Linux",
+      "sizeLabel": "2.8 GB",
+      "approxBytes": 3006477107,
+      "fileName": "pop-os_latest_24.04_intel.iso",
+      "url": "https://api.pop-os.org/builds/24.04/intel",
+      "versions": [
+        {
+          "label": "24.04 LTS COSMIC (Intel / AMD · Live API)",
+          "releaseYear": "2026",
+          "sizeLabel": "2.8 GB",
+          "approxBytes": 3006477107,
+          "fileName": "pop-os_latest_24.04_intel.iso",
+          "url": "https://api.pop-os.org/builds/24.04/intel"
+        },
+        {
+          "label": "24.04 LTS COSMIC (NVIDIA · Live API)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.2 GB",
+          "approxBytes": 3435973836,
+          "fileName": "pop-os_latest_24.04_nvidia.iso",
+          "url": "https://api.pop-os.org/builds/24.04/nvidia"
+        },
+        {
+          "label": "22.04 LTS GNOME (Intel / AMD · Live API)",
+          "releaseYear": "2025",
+          "sizeLabel": "2.6 GB",
+          "approxBytes": 2791728742,
+          "fileName": "pop-os_latest_22.04_intel.iso",
+          "url": "https://api.pop-os.org/builds/22.04/intel"
+        },
+        {
+          "label": "22.04 LTS GNOME (NVIDIA · Live API)",
+          "releaseYear": "2025",
+          "sizeLabel": "3.0 GB",
+          "approxBytes": 3221225472,
+          "fileName": "pop-os_latest_22.04_nvidia.iso",
+          "url": "https://api.pop-os.org/builds/22.04/nvidia"
+        }
+      ]
+    },
+    {
+      "title": "Linux Mint",
+      "subtitle": "Familiar, fast desktop ideal for Windows switchers",
+      "category": "Linux",
+      "sizeLabel": "3.1 GB",
+      "approxBytes": 3322363904,
+      "fileName": "linuxmint-27-cinnamon-64bit.iso",
+      "url": "https://mirrors.edge.kernel.org/linuxmint/stable/27/linuxmint-27-cinnamon-64bit.iso",
+      "versions": [
+        {
+          "label": "27 (Cinnamon · Recommended)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.1 GB",
+          "approxBytes": 3322363904,
+          "fileName": "linuxmint-27-cinnamon-64bit.iso",
+          "url": "https://mirrors.edge.kernel.org/linuxmint/stable/27/linuxmint-27-cinnamon-64bit.iso",
+          "sha256": "ec7a7bf20016d2fcc571f3ab677a153086d190c2a956fd15d85e822f48aabbec"
+        },
+        {
+          "label": "27 (MATE)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.2 GB",
+          "approxBytes": 3399122944,
+          "fileName": "linuxmint-27-mate-64bit.iso",
+          "url": "https://mirrors.edge.kernel.org/linuxmint/stable/27/linuxmint-27-mate-64bit.iso",
+          "sha256": "0c15e6846a78485f371829cbe106545bd4fe76f5e7bfffa42323f04c17abbe18"
+        },
+        {
+          "label": "27 (Xfce Lightweight)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.0 GB",
+          "approxBytes": 3271557120,
+          "fileName": "linuxmint-27-xfce-64bit.iso",
+          "url": "https://mirrors.edge.kernel.org/linuxmint/stable/27/linuxmint-27-xfce-64bit.iso",
+          "sha256": "fe25a1fd43be35ca11634d9c4f351900d5dabc31599d89924eada674b9b8ff25"
+        }
+      ],
+      "sha256": "ec7a7bf20016d2fcc571f3ab677a153086d190c2a956fd15d85e822f48aabbec"
+    },
+    {
+      "title": "Debian",
+      "subtitle": "Rock-solid universal Linux OS (Live GNOME, KDE & Netinst)",
+      "category": "Linux",
+      "sizeLabel": "3.6 GB",
+      "approxBytes": 3821469696,
+      "fileName": "debian-live-13.8.0-amd64-gnome.iso",
+      "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.8.0-amd64-gnome.iso",
+      "versions": [
+        {
+          "label": "13.8 Trixie Live (GNOME)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.6 GB",
+          "approxBytes": 3821469696,
+          "fileName": "debian-live-13.8.0-amd64-gnome.iso",
+          "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.8.0-amd64-gnome.iso",
+          "sha256": "2135003cc5d324312720ab26161c1546b5e0a1a382d5e1a18bf0092bdeb7ff9c"
+        },
+        {
+          "label": "13.8 Trixie Live (KDE Plasma)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.9 GB",
+          "approxBytes": 4206968832,
+          "fileName": "debian-live-13.8.0-amd64-kde.iso",
+          "url": "https://cdimage.debian.org/debian-cd/current-live/amd64/iso-hybrid/debian-live-13.8.0-amd64-kde.iso",
+          "sha256": "6ef2eef1c21766fb9be53c668e4420719e4f0c07c836d9eaad8dcc74ad4dfc91"
+        },
+        {
+          "label": "13.8 Trixie Netinst (Minimal)",
+          "releaseYear": "2026",
+          "sizeLabel": "758 MB",
+          "approxBytes": 794820608,
+          "fileName": "debian-13.8.0-amd64-netinst.iso",
+          "url": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso",
+          "sha256": "3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e"
+        }
+      ],
+      "sha256": "2135003cc5d324312720ab26161c1546b5e0a1a382d5e1a18bf0092bdeb7ff9c"
+    },
+    {
+      "title": "Fedora Workstation",
+      "subtitle": "Cutting-edge GNOME desktop backed by Red Hat",
+      "category": "Linux",
+      "sizeLabel": "2.7 GB",
+      "approxBytes": 2925092864,
+      "fileName": "Fedora-Workstation-Live-45-1.4.x86_64.iso",
+      "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
+      "versions": [
+        {
+          "label": "Fedora 45 Workstation (Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "2.7 GB",
+          "approxBytes": 2925092864,
+          "fileName": "Fedora-Workstation-Live-45-1.4.x86_64.iso",
+          "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Workstation/x86_64/iso/Fedora-Workstation-Live-45-1.4.x86_64.iso",
+          "sha256": "68338c6bfe4f0d64151f2e47efe9f44a8855ad05b460e56b844fb3fa2c9a3beb"
+        },
+        {
+          "label": "Fedora 44 Workstation",
+          "releaseYear": "2026",
+          "sizeLabel": "2.7 GB",
+          "approxBytes": 2851612672,
+          "fileName": "Fedora-Workstation-Live-44-1.7.x86_64.iso",
+          "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/Workstation/x86_64/iso/Fedora-Workstation-Live-44-1.7.x86_64.iso",
+          "sha256": "1620295f6a00c27c3208f0c00b8ece4eab1ec69b9002152d97488bf26a426ddf"
+        }
+      ],
+      "sha256": "68338c6bfe4f0d64151f2e47efe9f44a8855ad05b460e56b844fb3fa2c9a3beb"
+    },
+    {
+      "title": "Arch Linux",
+      "subtitle": "Minimalist rolling-release Linux with full DIY control",
+      "category": "Linux",
+      "sizeLabel": "1.2 GB",
+      "approxBytes": 1333084160,
+      "fileName": "archlinux-x86_64.iso",
+      "url": "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso",
+      "versions": [
+        {
+          "label": "Latest Monthly Rolling (x86_64)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.2 GB",
+          "approxBytes": 1333084160,
+          "fileName": "archlinux-x86_64.iso",
+          "url": "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso",
+          "sha256": "f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468"
+        }
+      ],
+      "sha256": "f8afaefe7db7f33017f6b510526f565867b4482977c68e8b2d3b6471f274f468"
+    },
+    {
+      "title": "openSUSE Tumbleweed",
+      "subtitle": "Reliable rolling release with YaST & Btrfs snapshots",
+      "category": "Linux",
+      "sizeLabel": "4.4 GB",
+      "approxBytes": 4672454656,
+      "fileName": "openSUSE-Tumbleweed-DVD-x86_64-Current.iso",
+      "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Current.iso",
+      "versions": [
+        {
+          "label": "Tumbleweed DVD (Offline Installer)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.4 GB",
+          "approxBytes": 4672454656,
+          "fileName": "openSUSE-Tumbleweed-DVD-x86_64-Current.iso",
+          "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Current.iso"
+        },
+        {
+          "label": "Tumbleweed GNOME Live",
+          "releaseYear": "2026",
+          "sizeLabel": "1.2 GB",
+          "approxBytes": 1310734336,
+          "fileName": "openSUSE-Tumbleweed-GNOME-Live-x86_64-Current.iso",
+          "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-GNOME-Live-x86_64-Current.iso"
+        },
+        {
+          "label": "Tumbleweed KDE Live",
+          "releaseYear": "2026",
+          "sizeLabel": "1.2 GB",
+          "approxBytes": 1308395520,
+          "fileName": "openSUSE-Tumbleweed-KDE-Live-x86_64-Current.iso",
+          "url": "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-KDE-Live-x86_64-Current.iso"
+        }
+      ]
+    },
+    {
+      "title": "NixOS",
+      "subtitle": "Declarative, reproducible Linux distribution",
+      "category": "Linux",
+      "sizeLabel": "3.8 GB",
+      "approxBytes": 4039360512,
+      "fileName": "latest-nixos-graphical-x86_64-linux.iso",
+      "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-graphical-x86_64-linux.iso",
+      "versions": [
+        {
+          "label": "Graphical GNOME (Latest x86_64)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.8 GB",
+          "approxBytes": 4039360512,
+          "fileName": "latest-nixos-graphical-x86_64-linux.iso",
+          "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-graphical-x86_64-linux.iso"
+        },
+        {
+          "label": "Minimal CLI (Latest x86_64)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.6 GB",
+          "approxBytes": 1764491264,
+          "fileName": "latest-nixos-minimal-x86_64-linux.iso",
+          "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-minimal-x86_64-linux.iso"
+        }
+      ]
+    },
+    {
+      "title": "Fedora KDE Plasma",
+      "subtitle": "Modern Fedora desktop featuring KDE Plasma instead of GNOME",
+      "category": "Linux",
+      "sizeLabel": "3.3 GB",
+      "approxBytes": 3543603200,
+      "fileName": "Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso",
+      "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/KDE/x86_64/iso/Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso",
+      "versions": [
+        {
+          "label": "Fedora 45 KDE Plasma (Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.3 GB",
+          "approxBytes": 3543603200,
+          "fileName": "Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso",
+          "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/KDE/x86_64/iso/Fedora-KDE-Desktop-Live-45-1.4.x86_64.iso",
+          "sha256": "79703d9f3b21a4f7873f2874ec129d6511cb00a08532d8f9b36daacaa96e97a5"
+        },
+        {
+          "label": "Fedora 44 KDE Plasma",
+          "releaseYear": "2026",
+          "sizeLabel": "3.1 GB",
+          "approxBytes": 3368683520,
+          "fileName": "Fedora-KDE-Desktop-Live-44-1.7.x86_64.iso",
+          "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/44/KDE/x86_64/iso/Fedora-KDE-Desktop-Live-44-1.7.x86_64.iso",
+          "sha256": "c8295961d4c41adbf785a31a17c21a971d3b7415fda72dcad0c11c49577bf03a"
+        }
+      ],
+      "sha256": "79703d9f3b21a4f7873f2874ec129d6511cb00a08532d8f9b36daacaa96e97a5"
+    },
+    {
+      "title": "Zorin OS",
+      "subtitle": "Polished Ubuntu-based desktop built for Windows & macOS switchers",
+      "category": "Linux",
+      "sizeLabel": "3.9 GB",
+      "approxBytes": 4227858432,
+      "fileName": "Zorin-OS-18.2-Core-64-bit.iso",
+      "url": "https://mirrors.edge.kernel.org/zorinos-isos/18/Zorin-OS-18.2-Core-64-bit.iso",
+      "versions": [
+        {
+          "label": "Zorin OS 18.2 (Core) · Latest",
+          "releaseYear": "2026",
+          "sizeLabel": "3.9 GB",
+          "approxBytes": 4227858432,
+          "fileName": "Zorin-OS-18.2-Core-64-bit.iso",
+          "url": "https://mirrors.edge.kernel.org/zorinos-isos/18/Zorin-OS-18.2-Core-64-bit.iso",
+          "sha256": "af074bb908490b31a9ccb0ae728b77a0928c8b53b35d0a527e772c94b01bbeac"
+        },
+        {
+          "label": "Zorin OS 18.2 (Lite)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.0 GB",
+          "approxBytes": 4291854336,
+          "fileName": "Zorin-OS-18.2-Lite-64-bit.iso",
+          "url": "https://mirrors.edge.kernel.org/zorinos-isos/18/Zorin-OS-18.2-Lite-64-bit.iso",
+          "sha256": "6cdc7072ccd3c97ab90e5d98327b1a5002aca53f0af2f5f70ad3aa0621c60210"
+        }
+      ],
+      "sha256": "af074bb908490b31a9ccb0ae728b77a0928c8b53b35d0a527e772c94b01bbeac"
+    },
+    {
+      "title": "Manjaro Linux",
+      "subtitle": "User-friendly Arch-based desktop in KDE Plasma, Xfce & GNOME",
+      "category": "Linux",
+      "sizeLabel": "5.2 GB",
+      "approxBytes": 5534201856,
+      "fileName": "manjaro-kde-26.1.0-260812-linux71.iso",
+      "url": "https://download.manjaro.org/kde/26.1.0/manjaro-kde-26.1.0-260812-linux71.iso",
+      "versions": [
+        {
+          "label": "26.1.0 (KDE · Official)",
+          "releaseYear": "2026",
+          "sizeLabel": "5.2 GB",
+          "approxBytes": 5534201856,
+          "fileName": "manjaro-kde-26.1.0-260812-linux71.iso",
+          "url": "https://download.manjaro.org/kde/26.1.0/manjaro-kde-26.1.0-260812-linux71.iso",
+          "sha256": "711b64362abe0b45348dc33bd4a2c654641e069b50ae9ae37c01771da880aa99"
+        },
+        {
+          "label": "26.1.0 (Xfce · Official)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.8 GB",
+          "approxBytes": 5142491136,
+          "fileName": "manjaro-xfce-26.1.0-260812-linux71.iso",
+          "url": "https://download.manjaro.org/xfce/26.1.0/manjaro-xfce-26.1.0-260812-linux71.iso",
+          "sha256": "eb8e3d3f455475c06b508f0115e2247e8764562e36176203a2315552c84afc98"
+        },
+        {
+          "label": "26.1.0 (Gnome · Official)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.9 GB",
+          "approxBytes": 5299992576,
+          "fileName": "manjaro-gnome-26.1.0-260812-linux71.iso",
+          "url": "https://download.manjaro.org/gnome/26.1.0/manjaro-gnome-26.1.0-260812-linux71.iso",
+          "sha256": "b4c94d45c0da1992dfa9c7f3fbfd1bd5ebbdebaaa61f994660e0304357eb029f"
+        }
+      ],
+      "sha256": "711b64362abe0b45348dc33bd4a2c654641e069b50ae9ae37c01771da880aa99"
+    },
+    {
+      "title": "EndeavourOS",
+      "subtitle": "Lightweight, terminal-centric Arch Linux with Calamares installer",
+      "category": "Linux",
+      "sizeLabel": "3.6 GB",
+      "approxBytes": 3898638336,
+      "fileName": "EndeavourOS_Titan-Nova-2026.08.15.iso",
+      "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso",
+      "versions": [
+        {
+          "label": "2026.08.15 (Titan · Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.6 GB",
+          "approxBytes": 3898638336,
+          "fileName": "EndeavourOS_Titan-Nova-2026.08.15.iso",
+          "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso"
+        }
+      ]
+    },
+    {
+      "title": "MX Linux",
+      "subtitle": "Fast, reliable Debian-based desktop with handy MX recovery tools",
+      "category": "Linux",
+      "sizeLabel": "2.6 GB",
+      "approxBytes": 2795870208,
+      "fileName": "MX-25.4_Xfce_x64.iso",
+      "url": "https://sourceforge.net/projects/mx-linux/files/Final/Xfce/MX-25.4_Xfce_x64.iso/download",
+      "versions": [
+        {
+          "label": "25.4 Xfce (Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "2.6 GB",
+          "approxBytes": 2795870208,
+          "fileName": "MX-25.4_Xfce_x64.iso",
+          "url": "https://sourceforge.net/projects/mx-linux/files/Final/Xfce/MX-25.4_Xfce_x64.iso/download"
+        }
+      ]
+    },
+    {
+      "title": "Bazzite",
+      "subtitle": "Immutable Fedora-based gaming & SteamOS-style desktop OS",
+      "category": "Linux",
+      "sizeLabel": "7.4 GB",
+      "approxBytes": 7907770368,
+      "fileName": "bazzite-stable-amd64.iso",
+      "url": "https://download.bazzite.gg/bazzite-stable-amd64.iso",
+      "versions": [
+        {
+          "label": "Stable (Latest · Rolling)",
+          "releaseYear": "2026",
+          "sizeLabel": "7.4 GB",
+          "approxBytes": 7907770368,
+          "fileName": "bazzite-stable-amd64.iso",
+          "url": "https://download.bazzite.gg/bazzite-stable-amd64.iso"
+        }
+      ]
+    },
+    {
+      "title": "Gentoo LiveGUI",
+      "subtitle": "Weekly rolling Gentoo Linux LiveGUI environment with KDE Plasma",
+      "category": "Linux",
+      "sizeLabel": "4.2 GB",
+      "approxBytes": 4512571392,
+      "fileName": "livegui-amd64-20261220T170102Z.iso",
+      "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261220T170102Z/livegui-amd64-20261220T170102Z.iso",
+      "versions": [
+        {
+          "label": "LiveGUI 2026-12-20 (Rolling)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.2 GB",
+          "approxBytes": 4512571392,
+          "fileName": "livegui-amd64-20261220T170102Z.iso",
+          "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261220T170102Z/livegui-amd64-20261220T170102Z.iso"
+        }
+      ]
+    },
+    {
+      "title": "Proxmox VE",
+      "subtitle": "Enterprise open-source hypervisor (KVM + LXC + ZFS)",
+      "category": "Server",
+      "sizeLabel": "1.7 GB",
+      "approxBytes": 1808074752,
+      "fileName": "proxmox-ve_9.3-1.iso",
+      "url": "https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso",
+      "versions": [
+        {
+          "label": "Proxmox VE 9.3-1 (x86_64 · Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.7 GB",
+          "approxBytes": 1808074752,
+          "fileName": "proxmox-ve_9.3-1.iso",
+          "url": "https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1.iso",
+          "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36"
+        },
+        {
+          "label": "Proxmox VE 9.3-1 (ARM64)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.6 GB",
+          "approxBytes": 1665699840,
+          "fileName": "proxmox-ve_9.3-1-arm64.iso",
+          "url": "https://enterprise.proxmox.com/iso/proxmox-ve_9.3-1-arm64.iso",
+          "sha256": "a09facb34d2fcc9f5d169a85b55b008784792ac4d6e25901397854251ed0a8de"
+        }
+      ],
+      "sha256": "cc4fc97b9ac3a5712ad5b665195753571923a18e11f5c2ebb113fdc29a50bd36"
+    },
+    {
+      "title": "Ubuntu Server",
+      "subtitle": "Headless LTS Linux server for homelabs & production",
+      "category": "Server",
+      "sizeLabel": "2.7 GB",
+      "approxBytes": 2927861760,
+      "fileName": "ubuntu-26.04.1-live-server-amd64.iso",
+      "url": "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-live-server-amd64.iso",
+      "versions": [
+        {
+          "label": "26.04.1 LTS Server (Latest · Resolute)",
+          "releaseYear": "2026",
+          "sizeLabel": "2.7 GB",
+          "approxBytes": 2927861760,
+          "fileName": "ubuntu-26.04.1-live-server-amd64.iso",
+          "url": "https://releases.ubuntu.com/resolute/ubuntu-26.04.1-live-server-amd64.iso",
+          "sha256": "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
+        },
+        {
+          "label": "24.04.5 LTS Server (Mature · Noble)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.8 GB",
+          "approxBytes": 4080486400,
+          "fileName": "ubuntu-24.04.5-live-server-amd64.iso",
+          "url": "https://releases.ubuntu.com/noble/ubuntu-24.04.5-live-server-amd64.iso",
+          "sha256": "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8"
+        }
+      ],
+      "sha256": "cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927"
+    },
+    {
+      "title": "Alpine Linux",
+      "subtitle": "Ultra-lightweight security-oriented musl Linux",
+      "category": "Server",
+      "sizeLabel": "378 MB",
+      "approxBytes": 396361728,
+      "fileName": "alpine-standard-3.25.1-x86_64.iso",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-standard-3.25.1-x86_64.iso",
+      "versions": [
+        {
+          "label": "3.25.1 Standard (Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "378 MB",
+          "approxBytes": 396361728,
+          "fileName": "alpine-standard-3.25.1-x86_64.iso",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/x86_64/alpine-standard-3.25.1-x86_64.iso",
+          "sha256": "13057c3b790989a1a37a7543818545152a78d6eb7e90c8cbe7b48e98fc19fbc9"
+        },
+        {
+          "label": "3.24.4 Extended (Offline pkgs)",
+          "releaseYear": "2026",
+          "sizeLabel": "860 MB",
+          "approxBytes": 901775360,
+          "fileName": "alpine-extended-3.24.4-x86_64.iso",
+          "url": "https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/x86_64/alpine-extended-3.24.4-x86_64.iso"
+        }
+      ],
+      "sha256": "13057c3b790989a1a37a7543818545152a78d6eb7e90c8cbe7b48e98fc19fbc9"
+    },
+    {
+      "title": "Rocky Linux",
+      "subtitle": "Enterprise RHEL-compatible server Linux for production & labs",
+      "category": "Server",
+      "sizeLabel": "1.5 GB",
+      "approxBytes": 1592983552,
+      "fileName": "Rocky-10.3-20261113.0-x86_64-minimal.iso",
+      "url": "https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10.3-20261113.0-x86_64-minimal.iso",
+      "versions": [
+        {
+          "label": "Rocky 10.3 (Minimal · Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.5 GB",
+          "approxBytes": 1592983552,
+          "fileName": "Rocky-10.3-20261113.0-x86_64-minimal.iso",
+          "url": "https://download.rockylinux.org/pub/rocky/10/isos/x86_64/Rocky-10.3-20261113.0-x86_64-minimal.iso",
+          "sha256": "878a3f92281d3eb91ca9d1a195794d47b5bce4e02a85f351c606709e98481cc4"
+        },
+        {
+          "label": "Rocky 9.9 (Minimal · Enterprise LTS)",
+          "releaseYear": "2026",
+          "sizeLabel": "2.7 GB",
+          "approxBytes": 2950234112,
+          "fileName": "Rocky-9.9-20261112.0-x86_64-minimal.iso",
+          "url": "https://download.rockylinux.org/pub/rocky/9/isos/x86_64/Rocky-9.9-20261112.0-x86_64-minimal.iso",
+          "sha256": "56772c6c07464ea8e55b64cb5ec2448d16e1b4673b8041678dacfd540131401c"
+        }
+      ],
+      "sha256": "878a3f92281d3eb91ca9d1a195794d47b5bce4e02a85f351c606709e98481cc4"
+    },
+    {
+      "title": "Kali Linux",
+      "subtitle": "Penetration testing, forensics & security auditing suite",
+      "category": "Security",
+      "sizeLabel": "4.3 GB",
+      "approxBytes": 4617089843,
+      "fileName": "kali-linux-2026.3-live-amd64.iso",
+      "url": "https://cdimage.kali.org/kali-2026.3/kali-linux-2026.3-live-amd64.iso",
+      "versions": [
+        {
+          "label": "2026.3 Live (amd64 · Recommended)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.3 GB",
+          "approxBytes": 4617089843,
+          "fileName": "kali-linux-2026.3-live-amd64.iso",
+          "url": "https://cdimage.kali.org/kali-2026.3/kali-linux-2026.3-live-amd64.iso"
+        },
+        {
+          "label": "2026.4 Installer (amd64)",
+          "releaseYear": "2026",
+          "sizeLabel": "4.6 GB",
+          "approxBytes": 4912717824,
+          "fileName": "kali-linux-2026.4-installer-amd64.iso",
+          "url": "https://cdimage.kali.org/kali-2026.4/kali-linux-2026.4-installer-amd64.iso",
+          "sha256": "d5adef136e9d94ab207dd4d12418907b839692ceb759516cd2eeb65bef7da56e"
+        }
+      ]
+    },
+    {
+      "title": "Tails",
+      "subtitle": "Amnesic privacy OS routing all traffic through Tor",
+      "category": "Security",
+      "sizeLabel": "1.5 GB",
+      "approxBytes": 1610612736,
+      "fileName": "tails-amd64-latest.img",
+      "url": "https://tails.net/install/v2/Tails/amd64/stable/latest.json",
+      "versions": [
+        {
+          "label": "Latest Stable USB Image (Live API)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.5 GB",
+          "approxBytes": 1610612736,
+          "fileName": "tails-amd64-latest.img",
+          "url": "https://tails.net/install/v2/Tails/amd64/stable/latest.json"
+        }
+      ]
+    },
+    {
+      "title": "Parrot Security OS",
+      "subtitle": "Debian-based penetration testing, forensics & privacy suite",
+      "category": "Security",
+      "sizeLabel": "7.2 GB",
+      "approxBytes": 7772276736,
+      "fileName": "Parrot-security-7.5_amd64.iso",
+      "url": "https://deb.parrot.sh/parrot/iso/7.5/Parrot-security-7.5_amd64.iso",
+      "versions": [
+        {
+          "label": "7.5 (Security Edition · Pentest)",
+          "releaseYear": "2026",
+          "sizeLabel": "7.2 GB",
+          "approxBytes": 7772276736,
+          "fileName": "Parrot-security-7.5_amd64.iso",
+          "url": "https://deb.parrot.sh/parrot/iso/7.5/Parrot-security-7.5_amd64.iso",
+          "sha256": "37336807e077fa709fb4d8db75ada9dce0316b64e0badb046d21e0e99c369f97"
+        },
+        {
+          "label": "7.5 (Home Edition · Privacy)",
+          "releaseYear": "2026",
+          "sizeLabel": "3.3 GB",
+          "approxBytes": 3503013888,
+          "fileName": "Parrot-home-7.5_amd64.iso",
+          "url": "https://deb.parrot.sh/parrot/iso/7.5/Parrot-home-7.5_amd64.iso",
+          "sha256": "f712c4ef0e0a47e4b32d67db74fc71d20e1b116a8a6e9f04fb735988a699da8d"
+        }
+      ],
+      "sha256": "37336807e077fa709fb4d8db75ada9dce0316b64e0badb046d21e0e99c369f97"
+    },
+    {
+      "title": "GParted Live",
+      "subtitle": "Resize, move, and repair disk partitions graphically",
+      "category": "Rescue",
+      "sizeLabel": "687 MB",
+      "approxBytes": 720371712,
+      "fileName": "gparted-live-1.8.1-6-amd64.iso",
+      "url": "https://sourceforge.net/projects/gparted/files/gparted-live-stable/1.8.1-6/gparted-live-1.8.1-6-amd64.iso/download",
+      "versions": [
+        {
+          "label": "1.8.1-6 (amd64 · Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "687 MB",
+          "approxBytes": 720371712,
+          "fileName": "gparted-live-1.8.1-6-amd64.iso",
+          "url": "https://sourceforge.net/projects/gparted/files/gparted-live-stable/1.8.1-6/gparted-live-1.8.1-6-amd64.iso/download",
+          "sha256": "d789c38779f0d6f7026c12f44c2c52a04f66e28a1aea7d51f3045ad1bbf28411"
+        },
+        {
+          "label": "1.7.0-8 (amd64 · Legacy)",
+          "releaseYear": "2025",
+          "sizeLabel": "560 MB",
+          "approxBytes": 587202560,
+          "fileName": "gparted-live-1.7.0-8-amd64.iso",
+          "url": "https://sourceforge.net/projects/gparted/files/gparted-live-stable/1.7.0-8/gparted-live-1.7.0-8-amd64.iso/download"
+        }
+      ],
+      "sha256": "d789c38779f0d6f7026c12f44c2c52a04f66e28a1aea7d51f3045ad1bbf28411"
+    },
+    {
+      "title": "Clonezilla Live",
+      "subtitle": "Bare-metal disk & partition cloning and imaging tool",
+      "category": "Rescue",
+      "sizeLabel": "502 MB",
+      "approxBytes": 526385152,
+      "fileName": "clonezilla-live-3.3.5-12-amd64.iso",
+      "url": "https://sourceforge.net/projects/clonezilla/files/clonezilla_live_stable/3.3.5-12/clonezilla-live-3.3.5-12-amd64.iso/download",
+      "versions": [
+        {
+          "label": "3.3.5-12 Stable (amd64)",
+          "releaseYear": "2026",
+          "sizeLabel": "502 MB",
+          "approxBytes": 526385152,
+          "fileName": "clonezilla-live-3.3.5-12-amd64.iso",
+          "url": "https://sourceforge.net/projects/clonezilla/files/clonezilla_live_stable/3.3.5-12/clonezilla-live-3.3.5-12-amd64.iso/download"
+        }
+      ]
+    },
+    {
+      "title": "Rescuezilla",
+      "subtitle": "Graphical disk backup & restore (Clonezilla compatible)",
+      "category": "Rescue",
+      "sizeLabel": "1.5 GB",
+      "approxBytes": 1594339328,
+      "fileName": "rescuezilla-2.6.2-64bit.noble.iso",
+      "url": "https://github.com/rescuezilla/rescuezilla/releases/download/2.6.2/rescuezilla-2.6.2-64bit.noble.iso",
+      "versions": [
+        {
+          "label": "2.6.2 (Latest)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.5 GB",
+          "approxBytes": 1594339328,
+          "fileName": "rescuezilla-2.6.2-64bit.noble.iso",
+          "url": "https://github.com/rescuezilla/rescuezilla/releases/download/2.6.2/rescuezilla-2.6.2-64bit.noble.iso",
+          "sha256": "285db0af83213e2297490ca1cfd74ecd607c3b0a2f1d14e11a8412c0b71eea50"
+        },
+        {
+          "label": "2.5.1 (Ubuntu 24.04 Base)",
+          "releaseYear": "2024",
+          "sizeLabel": "1.2 GB",
+          "approxBytes": 1288490188,
+          "fileName": "rescuezilla-2.5.1-64bit.noble.iso",
+          "url": "https://github.com/rescuezilla/rescuezilla/releases/download/2.5.1/rescuezilla-2.5.1-64bit.noble.iso"
+        }
+      ],
+      "sha256": "285db0af83213e2297490ca1cfd74ecd607c3b0a2f1d14e11a8412c0b71eea50"
+    },
+    {
+      "title": "SystemRescue",
+      "subtitle": "Arch-based rescue toolkit for unbootable PCs & filesystems",
+      "category": "Rescue",
+      "sizeLabel": "1.4 GB",
+      "approxBytes": 1451065344,
+      "fileName": "systemrescue-13.04-amd64.iso",
+      "url": "https://fastly-cdn.system-rescue.org/releases/13.04/systemrescue-13.04-amd64.iso",
+      "versions": [
+        {
+          "label": "13.04 (Latest amd64)",
+          "releaseYear": "2026",
+          "sizeLabel": "1.4 GB",
+          "approxBytes": 1451065344,
+          "fileName": "systemrescue-13.04-amd64.iso",
+          "url": "https://fastly-cdn.system-rescue.org/releases/13.04/systemrescue-13.04-amd64.iso",
+          "sha256": "0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938"
+        }
+      ],
+      "sha256": "0bceef177de6a39b7088a2625ab9100b953470d02948a03fe81f5ee9dba68938"
+    },
+    {
+      "title": "ShredOS (Nwipe)",
+      "subtitle": "Secure drive eraser with NVMe/SSD Hardware Sanitize",
+      "category": "Rescue",
+      "sizeLabel": "355 MB",
+      "approxBytes": 372244480,
+      "fileName": "shredos-2025.11_32_x86-64_v0.43.1_20261010.img",
+      "url": "https://github.com/PartialVolume/shredos.x86_64/releases/download/v2025.11_32_x86-64_0.43.1/shredos-2025.11_32_x86-64_v0.43.1_20261010.img",
+      "versions": [
+        {
+          "label": "v0.43.1 USB Image (.img · x86_64)",
+          "releaseYear": "2026",
+          "sizeLabel": "355 MB",
+          "approxBytes": 372244480,
+          "fileName": "shredos-2025.11_32_x86-64_v0.43.1_20261010.img",
+          "url": "https://github.com/PartialVolume/shredos.x86_64/releases/download/v2025.11_32_x86-64_0.43.1/shredos-2025.11_32_x86-64_v0.43.1_20261010.img",
+          "sha256": "c856cfb91ebd525e23caffc284d84764e9d9b5427ee1925783773642e3d50ae4"
+        },
+        {
+          "label": "v0.43.1 Optical ISO (.iso · x86_64)",
+          "releaseYear": "2026",
+          "sizeLabel": "342 MB",
+          "approxBytes": 358612992,
+          "fileName": "shredos-2025.11_32_x86-64_v0.43.1_20261010.iso",
+          "url": "https://github.com/PartialVolume/shredos.x86_64/releases/download/v2025.11_32_x86-64_v0.43.1/shredos-2025.11_32_x86-64_v0.43.1_20261010.iso",
+          "sha256": "d0ffb8d7b346289db93094dbf1d2a64692b7f7cb179cc1ca76b74fdffbac1414"
+        }
+      ],
+      "sha256": "c856cfb91ebd525e23caffc284d84764e9d9b5427ee1925783773642e3d50ae4"
+    },
+    {
+      "title": "Memtest86+",
+      "subtitle": "Open-source RAM diagnostic tool (auto-extracts .iso)",
+      "category": "Rescue",
+      "sizeLabel": "1 MB",
+      "approxBytes": 335265,
+      "fileName": "mt86plus_9.20_x86_64.iso.zip",
+      "url": "https://www.memtest.org/download/v9.20/mt86plus_9.20_x86_64.iso.zip",
+      "versions": [
+        {
+          "label": "v9.20 (x86_64 · UEFI & BIOS)",
+          "releaseYear": "2026",
+          "sizeLabel": "1 MB",
+          "approxBytes": 335265,
+          "fileName": "mt86plus_9.20_x86_64.iso.zip",
+          "url": "https://www.memtest.org/download/v9.20/mt86plus_9.20_x86_64.iso.zip"
+        },
+        {
+          "label": "v9.20 (arm64 · ARM64 · UEFI)",
+          "releaseYear": "2026",
+          "sizeLabel": "1 MB",
+          "approxBytes": 188639,
+          "fileName": "mt86plus_9.20_arm64.iso.zip",
+          "url": "https://www.memtest.org/download/v9.20/mt86plus_9.20_arm64.iso.zip"
+        }
+      ]
+    },
+    {
+      "title": "Super Grub2 Disk",
+      "subtitle": "Boot into broken Linux or Windows installs with missing bootloaders",
+      "category": "Rescue",
+      "sizeLabel": "24 MB",
+      "approxBytes": 24905728,
+      "fileName": "supergrub2-classic-2.06s4-multiarch-CD.iso",
+      "url": "https://sourceforge.net/projects/supergrub2/files/2.06s4/super_grub2_disk_2.06s4/supergrub2-classic-2.06s4-multiarch-CD.iso/download",
+      "versions": [
+        {
+          "label": "2.06s4 Multi-Arch (UEFI & BIOS)",
+          "releaseYear": "2026",
+          "sizeLabel": "24 MB",
+          "approxBytes": 24905728,
+          "fileName": "supergrub2-classic-2.06s4-multiarch-CD.iso",
+          "url": "https://sourceforge.net/projects/supergrub2/files/2.06s4/super_grub2_disk_2.06s4/supergrub2-classic-2.06s4-multiarch-CD.iso/download"
+        }
+      ]
+    },
+    {
+      "title": "netboot.xyz",
+      "subtitle": "Network-boot 70+ OS installers & rescue tools over iPXE",
+      "category": "Lightweight",
+      "sizeLabel": "3 MB",
+      "approxBytes": 3088384,
+      "fileName": "netboot.xyz.iso",
+      "url": "https://boot.netboot.xyz/ipxe/netboot.xyz.iso",
+      "versions": [
+        {
+          "label": "Latest x86_64 iPXE ISO",
+          "releaseYear": "2026",
+          "sizeLabel": "3 MB",
+          "approxBytes": 3088384,
+          "fileName": "netboot.xyz.iso",
+          "url": "https://boot.netboot.xyz/ipxe/netboot.xyz.iso"
+        },
+        {
+          "label": "Latest ARM64 iPXE ISO",
+          "releaseYear": "2026",
+          "sizeLabel": "3 MB",
+          "approxBytes": 2629632,
+          "fileName": "netboot.xyz-arm64.iso",
+          "url": "https://boot.netboot.xyz/ipxe/netboot.xyz-arm64.iso"
+        }
+      ]
+    },
+    {
+      "title": "Tiny Core Linux",
+      "subtitle": "Ultra-tiny desktop Linux that runs entirely in RAM",
+      "category": "Lightweight",
+      "sizeLabel": "24 MB",
+      "approxBytes": 25165824,
+      "fileName": "TinyCore-current.iso",
+      "url": "https://distro.ibiblio.org/tinycorelinux/15.x/x86/release/TinyCore-current.iso",
+      "versions": [
+        {
+          "label": "15.x TinyCore (GUI · 23 MB)",
+          "releaseYear": "2025",
+          "sizeLabel": "24 MB",
+          "approxBytes": 25165824,
+          "fileName": "TinyCore-current.iso",
+          "url": "https://distro.ibiblio.org/tinycorelinux/15.x/x86/release/TinyCore-current.iso"
+        },
+        {
+          "label": "15.x CorePlus (Wi-Fi + Tools · 248 MB)",
+          "releaseYear": "2025",
+          "sizeLabel": "248 MB",
+          "approxBytes": 260046848,
+          "fileName": "CorePlus-current.iso",
+          "url": "https://distro.ibiblio.org/tinycorelinux/15.x/x86/release/CorePlus-current.iso"
+        }
+      ]
+    }
+  ]
+}

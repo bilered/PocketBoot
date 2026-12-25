@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 13+ Material You Themed Icon (dynamically tinted by wallpaper accent) -->
+    <!-- USB-C connector neck + collar lip with inner port cutout -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M48.5,26 h11 a2,2 0 0,1 2,2 v7.6 h0.5 a1,1 0 0,1 1,1 v1.4 h-18 v-1.4 a1,1 0 0,1 1,-1 h0.5 v-7.6 a2,2 0 0,1 2,-2 z M49.5,27.2 h9 a1.1,1.1 0 0,1 1.1,1.1 v0.2 a1.1,1.1 0 0,1 -1.1,1.1 h-9 a1.1,1.1 0 0,1 -1.1,-1.1 v-0.2 a1.1,1.1 0 0,1 1.1,-1.1 z" />
+
+    <!-- Drive body with true transparent upward boot chevron cutout -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M43.5,38 h21 a5.5,5.5 0 0,1 5.5,5.5 v31 a5.5,5.5 0 0,1 -5.5,5.5 h-21 a5.5,5.5 0 0,1 -5.5,-5.5 v-31 a5.5,5.5 0 0,1 5.5,-5.5 z M54,51.8 L44.4,61.4 L47.2,64.2 L54,57.4 L60.8,64.2 L63.6,61.4 Z" />
+</vector>

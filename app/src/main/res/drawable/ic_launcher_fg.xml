@@ -1,0 +1,65 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Variation A: Vertical Pocket USB-C Drive (centered inside 66dp circular safe zone) -->
+
+    <!-- Titanium-white USB-C connector neck -->
+    <path android:pathData="M48.5,26 h11 a2,2 0 0,1 2,2 v8 h-15 v-8 a2,2 0 0,1 2,-2 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="46.5"
+                android:startY="26"
+                android:endX="61.5"
+                android:endY="36"
+                android:type="linear">
+                <item android:color="#F8FAFC" android:offset="0.0" />
+                <item android:color="#E2E8F0" android:offset="0.55" />
+                <item android:color="#CBD5E1" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Recessed dark USB-C top port cavity -->
+    <path
+        android:fillColor="#1E2025"
+        android:pathData="M49.5,27.2 h9 a1.1,1.1 0 0,1 1.1,1.1 v0.2 a1.1,1.1 0 0,1 -1.1,1.1 h-9 a1.1,1.1 0 0,1 -1.1,-1.1 v-0.2 a1.1,1.1 0 0,1 1.1,-1.1 z" />
+
+    <!-- Subtle metallic collar lip -->
+    <path
+        android:fillColor="#CBD5E1"
+        android:pathData="M46,35.6 h16 a1,1 0 0,1 1,1 v1.8 h-18 v-1.8 a1,1 0 0,1 1,-1 z" />
+
+    <!-- Chamfered warm amber-gold drive body -->
+    <path
+        android:pathData="M43.5,38 h21 a5.5,5.5 0 0,1 5.5,5.5 v31 a5.5,5.5 0 0,1 -5.5,5.5 h-21 a5.5,5.5 0 0,1 -5.5,-5.5 v-31 a5.5,5.5 0 0,1 5.5,-5.5 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54"
+                android:startY="38"
+                android:endX="54"
+                android:endY="80"
+                android:type="linear">
+                <item android:color="#FBBF24" android:offset="0.0" />
+                <item android:color="#F59E0B" android:offset="0.58" />
+                <item android:color="#D97706" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp top/side subtle chamfer highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FDE68A"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="0.9"
+        android:pathData="M43.5,38.45 h21 a5.05,5.05 0 0,1 5.05,5.05 v31 a5.05,5.05 0 0,1 -5.05,5.05 h-21 a5.05,5.05 0 0,1 -5.05,-5.05 v-31 a5.05,5.05 0 0,1 5.05,-5.05 z" />
+
+    <!-- Negative-space upward boot chevron -->
+    <path
+        android:fillColor="#121316"
+        android:pathData="M54,51.8 L63.6,61.4 L60.8,64.2 L54,57.4 L47.2,64.2 L44.4,61.4 Z" />
+</vector>

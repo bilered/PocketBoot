@@ -1,0 +1,23 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pem
+*.apk
+*.aab
+keystore.properties
+signing.properties
+
+# Python bytecode
+__pycache__/
+*.pyc

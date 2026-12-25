@@ -1,0 +1,25 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Edge-to-edge matte obsidian charcoal (#121316) -->
+    <path
+        android:fillColor="#121316"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- Subtle warm amber radial halo behind the USB-C drive emblem -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="56"
+                android:gradientRadius="40"
+                android:type="radial">
+                <item android:color="#40F59E0B" android:offset="0.0" />
+                <item android:color="#16F59E0B" android:offset="0.52" />
+                <item android:color="#00121316" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

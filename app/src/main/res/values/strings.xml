@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">PocketBoot</string>
+    <string name="widget_pocketboot_description">Shows mounted USB drive status and quick-eject control.</string>
+</resources>
