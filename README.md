@@ -17,6 +17,9 @@ Mount ISOs & IMGs over USB ConfigFS, build customized Windows & Linux bootable d
   <img src="https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 10+" />
   <img src="https://img.shields.io/badge/ABI-arm64--v8a-1E2025?style=for-the-badge" alt="ARM64" />
   <img src="https://img.shields.io/badge/Root-Magisk%20%7C%20KernelSU%20%7C%20APatch-F59E0B?style=for-the-badge" alt="Root Required" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge" alt="GPL-3.0 License" />
+  </a>
 </p>
 
 <p>
@@ -239,6 +242,7 @@ PocketBoot is built on top of incredible open-source projects, libraries, and st
 <div align="center">
 
 **Built with Kotlin, Jetpack Compose, Material 3 & `libsu`.**  
+Licensed under the [GNU General Public License v3.0](LICENSE) · Copyright © 2026 `bilered`  
 Found a kernel quirk on your phone? Open an issue and attach **Pre-Flight Diagnostics → Share**!
 
 </div>
