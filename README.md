@@ -202,6 +202,40 @@ On **Android 13+**, open your phone's **Wallpaper & Style** settings and toggle 
 
 ---
 
+<details>
+<summary><strong>🙏 Open-Source Credits & Third-Party Notices</strong></summary>
+
+PocketBoot is built on top of incredible open-source projects, libraries, and static ARM64 utilities:
+
+#### Bundled Native Tools & Boot Assets
+| Project | Purpose | License |
+|---|---|---|
+| [Ventoy](https://github.com/ventoy/Ventoy) | Multi-Boot engine & boot images (`boot.img`, `core.img.xz`, `ventoy.disk.img.xz`) | GPLv3 |
+| [Rufus (`uefi-ntfs`)](https://github.com/pbatard/rufus) | `uefi-ntfs.img` boot bridge for UEFI NTFS Windows drives | GPLv3 |
+| [NTFS-3G (`tuxera/ntfs-3g`)](https://github.com/tuxera/ntfs-3g) | `mkntfs`, `ntfs-3g` FUSE driver & `ntfsresize` | GPLv2+ |
+| [exfatprogs](https://github.com/exfatprogs/exfatprogs) | `mkfs.exfat` formatter | GPLv2 |
+| [dosfstools](https://github.com/dosfstools/dosfstools) | `mkfs.fat` FAT32 formatter | GPLv3+ |
+| [ms-sys](https://github.com/pbatard/ms-sys) | MBR / Legacy BIOS VBR boot sector writer | GPLv2+ |
+| [wimlib](https://wimlib.net/) | `wimlib-imagex` WIM inspection & bootloader extraction | GPLv3+ / LGPLv3+ |
+| [chntpw (`reged`)](https://github.com/Tody-Guo/chntpw) | Offline `boot.wim` `LabConfig` registry patching | GPLv2 |
+| [7-Zip (`ip7z/7zip`)](https://github.com/ip7z/7zip) | `7zzs` static ARM64 ISO/archive extraction | LGPLv2.1+ |
+| [Zstandard (`facebook/zstd`)](https://github.com/facebook/zstd) | `zstd` compression & streaming `.zst` flashing | BSD-3-Clause / GPLv2 |
+| [libxml2](https://gitlab.gnome.org/GNOME/libxml2) | Static XML dependency for `wimlib` | MIT |
+
+#### Android Libraries & Typography
+| Project | Purpose | License |
+|---|---|---|
+| [libsu](https://github.com/topjohnwu/libsu) | Root shell management for Magisk, KernelSU & APatch | Apache-2.0 |
+| [Jetpack Compose / AndroidX / Material 3](https://developer.android.com/jetpack/compose) | UI toolkit, lifecycle & architecture components | Apache-2.0 |
+| [Kotlin Coroutines](https://github.com/Kotlin/kotlinx.coroutines) | Asynchronous concurrency & streaming I/O | Apache-2.0 |
+| [Inter](https://github.com/rsms/inter) & [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | UI and monospace typography | SIL OFL 1.1 |
+
+<sub>Bundled standalone CLI binaries remain under their respective upstream licenses and are compiled directly from upstream source in GitHub Actions CI. Brand icons and OS trademarks belong to their respective owners.</sub>
+
+</details>
+
+---
+
 <div align="center">
 
 **Built with Kotlin, Jetpack Compose, Material 3 & `libsu`.**  
