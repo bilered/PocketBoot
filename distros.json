@@ -1,6 +1,6 @@
 {
-  "version": 473,
-  "updated": "2026-12-25",
+  "version": 474,
+  "updated": "2026-12-27",
   "distros": [
     {
       "title": "Ubuntu Desktop",
@@ -252,16 +252,16 @@
       "title": "NixOS",
       "subtitle": "Declarative, reproducible Linux distribution",
       "category": "Linux",
-      "sizeLabel": "3.8 GB",
-      "approxBytes": 4039360512,
+      "sizeLabel": "3.7 GB",
+      "approxBytes": 3943956480,
       "fileName": "latest-nixos-graphical-x86_64-linux.iso",
       "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-graphical-x86_64-linux.iso",
       "versions": [
         {
           "label": "Graphical GNOME (Latest x86_64)",
           "releaseYear": "2026",
-          "sizeLabel": "3.8 GB",
-          "approxBytes": 4039360512,
+          "sizeLabel": "3.7 GB",
+          "approxBytes": 3943956480,
           "fileName": "latest-nixos-graphical-x86_64-linux.iso",
           "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-graphical-x86_64-linux.iso"
         },
@@ -269,7 +269,7 @@
           "label": "Minimal CLI (Latest x86_64)",
           "releaseYear": "2026",
           "sizeLabel": "1.6 GB",
-          "approxBytes": 1764491264,
+          "approxBytes": 1674444800,
           "fileName": "latest-nixos-minimal-x86_64-linux.iso",
           "url": "https://channels.nixos.org/nixos-unstable/latest-nixos-minimal-x86_64-linux.iso"
         }
