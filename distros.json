@@ -1,6 +1,6 @@
 {
-  "version": 474,
-  "updated": "2026-12-27",
+  "version": 475,
+  "updated": "2026-12-29",
   "distros": [
     {
       "title": "Ubuntu Desktop",
@@ -436,17 +436,17 @@
       "subtitle": "Weekly rolling Gentoo Linux LiveGUI environment with KDE Plasma",
       "category": "Linux",
       "sizeLabel": "4.2 GB",
-      "approxBytes": 4512571392,
-      "fileName": "livegui-amd64-20261220T170102Z.iso",
-      "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261220T170102Z/livegui-amd64-20261220T170102Z.iso",
+      "approxBytes": 4543311872,
+      "fileName": "livegui-amd64-20261227T170109Z.iso",
+      "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261227T170109Z/livegui-amd64-20261227T170109Z.iso",
       "versions": [
         {
-          "label": "LiveGUI 2026-12-20 (Rolling)",
+          "label": "LiveGUI 2026-12-27 (Rolling)",
           "releaseYear": "2026",
           "sizeLabel": "4.2 GB",
-          "approxBytes": 4512571392,
-          "fileName": "livegui-amd64-20261220T170102Z.iso",
-          "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261220T170102Z/livegui-amd64-20261220T170102Z.iso"
+          "approxBytes": 4543311872,
+          "fileName": "livegui-amd64-20261227T170109Z.iso",
+          "url": "https://distfiles.gentoo.org/releases/amd64/autobuilds/20261227T170109Z/livegui-amd64-20261227T170109Z.iso"
         }
       ]
     },
