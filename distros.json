@@ -1,6 +1,6 @@
 {
-  "version": 475,
-  "updated": "2026-12-29",
+  "version": 476,
+  "updated": "2026-12-30",
   "distros": [
     {
       "title": "Ubuntu Desktop",
@@ -378,18 +378,18 @@
       "title": "EndeavourOS",
       "subtitle": "Lightweight, terminal-centric Arch Linux with Calamares installer",
       "category": "Linux",
-      "sizeLabel": "3.6 GB",
-      "approxBytes": 3898638336,
-      "fileName": "EndeavourOS_Titan-Nova-2026.08.15.iso",
-      "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso",
+      "sizeLabel": "3.7 GB",
+      "approxBytes": 3962273792,
+      "fileName": "EndeavourOS_Triton-2026.12.28.iso",
+      "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Triton-2026.12.28.iso",
       "versions": [
         {
-          "label": "2026.08.15 (Titan · Latest)",
+          "label": "2026.12.28 (Triton · Latest)",
           "releaseYear": "2026",
-          "sizeLabel": "3.6 GB",
-          "approxBytes": 3898638336,
-          "fileName": "EndeavourOS_Titan-Nova-2026.08.15.iso",
-          "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Titan-Nova-2026.08.15.iso"
+          "sizeLabel": "3.7 GB",
+          "approxBytes": 3962273792,
+          "fileName": "EndeavourOS_Triton-2026.12.28.iso",
+          "url": "https://mirror.alpix.eu/endeavouros/iso/EndeavourOS_Triton-2026.12.28.iso"
         }
       ]
     },
